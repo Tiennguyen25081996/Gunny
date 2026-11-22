@@ -1,0 +1,8 @@
+{
+  "git.ignoreLimitWarning": true,
+  "git.autoRepositoryDetection": true,
+  "git.autorefresh": true,
+  "git.autofetch": true,
+  "git.openRepositoryInParentFolders": "always",
+  "git.repositoryScanMaxDepth": 5
+}
