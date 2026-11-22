@@ -1,0 +1,23 @@
+{
+  "name": "gunny-game",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Gunny Coordinate Shooting Web Game inspired by classic DDTank",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "keywords": [
+    "gunny",
+    "ddtank",
+    "game",
+    "canvas",
+    "physics",
+    "turn-based"
+  ],
+  "author": "Tien Nguyen <Tiennguyen25081996>",
+  "license": "MIT"
+}
