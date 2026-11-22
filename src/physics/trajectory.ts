@@ -1,40 +1,48 @@
-import { Vector2D, Wind, PlayerFacing } from '../types/game';
-import { GRAVITY, WIND_ACCELERATION_FACTOR, POWER_SPEED_MULTIPLIER } from './constants';
+import { Vector2D, WindState, PlayerFacing } from '../types/game';
+import {
+  POWER_MULTIPLIER,
+  GRAVITY,
+  WIND_FACTOR,
+  DRAG_COEFFICIENT
+} from './constants';
 
 /**
- * Tính vận tốc phóng ban đầu dựa trên góc bắn, lực và hướng mặt nhân vật.
- * @param angleDeg Góc ngẩng từ 0 đến 90 độ
+ * Tính vận tốc phóng ban đầu dựa trên góc bắn thật, lực bắn và hướng mặt.
+ * @param trueAngleRad Góc bắn thật tính bằng radian
  * @param power Lực bắn từ 0 đến 100
- * @param facing Hướng nhìn ('left' hoặc 'right')
+ * @param facing Hướng nhìn (-1: trái, 1: phải)
  */
 export function calculateLaunchVelocity(
-  angleDeg: number,
+  trueAngleRad: number,
   power: number,
   facing: PlayerFacing
 ): Vector2D {
-  const angleRad = (angleDeg * Math.PI) / 180;
-  const speed = power * POWER_SPEED_MULTIPLIER;
-
-  const vx = Math.cos(angleRad) * speed * (facing === 'right' ? 1 : -1);
-  const vy = -Math.sin(angleRad) * speed; // Trục Y hướng xuống dưới trong Canvas
+  const v0 = power * POWER_MULTIPLIER;
+  const vx = facing * v0 * Math.cos(trueAngleRad);
+  const vy = -v0 * Math.sin(trueAngleRad); // Trục Y hướng xuống trong Canvas
 
   return { x: vx, y: vy };
 }
 
 /**
- * Cập nhật vị trí và vận tốc đạn sau một khoảng thời gian dt.
+ * Cập nhật gia tốc, vận tốc và vị trí theo phương trình vi phân có lực cản không khí & gió:
+ * a_x = W * K_wind * windMultiplier - k_drag * v_x
+ * a_y = g - k_drag * v_y
  */
 export function stepPhysics(
   pos: Vector2D,
   vel: Vector2D,
-  wind: Wind,
+  wind: WindState,
+  windMultiplier: number,
   dt: number
 ): { pos: Vector2D; vel: Vector2D } {
-  // Gia tốc gió tác động lên trục X
-  const windAccel = wind.direction * wind.speed * WIND_ACCELERATION_FACTOR;
+  const windAccel = wind.direction * wind.speed * WIND_FACTOR * windMultiplier;
 
-  const newVx = vel.x + windAccel * dt;
-  const newVy = vel.y + GRAVITY * dt;
+  const ax = windAccel - DRAG_COEFFICIENT * vel.x;
+  const ay = GRAVITY - DRAG_COEFFICIENT * vel.y;
+
+  const newVx = vel.x + ax * dt;
+  const newVy = vel.y + ay * dt;
 
   const newX = pos.x + newVx * dt;
   const newY = pos.y + newVy * dt;
@@ -46,24 +54,25 @@ export function stepPhysics(
 }
 
 /**
- * Dự đoán quỹ đạo bay của đạn (phục vụ đường ngắm hỗ trợ hoặc AI)
+ * Mô phỏng quỹ đạo bay nhanh (dùng cho đường ngắm dự đoán hoặc AI Bot tính lực).
  */
-export function predictTrajectory(
+export function simulateTrajectory(
   startPos: Vector2D,
-  angleDeg: number,
+  trueAngleRad: number,
   power: number,
   facing: PlayerFacing,
-  wind: Wind,
-  steps: number = 30,
-  dt: number = 0.05
+  wind: WindState,
+  windMultiplier: number,
+  maxSteps: number = 80,
+  dt: number = 0.04
 ): Vector2D[] {
   const points: Vector2D[] = [];
   let pos = { ...startPos };
-  let vel = calculateLaunchVelocity(angleDeg, power, facing);
+  let vel = calculateLaunchVelocity(trueAngleRad, power, facing);
 
-  for (let i = 0; i < steps; i++) {
+  for (let i = 0; i < maxSteps; i++) {
     points.push({ ...pos });
-    const step = stepPhysics(pos, vel, wind, dt);
+    const step = stepPhysics(pos, vel, wind, windMultiplier, dt);
     pos = step.pos;
     vel = step.vel;
   }

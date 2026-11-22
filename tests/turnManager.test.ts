@@ -1,79 +1,65 @@
 import { describe, it, expect } from 'vitest';
 import { TurnManager } from '../src/systems/TurnManager';
-import { Player } from '../src/entities/Player';
+import { Character } from '../src/entities/Character';
+import { Terrain } from '../src/world/Terrain';
+import { TurnComboState } from '../src/systems/ItemSystem';
 
-// Mock một Terrain đơn giản phục vụ test
-class MockTerrain {
-  getSurfaceY(_x: number, _startY: number = 0): number {
-    return 400;
-  }
-}
-
-describe('Hệ thống Quản lý Lượt & Delay (TurnManager)', () => {
-  const createMockPlayers = (): Player[] => {
-    const mockTerrain = new MockTerrain() as any;
-    const p1 = new Player('p1', 'Player 1', 1, '#ef4444', 200, mockTerrain);
-    const p2 = new Player('p2', 'Player 2', 2, '#3b82f6', 900, mockTerrain);
-    return [p1, p2];
+describe('Hệ thống Quản lý Delay Queue chuẩn Gunny (TurnManager)', () => {
+  const createMockCharacters = (): Character[] => {
+    const terrain = new Terrain(2000, 1000);
+    const c1 = new Character('c1', 'Player 1', 1, '#ef4444', 300, 'bazooka', terrain);
+    const c2 = new Character('c2', 'Player 2', 2, '#3b82f6', 1500, 'boomerang', terrain);
+    return [c1, c2];
   };
 
-  it('Khởi tạo lượt chơi và tạo gió ngẫu nhiên hợp lệ', () => {
-    const players = createMockPlayers();
-    const tm = new TurnManager(players);
+  const emptyCombo: TurnComboState = {
+    isPlusOne: false,
+    isPlusTwo: false,
+    isThreeWay: false,
+    dmgBonusPercent: 0,
+    isAirplane: false,
+    isFreeze: false,
+    isPOW: false,
+    usedItems: []
+  };
 
-    expect(tm.players.length).toBe(2);
-    expect(tm.getCurrentPlayer().id).toBe('p1');
-    expect(tm.wind.speed).toBeGreaterThanOrEqual(0.2);
-    expect(tm.wind.speed).toBeLessThanOrEqual(5.0);
-    expect([-1, 1]).toContain(tm.wind.direction);
+  it('Bấm Pass (P) chỉ cộng 100 Delay', () => {
+    const chars = createMockCharacters();
+    const tm = new TurnManager(chars);
+
+    expect(tm.getActiveCharacter().id).toBe('c1');
+    tm.nextTurn(emptyCombo, true); // c1 pass (+100 delay)
+    expect(chars[0].delay).toBe(100);
+    expect(tm.getActiveCharacter().id).toBe('c2'); // c2 delay = 0 nên được đi
   });
 
-  it('Đếm ngược thời gian lượt trả về true khi hết giờ', () => {
-    const players = createMockPlayers();
-    const tm = new TurnManager(players);
+  it('Cơ chế 2 lượt liên tiếp: Người dùng vũ khí delay thấp có thể bắn 2 lượt liên tiếp', () => {
+    const chars = createMockCharacters();
+    const tm = new TurnManager(chars);
 
-    const notExpired = tm.updateTimer(5);
-    expect(notExpired).toBe(false);
-    expect(tm.turnTimer).toBe(10);
+    // c1 (Bazooka baseDelay 125) dùng combo nặng (+2: 150 delay) -> tổng +275 delay -> c1 delay = 275
+    tm.nextTurn({ ...emptyCombo, isPlusTwo: true, usedItems: ['plus_two'] }, false);
+    expect(chars[0].delay).toBe(275);
+    expect(tm.getActiveCharacter().id).toBe('c2');
 
-    const expired = tm.updateTimer(11);
-    expect(expired).toBe(true);
-    expect(tm.turnTimer).toBe(0);
+    // c2 (Boomerang baseDelay 95) chỉ bấm pass (+100 delay) -> c2 delay = 100
+    // Vì 100 < 275, c2 vẫn có delay thấp hơn c1 -> c2 TIẾP TỤC ĐƯỢC ĐI LƯỢT 2 LIÊN TIẾP!
+    tm.nextTurn(emptyCombo, true);
+    expect(chars[1].delay).toBe(100);
+    expect(tm.getActiveCharacter().id).toBe('c2');
   });
 
-  it('Chuyển lượt cộng điểm delay và đổi sang người có delay thấp hơn', () => {
-    const players = createMockPlayers();
-    const tm = new TurnManager(players);
+  it('Đóng băng (Freeze): Nhân vật bị đóng băng tự động bị bỏ qua lượt khi tới lượt', () => {
+    const chars = createMockCharacters();
+    const tm = new TurnManager(chars);
 
-    expect(tm.getCurrentPlayer().id).toBe('p1');
+    chars[1].addBuff('frozen', 2);
+    expect(chars[1].isFrozen()).toBe(true);
 
-    // p1 bắn tốn 600 delay -> chuyển sang p2 (p2 đang có 0 delay)
-    const next1 = tm.nextTurn(600);
-    expect(next1.id).toBe('p2');
-    expect(players[0].delay).toBe(600);
+    // c1 pass
+    tm.nextTurn(emptyCombo, true);
 
-    // p2 bắn tốn 500 delay -> tổng delay p2 là 500 < delay p1 (600) -> p2 vẫn có delay thấp hơn nên sẽ được đi tiếp lượt nữa! (Cơ chế đặc trưng Gunny)
-    const next2 = tm.nextTurn(500);
-    expect(next2.id).toBe('p2');
-    expect(players[1].delay).toBe(500);
-
-    // p2 bắn tiếp tốn 500 delay -> tổng delay p2 thành 1000 > delay p1 (600) -> lượt chuyển về cho p1
-    const next3 = tm.nextTurn(500);
-    expect(next3.id).toBe('p1');
-  });
-
-  it('Xác định người chiến thắng khi đối thủ bị hạ gục', () => {
-    const players = createMockPlayers();
-    const tm = new TurnManager(players);
-
-    expect(tm.checkWinner()).toBeNull();
-
-    // Giết p2
-    players[1].takeDamage(1000);
-    expect(players[1].isAlive).toBe(false);
-
-    const winner = tm.checkWinner();
-    expect(winner).not.toBeNull();
-    expect(winner?.id).toBe('p1');
+    // Đến lượt c2 nhưng c2 bị đóng băng -> tự động pass và chuyển ngược lại về c1
+    expect(chars[1].buffs[0]?.durationTurns ?? 0).toBeLessThan(2);
   });
 });

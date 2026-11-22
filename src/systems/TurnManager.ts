@@ -1,74 +1,121 @@
-import { Wind } from '../types/game';
-import { Player } from '../entities/Player';
-import { TURN_DURATION_SECONDS } from '../physics/constants';
+import { Character } from '../entities/Character';
+import { WindState } from '../types/game';
+import { TURN_TIME_LIMIT } from '../physics/constants';
+import { SoundManager } from '../core/SoundManager';
+import { ITEMS_DATA } from '../data/items';
+import { WEAPONS_DATA } from '../data/weapons';
+import { TurnComboState } from './ItemSystem';
 
+/**
+ * Quản lý hàng đợi Delay Queue và xoay vòng lượt chơi theo chuẩn Gunny:
+ * Người có Delay tích lũy nhỏ nhất sẽ được đi tiếp.
+ */
 export class TurnManager {
-  public players: Player[];
-  public currentPlayerIndex: number = 0;
-  public turnTimer: number = TURN_DURATION_SECONDS;
-  public wind: Wind = { speed: 0, direction: 1 };
+  public characters: Character[];
+  public activeCharIndex: number = 0;
+  public turnTimer: number = TURN_TIME_LIMIT;
+  public wind: WindState = { speed: 0, direction: 1 };
   public turnCount: number = 1;
+  private lastBeepSecond: number = -1;
 
-  constructor(players: Player[]) {
-    this.players = players;
+  constructor(characters: Character[]) {
+    this.characters = characters;
     this.randomizeWind();
   }
 
-  public getCurrentPlayer(): Player {
-    return this.players[this.currentPlayerIndex];
+  public getActiveCharacter(): Character {
+    return this.characters[this.activeCharIndex];
   }
 
   public randomizeWind(): void {
-    // Tốc độ gió từ 0.2 đến 4.8
-    const speed = Math.round((0.2 + Math.random() * 4.4) * 10) / 10;
+    // Tốc độ gió từ 0.0 đến 5.0
+    const speed = Math.round(Math.random() * 50) / 10;
     const direction = Math.random() > 0.5 ? 1 : -1;
     this.wind = { speed, direction };
   }
 
-  public updateTimer(dt: number): boolean {
+  public updateTimer(dt: number, sounds: SoundManager): boolean {
     this.turnTimer -= dt;
+    const curSec = Math.ceil(this.turnTimer);
+
+    // Tiếng bíp đếm ngược khi thời gian <= 5s
+    if (curSec <= 5 && curSec > 0 && curSec !== this.lastBeepSecond) {
+      this.lastBeepSecond = curSec;
+      sounds.playTimerBeep();
+    }
+
     if (this.turnTimer <= 0) {
       this.turnTimer = 0;
-      return true; // Hết giờ, tự động bỏ lượt
+      return true; // Hết giờ
     }
     return false;
   }
 
   /**
-   * Chuyển lượt chơi dựa trên hệ thống điểm Delay (chuẩn cơ chế Gunny).
-   * Người chơi có tổng điểm delay nhỏ nhất sẽ được đi tiếp.
+   * Tính toán Delay tích lũy sau lượt bắn và tìm người có Delay thấp nhất để trao lượt.
    */
-  public nextTurn(delayAdded: number): Player {
-    const current = this.getCurrentPlayer();
-    current.delay += delayAdded;
+  public nextTurn(combo: TurnComboState, isPass: boolean = false): Character {
+    const current = this.getActiveCharacter();
 
-    // Tìm người chơi còn sống có delay thấp nhất
-    const alivePlayers = this.players.filter((p) => p.isAlive);
-    if (alivePlayers.length <= 1) {
-      return current; // Trận đấu kết thúc
+    if (isPass) {
+      current.delay += 100; // Bấm Pass chỉ cộng 100 Delay
+    } else {
+      // Delay = BaseDelay_vũ khí + Sum(ItemDelay)
+      const weaponDef = WEAPONS_DATA[current.weaponId];
+      let itemDelaySum = 0;
+      for (const itemId of combo.usedItems) {
+        itemDelaySum += ITEMS_DATA[itemId].delayCost;
+      }
+      current.delay += weaponDef.baseDelay + itemDelaySum;
     }
 
-    // Sắp xếp theo delay tăng dần
-    alivePlayers.sort((a, b) => a.delay - b.delay);
-
-    let nextPlayer = alivePlayers[0];
-    // Nếu điểm delay bằng nhau thì đổi sang người khác
-    if (nextPlayer.id === current.id && alivePlayers.length > 1 && alivePlayers[0].delay === alivePlayers[1].delay) {
-      nextPlayer = alivePlayers[1];
+    // Giảm thời gian hiệu lực các Buff của nhân vật hiện tại
+    for (let i = current.buffs.length - 1; i >= 0; i--) {
+      current.buffs[i].durationTurns--;
+      if (current.buffs[i].durationTurns <= 0) {
+        current.buffs.splice(i, 1);
+      }
     }
 
-    this.currentPlayerIndex = this.players.findIndex((p) => p.id === nextPlayer.id);
-    this.turnTimer = TURN_DURATION_SECONDS;
+    // Chọn người chơi còn sống có Delay thấp nhất
+    let aliveChars = this.characters.filter((c) => c.isAlive);
+    if (aliveChars.length <= 1) {
+      return current;
+    }
+
+    aliveChars.sort((a, b) => a.delay - b.delay);
+    let nextChar = aliveChars[0];
+
+    // Tie-breaker: Nếu bằng delay thì đổi sang nhân vật tiếp theo
+    if (nextChar.id === current.id && aliveChars.length > 1 && aliveChars[0].delay === aliveChars[1].delay) {
+      nextChar = aliveChars[1];
+    }
+
+    this.activeCharIndex = this.characters.findIndex((c) => c.id === nextChar.id);
+    this.turnTimer = TURN_TIME_LIMIT;
+    this.lastBeepSecond = -1;
     this.turnCount++;
     this.randomizeWind();
 
-    nextPlayer.resetTurn();
-    return nextPlayer;
+    // Xử lý hiệu ứng Đóng Băng: Nếu đang bị đóng băng thì bỏ qua lượt, cộng 100 delay
+    if (nextChar.isFrozen()) {
+      return this.nextTurn({ ...combo, usedItems: [] }, true);
+    }
+
+    nextChar.resetTurn();
+    return nextChar;
   }
 
-  public checkWinner(): Player | null {
-    const alive = this.players.filter((p) => p.isAlive);
-    if (alive.length === 1) {
+  public getTurnOrder(): Character[] {
+    const alive = this.characters.filter((c) => c.isAlive);
+    return [...alive].sort((a, b) => a.delay - b.delay);
+  }
+
+  public checkWinner(): Character | null {
+    const alive = this.characters.filter((c) => c.isAlive);
+    const aliveTeams = new Set(alive.map((c) => c.team));
+
+    if (aliveTeams.size === 1) {
       return alive[0];
     }
     return null;

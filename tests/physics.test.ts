@@ -1,57 +1,63 @@
 import { describe, it, expect } from 'vitest';
-import { calculateLaunchVelocity, stepPhysics, predictTrajectory } from '../src/physics/trajectory';
-import { GRAVITY } from '../src/physics/constants';
+import { calculateLaunchVelocity, stepPhysics, simulateTrajectory } from '../src/physics/trajectory';
 
-describe('Hệ thống Vật lý & Đạn đạo (Physics & Trajectory)', () => {
-  it('Phải tính đúng vận tốc phóng ban đầu theo hướng mặt và góc bắn', () => {
-    // Góc 45 độ, lực 50, hướng phải
-    const velRight = calculateLaunchVelocity(45, 50, 'right');
-    expect(velRight.x).toBeGreaterThan(0);
-    expect(velRight.y).toBeLessThan(0); // Canvas: Y âm là hướng lên trên trời
+describe('Vật lý Đạn đạo Chuẩn Gunny (Artillery Physics)', () => {
+  it('Tính chính xác vận tốc ban đầu với K_power = 12.5', () => {
+    // Góc 45 độ, lực 100, hướng phải
+    const rad45 = (45 * Math.PI) / 180;
+    const velRight = calculateLaunchVelocity(rad45, 100, 1);
 
-    // Hướng trái thì vx phải âm
-    const velLeft = calculateLaunchVelocity(45, 50, 'left');
-    expect(velLeft.x).toBeLessThan(0);
-    expect(velLeft.y).toBeCloseTo(velRight.y, 3);
+    // v0 = 100 * 12.5 = 1250 px/s
+    const expectedSpeed = 1250;
+    const expectedVx = expectedSpeed * Math.cos(rad45);
+    const expectedVy = -expectedSpeed * Math.sin(rad45);
+
+    expect(velRight.x).toBeCloseTo(expectedVx, 2);
+    expect(velRight.y).toBeCloseTo(expectedVy, 2);
+
+    // Hướng trái (facing = -1)
+    const velLeft = calculateLaunchVelocity(rad45, 100, -1);
+    expect(velLeft.x).toBeCloseTo(-expectedVx, 2);
+    expect(velLeft.y).toBeCloseTo(expectedVy, 2);
   });
 
-  it('Góc 90 độ thẳng đứng thì vận tốc ngang vx xấp xỉ 0', () => {
-    const vel = calculateLaunchVelocity(90, 80, 'right');
-    expect(Math.abs(vel.x)).toBeLessThan(0.001);
+  it('Góc 90 độ thẳng đứng thì vận tốc ngang vx bằng 0', () => {
+    const rad90 = (90 * Math.PI) / 180;
+    const vel = calculateLaunchVelocity(rad90, 80, 1);
+    expect(Math.abs(vel.x)).toBeLessThan(0.0001);
     expect(vel.y).toBeLessThan(0);
   });
 
-  it('Trọng lực kéo vận tốc vy tăng dần theo thời gian (hướng xuống đất)', () => {
-    const pos = { x: 100, y: 200 };
-    const vel = { x: 50, y: -100 };
-    const wind = { speed: 0, direction: 1 as const };
+  it('Phương trình vi phân có lực cản không khí k_drag và gia tốc gió', () => {
+    const pos = { x: 200, y: 300 };
+    const vel = { x: 100, y: -200 };
+    const wind = { speed: 2.0, direction: 1 as const };
+    const dt = 0.05;
+
+    const next = stepPhysics(pos, vel, wind, 1.0, dt);
+    expect(next.pos.x).toBeGreaterThan(pos.x);
+    expect(next.vel.y).toBeGreaterThan(vel.y); // Trọng lực kéo xuống
+  });
+
+  it('Boomerang có hệ số nhạy gió 1.25 tác động mạnh hơn gió thường', () => {
+    const pos = { x: 200, y: 300 };
+    const vel = { x: 0, y: 0 };
+    const wind = { speed: 3.0, direction: 1 as const };
     const dt = 0.1;
 
-    const next = stepPhysics(pos, vel, wind, dt);
-    expect(next.vel.y).toBeCloseTo(vel.y + GRAVITY * dt, 4);
-    expect(next.pos.x).toBeCloseTo(pos.x + next.vel.x * dt, 4);
+    const normalStep = stepPhysics(pos, vel, wind, 1.0, dt);
+    const boomStep = stepPhysics(pos, vel, wind, 1.25, dt);
+
+    expect(boomStep.vel.x).toBeGreaterThan(normalStep.vel.x);
   });
 
-  it('Gió thổi làm thay đổi vận tốc ngang vx theo hướng gió', () => {
-    const pos = { x: 100, y: 200 };
-    const vel = { x: 0, y: 0 };
-    const windRight = { speed: 3.0, direction: 1 as const };
-    const dt = 0.2;
+  it('Mô phỏng quỹ đạo simulateTrajectory trả về đủ số điểm mẫu', () => {
+    const start = { x: 100, y: 400 };
+    const rad45 = (45 * Math.PI) / 180;
+    const wind = { speed: 1.0, direction: 1 as const };
 
-    const next = stepPhysics(pos, vel, windRight, dt);
-    expect(next.vel.x).toBeGreaterThan(0); // Bị gió thổi sang phải
-
-    const windLeft = { speed: 3.0, direction: -1 as const };
-    const nextLeft = stepPhysics(pos, vel, windLeft, dt);
-    expect(nextLeft.vel.x).toBeLessThan(0); // Bị gió thổi sang trái
-  });
-
-  it('Dự đoán quỹ đạo trả về đúng số điểm mẫu bước', () => {
-    const start = { x: 100, y: 300 };
-    const wind = { speed: 1.5, direction: 1 as const };
-    const trajectory = predictTrajectory(start, 45, 60, 'right', wind, 25, 0.04);
-
-    expect(trajectory.length).toBe(25);
-    expect(trajectory[0]).toEqual(start);
+    const pts = simulateTrajectory(start, rad45, 50, 1, wind, 1.0, 30, 0.04);
+    expect(pts.length).toBe(30);
+    expect(pts[0]).toEqual(start);
   });
 });

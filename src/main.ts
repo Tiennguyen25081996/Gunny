@@ -3,15 +3,15 @@ import { GameEngine } from './core/GameEngine';
 window.addEventListener('DOMContentLoaded', () => {
   const canvas = document.getElementById('gameCanvas') as HTMLCanvasElement;
   if (!canvas) {
-    console.error('Không tìm thấy phần tử canvas #gameCanvas');
+    console.error('Không tìm thấy #gameCanvas');
     return;
   }
 
   try {
     const game = new GameEngine(canvas);
     game.start();
-    console.log('Gunny Game Engine initialized successfully!');
+    console.log('Gunny Classic Web Game initialized successfully!');
   } catch (err) {
-    console.error('Lỗi khi khởi chạy game Gunny:', err);
+    console.error('Lỗi khởi tạo Gunny Game:', err);
   }
 });
