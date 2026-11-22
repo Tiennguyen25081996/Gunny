@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Gunny Web Game - Tọa độ đỉnh cao</title>
+    <title>Gunny Web (DDTank Classic) - Tọa Độ Đỉnh Cao 2009-2012</title>
     <style>
       * {
         margin: 0;
@@ -11,8 +11,8 @@
         box-sizing: border-box;
       }
       body {
-        background: #0f172a;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);
+        font-family: Impact, 'Arial Black', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         color: #f8fafc;
         display: flex;
         flex-direction: column;
@@ -22,15 +22,25 @@
         overflow: hidden;
         user-select: none;
       }
+      #game-wrapper {
+        position: relative;
+        padding: 8px;
+        background: linear-gradient(180deg, #fde047 0%, #d97706 40%, #78350f 100%);
+        border: 4px solid #2b180a;
+        border-radius: 16px;
+        box-shadow: 
+          0 0 0 2px #fef08a inset,
+          0 0 0 4px #78350f inset,
+          0 20px 45px -5px rgba(0, 0, 0, 0.85);
+      }
       #game-container {
         position: relative;
         width: 1200px;
         height: 700px;
-        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
-        border: 3px solid #334155;
-        border-radius: 12px;
+        border: 3px solid #2b180a;
+        border-radius: 10px;
         overflow: hidden;
-        background: linear-gradient(to bottom, #1e3a8a, #38bdf8 65%, #bae6fd);
+        background: #000000;
       }
       canvas {
         display: block;
@@ -38,39 +48,51 @@
         height: 100%;
       }
       #controls-guide {
-        margin-top: 12px;
+        margin-top: 14px;
         display: flex;
-        gap: 24px;
+        gap: 20px;
         font-size: 13px;
-        color: #94a3b8;
-        background: rgba(30, 41, 59, 0.8);
-        padding: 8px 20px;
+        color: #fde047;
+        background: linear-gradient(180deg, #334155 0%, #0f172a 100%);
+        padding: 8px 24px;
         border-radius: 9999px;
-        border: 1px solid #475569;
+        border: 2px solid #2b180a;
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6);
+        letter-spacing: 0.5px;
       }
       .key {
         display: inline-block;
-        padding: 2px 7px;
-        background: #1e293b;
-        border: 1px solid #64748b;
-        border-radius: 4px;
-        color: #f1f5f9;
-        font-weight: bold;
-        font-family: monospace;
+        padding: 2px 8px;
+        background: linear-gradient(180deg, #fef08a 0%, #eab308 50%, #ca8a04 100%);
+        border: 1.5px solid #2b180a;
+        border-radius: 5px;
+        color: #2b180a;
+        font-weight: 900;
+        font-size: 12px;
+        box-shadow: 0 2px 0 #78350f;
+        margin-right: 4px;
+      }
+      .guide-item {
+        display: flex;
+        align-items: center;
+        text-shadow: 1px 1px 0 #2b180a, -1px -1px 0 #2b180a, 1px -1px 0 #2b180a, -1px 1px 0 #2b180a;
       }
     </style>
   </head>
   <body>
-    <div id="game-container">
-      <canvas id="gameCanvas" width="1200" height="700"></canvas>
+    <div id="game-wrapper">
+      <div id="game-container">
+        <canvas id="gameCanvas" width="1200" height="700"></canvas>
+      </div>
     </div>
 
     <div id="controls-guide">
-      <span><span class="key">←</span> <span class="key">→</span> Di chuyển</span>
-      <span><span class="key">↑</span> <span class="key">↓</span> Chỉnh góc bắn</span>
-      <span><span class="key">Space</span> Giữ để tăng lực, thả để bắn</span>
-      <span><span class="key">P</span> Bỏ lượt (Skip Turn)</span>
-      <span><span class="key">R</span> Chơi lại khi kết thúc</span>
+      <div class="guide-item"><span class="key">&larr;</span><span class="key">&rarr;</span> Di chuyển</div>
+      <div class="guide-item"><span class="key">&uarr;</span><span class="key">&darr;</span> Chỉnh góc</div>
+      <div class="guide-item"><span class="key">Space</span> Giữ nạp lực &bull; Thả để bắn</div>
+      <div class="guide-item"><span class="key">1-6</span> Đạo cụ đạn</div>
+      <div class="guide-item"><span class="key">F</span> Bay &bull; <span class="key">Z</span> Hồi máu &bull; <span class="key">X</span> Băng</div>
+      <div class="guide-item"><span class="key">B</span> Bật POW &bull; <span class="key">P</span> Pass</div>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

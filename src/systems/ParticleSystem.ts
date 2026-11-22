@@ -125,15 +125,21 @@ export class ParticleSystem {
       ctx.restore();
     }
 
-    // Vẽ chữ số sát thương nổi
+    // Vẽ chữ số sát thương nổi chuẩn Flash Gunny (Chữ đậm viền đen sắc nét #2B180A)
     for (const d of this.damageNumbers) {
       ctx.save();
-      ctx.font = `bold ${Math.round(20 * d.scale)}px sans-serif`;
-      ctx.fillStyle = d.color;
+      const fontSize = Math.round(22 * d.scale);
+      ctx.font = `bold ${fontSize}px Impact, "Arial Black", sans-serif`;
       ctx.globalAlpha = d.alpha;
       ctx.textAlign = 'center';
-      ctx.shadowColor = '#000000';
-      ctx.shadowBlur = 6;
+
+      // Viền đen dày sắc nét
+      ctx.strokeStyle = '#2B180A';
+      ctx.lineWidth = 4.5 * d.scale;
+      ctx.strokeText(d.text, d.x, d.y);
+
+      // Ruột chữ
+      ctx.fillStyle = d.color;
       ctx.fillText(d.text, d.x, d.y);
       ctx.restore();
     }

@@ -31,17 +31,20 @@ export class LobbyUI {
     ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
     ctx.fillRect(0, 0, width, height);
 
-    // Tiêu đề Game Gunny Web
-    ctx.font = 'bold 44px sans-serif';
-    ctx.fillStyle = '#facc15';
+    // Tiêu đề Game Gunny Web chuẩn Flash
+    ctx.font = 'bold 44px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#b45309';
-    ctx.shadowBlur = 14;
-    ctx.fillText('🎯 GUNNY WEB (DDTANK CLASSIC)', width / 2, 85);
-    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 6;
+    ctx.strokeText('GUNNY WEB (DDTANK CLASSIC)', width / 2, 85);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillText('GUNNY WEB (DDTANK CLASSIC)', width / 2, 85);
 
-    ctx.font = '15px sans-serif';
-    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 3;
+    ctx.strokeText('Bản chuẩn đạn đạo, địa hình đào hố, delay chiến thuật & đạo cụ kinh điển', width / 2, 118);
+    ctx.fillStyle = '#CBD5E1';
     ctx.fillText('Bản chuẩn đạn đạo, địa hình đào hố, delay chiến thuật & đạo cụ kinh điển', width / 2, 118);
 
     // Cột 1: Chọn Chế độ chơi & Độ khó

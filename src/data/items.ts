@@ -29,7 +29,7 @@ export const ITEMS_DATA: Record<ItemId, ItemDef> = {
     staminaCost: 110,
     delayCost: 120,
     description: 'Mỗi phát tách thành 3 viên góc (-4°, 0°, +4°), mỗi viên 45% dmg',
-    iconText: '3⚡'
+    iconText: '3 TIA'
   },
   dmg_50: {
     id: 'dmg_50',
@@ -38,7 +38,7 @@ export const ITEMS_DATA: Record<ItemId, ItemDef> = {
     staminaCost: 85,
     delayCost: 90,
     description: 'Tăng 50% sát thương cho toàn bộ đạn lượt này',
-    iconText: '50%'
+    iconText: '+50%'
   },
   dmg_30: {
     id: 'dmg_30',
@@ -47,7 +47,7 @@ export const ITEMS_DATA: Record<ItemId, ItemDef> = {
     staminaCost: 60,
     delayCost: 60,
     description: 'Tăng 30% sát thương',
-    iconText: '30%'
+    iconText: '+30%'
   },
   dmg_10: {
     id: 'dmg_10',
@@ -56,7 +56,7 @@ export const ITEMS_DATA: Record<ItemId, ItemDef> = {
     staminaCost: 40,
     delayCost: 30,
     description: 'Tăng 10% sát thương',
-    iconText: '10%'
+    iconText: '+10%'
   },
   airplane: {
     id: 'airplane',
@@ -65,7 +65,7 @@ export const ITEMS_DATA: Record<ItemId, ItemDef> = {
     staminaCost: 150,
     delayCost: 110,
     description: 'Bắn máy bay giấy để dịch chuyển tức thời đến điểm rơi',
-    iconText: '✈'
+    iconText: 'BAY'
   },
   heal: {
     id: 'heal',
@@ -74,7 +74,7 @@ export const ITEMS_DATA: Record<ItemId, ItemDef> = {
     staminaCost: 100,
     delayCost: 80,
     description: 'Hồi ngay 350 HP (giới hạn 2 lần/trận)',
-    iconText: '✚'
+    iconText: 'HP'
   },
   freeze: {
     id: 'freeze',
@@ -83,7 +83,7 @@ export const ITEMS_DATA: Record<ItemId, ItemDef> = {
     staminaCost: 120,
     delayCost: 100,
     description: 'Đóng băng đối thủ trong 2 lượt (phá băng ngay nếu bị trúng đạn)',
-    iconText: '❄'
+    iconText: 'BĂNG'
   },
   invis: {
     id: 'invis',
@@ -92,7 +92,7 @@ export const ITEMS_DATA: Record<ItemId, ItemDef> = {
     staminaCost: 100,
     delayCost: 70,
     description: 'Ẩn thân hoàn toàn khỏi tầm nhìn đối thủ trong 2 lượt',
-    iconText: '👁'
+    iconText: 'ẨN'
   },
   pow: {
     id: 'pow',
