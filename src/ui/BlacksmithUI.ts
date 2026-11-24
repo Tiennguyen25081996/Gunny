@@ -37,6 +37,19 @@ export class BlacksmithUI {
     this.selectedEquip = this.store.profile.equipped.weapon ?? null;
   }
 
+  public getEquipmentIcon(item: EquipmentItem): string {
+    if (item.slot === 'weapon' && item.weaponId) {
+      return `weapon_${item.weaponId}`;
+    }
+    if (item.slot === 'hat') return 'equip_hat';
+    if (item.slot === 'cloth') return 'equip_cloth';
+    if (item.slot === 'wing') return 'equip_wing';
+    if (item.slot === 'ring1' || item.slot === 'ring2') return 'equip_ring';
+    if (item.slot === 'bracelet1' || item.slot === 'bracelet2') return 'equip_bracelet';
+    if ((item.slot as string) === 'necklace') return 'equip_necklace';
+    return 'equip_hat';
+  }
+
   public render(ctx: CanvasRenderingContext2D): void {
     ctx.save();
 
@@ -181,15 +194,19 @@ export class BlacksmithUI {
       ctx.lineWidth = isSel ? 2 : 1;
       ctx.stroke();
 
+      // Vẽ Icon SVG của trang bị bóng kính
+      const iconKey = this.getEquipmentIcon(it);
+      this.assetManager.drawIcon(ctx, iconKey, x + 16, iy + 6, 32, 32);
+
       ctx.font = 'bold 13px sans-serif';
       ctx.fillStyle = isSel ? '#FDE047' : '#FFFFFF';
       ctx.textAlign = 'left';
-      ctx.fillText(it.name, x + 20, iy + 22);
+      ctx.fillText(it.name, x + 56, iy + 26);
 
       ctx.font = 'bold 13px Impact, sans-serif';
       ctx.fillStyle = '#F59E0B';
       ctx.textAlign = 'right';
-      ctx.fillText(`+${it.enhanceLevel}`, x + listW - 24, iy + 22);
+      ctx.fillText(`+${it.enhanceLevel}`, x + listW - 24, iy + 26);
     });
 
     // 2. Cột Phải: Bàn Cường Hóa (Lò Rèn)
@@ -249,10 +266,9 @@ export class BlacksmithUI {
       ctx.lineWidth = 2.5;
       ctx.stroke();
 
-      // Nếu là vũ khí thì vẽ Icon Vũ Khí SVG
-      if (eq.slot === 'weapon' && eq.weaponId) {
-        this.assetManager.drawIcon(ctx, `weapon_${eq.weaponId}`, slotX + 8, slotY + 8, 54, 54);
-      }
+      // Vẽ Icon Trang Bị SVG (Vũ khí, Nón hoặc Áo giáp)
+      const forgeIcon = this.getEquipmentIcon(eq);
+      this.assetManager.drawIcon(ctx, forgeIcon, slotX + 8, slotY + 8, 54, 54);
 
       ctx.font = 'bold 22px Impact, "Arial Black", sans-serif';
       ctx.strokeStyle = '#2B180A';
@@ -303,30 +319,35 @@ export class BlacksmithUI {
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      this.assetManager.drawIcon(ctx, 'lucky_charm', charmX + 6, charmY + 6, 36, 36);
+      const charmKey = this.selectedCharmId === 'cons_lucky_25' ? 'lucky_charm_25' : (this.selectedCharmId ? 'lucky_charm_15' : 'lucky_charm_15');
+      this.assetManager.drawIcon(ctx, charmKey, charmX + 6, charmY + 6, 36, 36);
 
       ctx.font = '11px sans-serif';
       ctx.fillStyle = '#94A3B8';
-      ctx.fillText(this.selectedCharmId ? 'Đã lắp Bùa +15%' : 'Click để dùng Bùa', charmX - 10, matY + 76);
+      const charmLabel = this.selectedCharmId === 'cons_lucky_25' ? 'Đã lắp Bùa +25%' : (this.selectedCharmId ? 'Đã lắp Bùa +15%' : 'Click để dùng Bùa');
+      ctx.fillText(charmLabel, charmX - 10, matY + 76);
 
-      // Checkbox Bùa Bảo Hộ
+      // Checkbox Bùa Bảo Hộ kèm Icon Bảo Hộ SVG
       const protectY = matY + 105;
       ctx.fillStyle = '#1E293B';
       ctx.beginPath();
-      ctx.roundRect(forgeX + 20, protectY - 11, 14, 14, 3);
+      ctx.roundRect(forgeX + 20, protectY - 11, 16, 16, 4);
       ctx.fill();
       ctx.strokeStyle = this.useProtection ? '#22C55E' : '#475569';
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
       if (this.useProtection) {
-        this.assetManager.drawIcon(ctx, 'icon_check', forgeX + 21, protectY - 10, 12, 12);
+        this.assetManager.drawIcon(ctx, 'icon_check', forgeX + 22, protectY - 9, 12, 12);
       }
+
+      // Icon Bùa bảo hộ SVG
+      this.assetManager.drawIcon(ctx, 'protection_charm', forgeX + 44, protectY - 14, 22, 22);
 
       ctx.font = 'bold 12px sans-serif';
       ctx.fillStyle = this.useProtection ? '#22C55E' : '#A1A1AA';
       ctx.textAlign = 'left';
-      ctx.fillText(`Dùng Bùa Bảo Hộ (Chống rớt cấp từ +6)`, forgeX + 42, protectY);
+      ctx.fillText(`Dùng Bùa Bảo Hộ (Chống rớt cấp từ +6)`, forgeX + 72, protectY);
 
       // TỈ LỆ THÀNH CÔNG DỰ KIẾN
       let baseRate = 100;
@@ -337,7 +358,7 @@ export class BlacksmithUI {
       else if (curLvl <= 10) baseRate = 22;
       else baseRate = 14;
 
-      const rateBonus = this.selectedCharmId ? 15 : 0;
+      const rateBonus = this.selectedCharmId === 'cons_lucky_25' ? 25 : (this.selectedCharmId ? 15 : 0);
       const totalRate = Math.min(100, baseRate + this.enhanceStoneCount * 10 + rateBonus);
       const costGold = (curLvl + 1) * 600;
 
@@ -390,13 +411,16 @@ export class BlacksmithUI {
     }
     const eq = this.selectedEquip;
 
+    const eqIcon = this.getEquipmentIcon(eq);
+    this.assetManager.drawIcon(ctx, eqIcon, x + 20, y + 8, 28, 28);
+
     ctx.font = 'bold 18px Impact, sans-serif';
     ctx.fillStyle = '#FDE047';
     ctx.textAlign = 'left';
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 3;
-    ctx.strokeText(`KHẢM NGỌC & ĐỤC LỖ: ${eq.name} (+${eq.enhanceLevel})`, x + 20, y + 28);
-    ctx.fillText(`KHẢM NGỌC & ĐỤC LỖ: ${eq.name} (+${eq.enhanceLevel})`, x + 20, y + 28);
+    ctx.strokeText(`KHẢM NGỌC & ĐỤC LỖ: ${eq.name} (+${eq.enhanceLevel})`, x + 56, y + 28);
+    ctx.fillText(`KHẢM NGỌC & ĐỤC LỖ: ${eq.name} (+${eq.enhanceLevel})`, x + 56, y + 28);
 
     // Vẽ 4 Lỗ Khảm
     const socketBoxY = y + 45;
@@ -787,17 +811,28 @@ export class BlacksmithUI {
           }
         }
 
-        // Click chọn Bùa May Mắn
+        // Click chọn Bùa May Mắn: chuyển đổi linh hoạt bùa 15% / 25% / hủy dùng
         const charmX = forgeX + 240;
         const charmY = matY + 12;
         if (screenX >= charmX && screenX <= charmX + 48 && screenY >= charmY && screenY <= charmY + 48) {
-          this.selectedCharmId = this.selectedCharmId ? null : 'lucky_charm_15';
+          const has15 = this.store.profile.inventoryConsumables.some((c) => c.id === 'cons_lucky_15' && c.count > 0);
+          const has25 = this.store.profile.inventoryConsumables.some((c) => c.id === 'cons_lucky_25' && c.count > 0);
+
+          if (!this.selectedCharmId) {
+            if (has15) this.selectedCharmId = 'cons_lucky_15';
+            else if (has25) this.selectedCharmId = 'cons_lucky_25';
+          } else if (this.selectedCharmId === 'cons_lucky_15') {
+            if (has25) this.selectedCharmId = 'cons_lucky_25';
+            else this.selectedCharmId = null;
+          } else {
+            this.selectedCharmId = null;
+          }
           return true;
         }
 
         // Click checkbox Bùa Bảo Hộ
         const protectY = matY + 105;
-        if (screenX >= forgeX + 40 && screenX <= forgeX + 320 && screenY >= protectY - 14 && screenY <= protectY + 10) {
+        if (screenX >= forgeX + 20 && screenX <= forgeX + 340 && screenY >= protectY - 14 && screenY <= protectY + 14) {
           this.useProtection = !this.useProtection;
           return true;
         }

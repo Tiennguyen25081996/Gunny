@@ -882,6 +882,320 @@ export const SVG_ICONS: Record<string, string> = {
   <ellipse cx="24" cy="13" rx="10" ry="3" fill="#FFFFFF" opacity="0.45"/>
   <line x1="28" y1="10" x2="34" y2="10" stroke="#FEF08A" stroke-width="2"/>
 </svg>
+`,
+
+  // 45. Nón Chiến Binh (Knight Helmet)
+  equip_hat: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="helmGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="35%" stop-color="#EAB308"/>
+      <stop offset="70%" stop-color="#B45309"/>
+      <stop offset="100%" stop-color="#78350F"/>
+    </linearGradient>
+    <linearGradient id="plumeGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FCA5A5"/>
+      <stop offset="40%" stop-color="#EF4444"/>
+      <stop offset="100%" stop-color="#991B1B"/>
+    </linearGradient>
+  </defs>
+  <!-- Chỏm lông vũ dũng sĩ đỏ rực trên đỉnh nón -->
+  <path d="M32 4 C22 4 18 14 18 20 C24 16 34 16 46 20 C46 14 42 4 32 4 Z" fill="url(#plumeGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <ellipse cx="32" cy="10" rx="8" ry="3" fill="#FFFFFF" opacity="0.4"/>
+  <!-- Thân nón giác đấu kim loại vàng đồng -->
+  <path d="M16 22 C16 16 24 14 32 14 C40 14 48 16 48 22 L50 38 C50 50 42 56 32 58 C22 56 14 50 14 38 Z" fill="url(#helmGrad)" stroke="#2B180A" stroke-width="3"/>
+  <!-- Khe ngắm chữ T của hiệp sĩ giác đấu -->
+  <path d="M22 30 L42 30 L42 36 L34 36 L34 46 L30 46 L30 36 L22 36 Z" fill="#0F172A" stroke="#2B180A" stroke-width="2"/>
+  <circle cx="26" cy="33" r="1.5" fill="#FEF08A"/>
+  <circle cx="38" cy="33" r="1.5" fill="#FEF08A"/>
+  <!-- Đinh tán 2 bên má -->
+  <circle cx="18" cy="40" r="2" fill="#FEF08A" stroke="#2B180A" stroke-width="1"/>
+  <circle cx="46" cy="40" r="2" fill="#FEF08A" stroke="#2B180A" stroke-width="1"/>
+  <ellipse cx="32" cy="22" rx="10" ry="4" fill="#FFFFFF" opacity="0.35"/>
+</svg>
+`,
+
+  // 46. Áo Giáp Dũng Sĩ (Dragon Breastplate)
+  equip_cloth: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="armorBodyGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="30%" stop-color="#F59E0B"/>
+      <stop offset="70%" stop-color="#B45309"/>
+      <stop offset="100%" stop-color="#78350F"/>
+    </linearGradient>
+    <linearGradient id="rubyCoreGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FCA5A5"/>
+      <stop offset="50%" stop-color="#EF4444"/>
+      <stop offset="100%" stop-color="#7F1D1D"/>
+    </linearGradient>
+  </defs>
+  <!-- Tấm giáp vai nhô cao 2 bên (Pauldrons) -->
+  <path d="M12 18 C8 12 16 8 22 14 L24 24 L12 24 Z" fill="url(#armorBodyGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <path d="M52 18 C56 12 48 8 42 14 L40 24 L52 24 Z" fill="url(#armorBodyGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <!-- Thân áo giáp dũng sĩ cơ bắp vát kim cương -->
+  <path d="M20 14 L32 18 L44 14 L48 30 L42 46 L32 58 L22 46 L16 30 Z" fill="url(#armorBodyGrad)" stroke="#2B180A" stroke-width="3"/>
+  <!-- Hạt ngọc Ruby tâm điểm ngực áo -->
+  <polygon points="32,24 38,32 32,40 26,32" fill="url(#rubyCoreGrad)" stroke="#2B180A" stroke-width="2"/>
+  <circle cx="32" cy="32" r="2.5" fill="#FFFFFF" opacity="0.75"/>
+  <!-- Vạch cơ bụng & hoa văn vảy rồng -->
+  <path d="M26 44 L32 48 L38 44 M28 50 L32 54 L36 50" fill="none" stroke="#78350F" stroke-width="2" stroke-linecap="round"/>
+  <ellipse cx="32" cy="20" rx="6" ry="2.5" fill="#FFFFFF" opacity="0.4"/>
+</svg>
+`,
+
+  // 47. Đôi Cánh Ác Ma Hắc Ám (Demon Wings)
+  equip_wing: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="demonWingGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E9D5FF"/>
+      <stop offset="35%" stop-color="#A855F7"/>
+      <stop offset="70%" stop-color="#6B21A8"/>
+      <stop offset="100%" stop-color="#3B0764"/>
+    </linearGradient>
+    <linearGradient id="boneGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="50%" stop-color="#CA8A04"/>
+      <stop offset="100%" stop-color="#78350F"/>
+    </linearGradient>
+  </defs>
+  <!-- Màng cánh dơi ác ma bên trái & phải -->
+  <path d="M32 36 C24 24 10 14 4 20 C2 30 10 44 14 52 C18 46 22 48 26 44 C28 40 30 42 32 36 Z" fill="url(#demonWingGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <path d="M32 36 C40 24 54 14 60 20 C62 30 54 44 50 52 C46 46 42 48 38 44 C36 40 34 42 32 36 Z" fill="url(#demonWingGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <!-- Khung xương móng vuốt cánh hoàng kim -->
+  <path d="M32 36 Q18 20 6 18 Q2 12 8 14 Q20 24 32 36" fill="url(#boneGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <path d="M32 36 Q46 20 58 18 Q62 12 56 14 Q44 24 32 36" fill="url(#boneGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <circle cx="32" cy="36" r="4.5" fill="#FACC15" stroke="#2B180A" stroke-width="1.8"/>
+  <ellipse cx="14" cy="28" rx="4" ry="1.5" fill="#FFFFFF" opacity="0.4" transform="rotate(-30 14 28)"/>
+  <ellipse cx="50" cy="28" rx="4" ry="1.5" fill="#FFFFFF" opacity="0.4" transform="rotate(30 50 28)"/>
+</svg>
+`,
+
+  // 48. Nhẫn Định Mệnh (Destiny Ruby Ring)
+  equip_ring: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="ringBandGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="40%" stop-color="#EAB308"/>
+      <stop offset="80%" stop-color="#B45309"/>
+      <stop offset="100%" stop-color="#78350F"/>
+    </linearGradient>
+    <linearGradient id="ringRubyGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FCA5A5"/>
+      <stop offset="35%" stop-color="#EF4444"/>
+      <stop offset="70%" stop-color="#B91C1C"/>
+      <stop offset="100%" stop-color="#450A0A"/>
+    </linearGradient>
+  </defs>
+  <!-- Vành nhẫn vàng 3D dập nổi -->
+  <ellipse cx="32" cy="40" rx="20" ry="15" fill="none" stroke="url(#ringBandGrad)" stroke-width="8"/>
+  <ellipse cx="32" cy="40" rx="20" ry="15" fill="none" stroke="#2B180A" stroke-width="2"/>
+  <!-- Chấu giữ viên ngọc (Crown prongs) -->
+  <polygon points="22,24 26,14 38,14 42,24 38,26 26,26" fill="url(#ringBandGrad)" stroke="#2B180A" stroke-width="2"/>
+  <!-- Viên Hồng Ngọc Ruby hình trái tim giác cắt kim cương -->
+  <path d="M32 10 C32 6 24 4 22 10 C20 16 32 26 32 26 C32 26 44 16 42 10 C40 4 32 6 32 10 Z" fill="url(#ringRubyGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <!-- Điểm lóe sáng lấp lánh (Sparkle Glint) -->
+  <polygon points="26,10 27,12 29,12 27,14 28,16 26,15 24,16 25,14 23,12 25,12" fill="#FFFFFF"/>
+  <ellipse cx="32" cy="48" rx="8" ry="2" fill="#FFFFFF" opacity="0.45"/>
+</svg>
+`,
+
+  // 49. Vòng Tay Lam Tinh (Sapphire Star Bracelet)
+  equip_bracelet: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="braceMetal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F1F5F9"/>
+      <stop offset="30%" stop-color="#CBD5E1"/>
+      <stop offset="70%" stop-color="#64748B"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="sapphireGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#BAE6FD"/>
+      <stop offset="30%" stop-color="#38BDF8"/>
+      <stop offset="70%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0C4A6E"/>
+    </linearGradient>
+  </defs>
+  <!-- Vòng bạch kim 3D uốn cong -->
+  <ellipse cx="32" cy="34" rx="22" ry="16" fill="none" stroke="url(#braceMetal)" stroke-width="9"/>
+  <ellipse cx="32" cy="34" rx="22" ry="16" fill="none" stroke="#2B180A" stroke-width="2"/>
+  <!-- 3 Viên Lam Tinh ngọc bích tỏa sáng -->
+  <ellipse cx="32" cy="20" rx="8" ry="6" fill="url(#sapphireGrad)" stroke="#2B180A" stroke-width="2.2"/>
+  <ellipse cx="16" cy="28" rx="6" ry="4.5" fill="url(#sapphireGrad)" stroke="#2B180A" stroke-width="1.8"/>
+  <ellipse cx="48" cy="28" rx="6" ry="4.5" fill="url(#sapphireGrad)" stroke="#2B180A" stroke-width="1.8"/>
+  <!-- Điểm phản chiếu ánh sao -->
+  <circle cx="30" cy="18" r="2" fill="#FFFFFF"/>
+  <ellipse cx="32" cy="44" rx="10" ry="2.5" fill="#FFFFFF" opacity="0.5"/>
+</svg>
+`,
+
+  // 50. Dây Chuyền Thần Long (Dragon Emerald Necklace)
+  equip_necklace: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="chainGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="50%" stop-color="#EAB308"/>
+      <stop offset="100%" stop-color="#78350F"/>
+    </linearGradient>
+    <linearGradient id="emeraldGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#BBF7D0"/>
+      <stop offset="35%" stop-color="#22C55E"/>
+      <stop offset="70%" stop-color="#15803D"/>
+      <stop offset="100%" stop-color="#052E16"/>
+    </linearGradient>
+  </defs>
+  <!-- Dây xích vàng cung tròn -->
+  <path d="M12 12 Q32 38 52 12" fill="none" stroke="url(#chainGrad)" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M12 12 Q32 38 52 12" fill="none" stroke="#2B180A" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <!-- Mặt dây chuyền hình giọt lệ Bích Ngọc Bảo Hộ -->
+  <path d="M32 26 C22 36 20 48 32 58 C44 48 42 36 32 26 Z" fill="url(#emeraldGrad)" stroke="#2B180A" stroke-width="3"/>
+  <!-- Khung viền vàng quanh mặt ngọc -->
+  <path d="M32 30 C26 38 24 46 32 54 C40 46 38 38 32 30 Z" fill="none" stroke="#FEF08A" stroke-width="1.8"/>
+  <circle cx="32" cy="42" r="3" fill="#FFFFFF" opacity="0.6"/>
+</svg>
+`,
+
+  // 51. Bùa Bảo Hộ (Protection Talisman Shield)
+  protection_charm: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="protScroll" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="40%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="protShield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#86EFAC"/>
+      <stop offset="40%" stop-color="#22C55E"/>
+      <stop offset="100%" stop-color="#14532D"/>
+    </linearGradient>
+  </defs>
+  <!-- Cuộn lụa lá bùa hình khiên hoàng kim -->
+  <path d="M16 10 L48 10 L52 38 Q32 58 12 38 Z" fill="url(#protScroll)" stroke="#2B180A" stroke-width="3"/>
+  <path d="M20 14 L44 14 L48 36 Q32 52 16 36 Z" fill="#78350F" opacity="0.25"/>
+  <!-- Khiên ngọc bảo vệ màu ngọc lục bảo chính giữa -->
+  <path d="M22 18 L42 18 L44 34 Q32 46 20 34 Z" fill="url(#protShield)" stroke="#2B180A" stroke-width="2.5"/>
+  <!-- Biểu tượng chữ An / Kim Cang bảo vệ -->
+  <path d="M32 22 L32 40 M26 28 L38 28" fill="none" stroke="#FEF08A" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="32" cy="22" r="3" fill="#FFFFFF"/>
+  <!-- Dải tua rua đỏ trên đỉnh bùa -->
+  <rect x="28" y="2" width="8" height="8" rx="2" fill="#EF4444" stroke="#2B180A" stroke-width="1.8"/>
+  <ellipse cx="32" cy="14" rx="8" ry="2" fill="#FFFFFF" opacity="0.5"/>
+</svg>
+`,
+
+  // 52. Bùa May Mắn 15% (Lucky Charm 15%)
+  lucky_charm_15: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="cloverGrad15" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#86EFAC"/>
+      <stop offset="40%" stop-color="#22C55E"/>
+      <stop offset="100%" stop-color="#15803D"/>
+    </linearGradient>
+    <linearGradient id="badge15" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="50%" stop-color="#EAB308"/>
+      <stop offset="100%" stop-color="#CA8A04"/>
+    </linearGradient>
+  </defs>
+  <!-- Dây ruy băng lụa đỏ treo bùa -->
+  <path d="M30 4 L34 4 L36 18 L28 18 Z" fill="#EF4444" stroke="#2B180A" stroke-width="2"/>
+  <!-- Cỏ 4 lá may mắn Gunny dập nổi -->
+  <g transform="translate(32 30)">
+    <circle cx="-10" cy="-10" r="9" fill="url(#cloverGrad15)" stroke="#2B180A" stroke-width="2"/>
+    <circle cx="10" cy="-10" r="9" fill="url(#cloverGrad15)" stroke="#2B180A" stroke-width="2"/>
+    <circle cx="-10" cy="10" r="9" fill="url(#cloverGrad15)" stroke="#2B180A" stroke-width="2"/>
+    <circle cx="10" cy="10" r="9" fill="url(#cloverGrad15)" stroke="#2B180A" stroke-width="2"/>
+    <circle cx="0" cy="0" r="5" fill="#FEF08A" stroke="#2B180A" stroke-width="1.5"/>
+  </g>
+  <!-- Huy hiệu chữ 15% viền đen sắc nét -->
+  <rect x="14" y="44" width="36" height="18" rx="5" fill="url(#badge15)" stroke="#2B180A" stroke-width="2.5"/>
+  <text x="32" y="58" font-family="'Impact', 'Arial Black', sans-serif" font-size="14" font-weight="900" fill="#2B180A" text-anchor="middle">+15%</text>
+</svg>
+`,
+
+  // 53. Bùa May Mắn 25% (Lucky Charm 25% Hoàng Kim)
+  lucky_charm_25: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="cloverGrad25" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="35%" stop-color="#FACC15"/>
+      <stop offset="70%" stop-color="#EAB308"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+    <linearGradient id="badge25" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F87171"/>
+      <stop offset="50%" stop-color="#EF4444"/>
+      <stop offset="100%" stop-color="#991B1B"/>
+    </linearGradient>
+  </defs>
+  <!-- Ruy băng lụa tím hoàng gia -->
+  <path d="M30 4 L34 4 L36 18 L28 18 Z" fill="#9333EA" stroke="#2B180A" stroke-width="2"/>
+  <!-- Cỏ 4 lá bằng vàng khối phát sáng -->
+  <g transform="translate(32 30)">
+    <circle cx="-10" cy="-10" r="9" fill="url(#cloverGrad25)" stroke="#2B180A" stroke-width="2.5"/>
+    <circle cx="10" cy="-10" r="9" fill="url(#cloverGrad25)" stroke="#2B180A" stroke-width="2.5"/>
+    <circle cx="-10" cy="10" r="9" fill="url(#cloverGrad25)" stroke="#2B180A" stroke-width="2.5"/>
+    <circle cx="10" cy="10" r="9" fill="url(#cloverGrad25)" stroke="#2B180A" stroke-width="2.5"/>
+    <circle cx="0" cy="0" r="5" fill="#EF4444" stroke="#2B180A" stroke-width="1.8"/>
+  </g>
+  <!-- Huy hiệu đỏ rực chữ 25% -->
+  <rect x="14" y="44" width="36" height="18" rx="5" fill="url(#badge25)" stroke="#2B180A" stroke-width="2.5"/>
+  <text x="32" y="58" font-family="'Impact', 'Arial Black', sans-serif" font-size="14" font-weight="900" fill="#FEF08A" stroke="#2B180A" stroke-width="1.5" text-anchor="middle" paint-order="stroke fill">+25%</text>
+</svg>
+`,
+
+  // 54. Mũi Khoan Cấp 1 (Bronze Drill Lv1)
+  drill_1: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="drillBronze" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FCD34D"/>
+      <stop offset="40%" stop-color="#D97706"/>
+      <stop offset="100%" stop-color="#78350F"/>
+    </linearGradient>
+  </defs>
+  <!-- Trục kẹp mũi khoan -->
+  <rect x="22" y="6" width="20" height="16" rx="3" fill="#475569" stroke="#2B180A" stroke-width="2.5"/>
+  <!-- Thân mũi khoan xoắn ốc đồng thau -->
+  <polygon points="24,22 40,22 36,46 32,58 28,46" fill="url(#drillBronze)" stroke="#2B180A" stroke-width="3"/>
+  <!-- Rãnh xoắn ốc thoát phoi -->
+  <path d="M25 26 L39 32 M26 36 L38 42 M27 46 L35 50" fill="none" stroke="#2B180A" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Tia lửa điện vàng -->
+  <circle cx="32" cy="58" r="3" fill="#FEF08A" stroke="#2B180A" stroke-width="1"/>
+</svg>
+`,
+
+  // 55. Mũi Khoan Cấp 2 (Diamond Titanium Drill Lv2)
+  drill_2: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="drillTitan" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E0F2FE"/>
+      <stop offset="35%" stop-color="#38BDF8"/>
+      <stop offset="70%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#082F49"/>
+    </linearGradient>
+  </defs>
+  <!-- Trục kẹp titan công nghệ cao -->
+  <rect x="20" y="6" width="24" height="16" rx="4" fill="#1E293B" stroke="#2B180A" stroke-width="2.5"/>
+  <rect x="24" y="10" width="16" height="4" fill="#38BDF8"/>
+  <!-- Mũi khoan kim cương titan xoắn kép -->
+  <polygon points="22,22 42,22 38,48 32,60 26,48" fill="url(#drillTitan)" stroke="#2B180A" stroke-width="3"/>
+  <!-- Rãnh xoắn plasma phát sáng -->
+  <path d="M23 26 L41 32 M24 36 L40 42 M26 46 L37 51" fill="none" stroke="#E0F2FE" stroke-width="3" stroke-linecap="round"/>
+  <path d="M23 26 L41 32 M24 36 L40 42 M26 46 L37 51" fill="none" stroke="#0284C7" stroke-width="1.5" stroke-linecap="round"/>
+  <!-- Lõi tia laser xanh bộc phá tại đầu mũi khoan -->
+  <circle cx="32" cy="60" r="4" fill="#FDE047" stroke="#2B180A" stroke-width="1.5"/>
+</svg>
 `
 };
 
@@ -920,8 +1234,18 @@ export class UIAssetManager {
   public resolveKey(key: string): string {
     if (key === 'ice_bullet') return 'freeze';
     if (key === 'stealth') return 'invis';
-    if (key === 'lucky_charm_15' || key === 'lucky_charm_25' || key === 'protection_charm') return 'lucky_charm';
-    if (key === 'drill_1' || key === 'drill_2') return 'drill';
+    if (key === 'hat_knight') return 'equip_hat';
+    if (key === 'cloth_armor') return 'equip_cloth';
+    if (key === 'wing_demon') return 'equip_wing';
+    if (key === 'ring_love_1' || key === 'ring_love') return 'equip_ring';
+    if (key === 'bracelet_star_1' || key === 'bracelet_star') return 'equip_bracelet';
+    if (key === 'necklace') return 'equip_necklace';
+    if (key === 'cons_enhance_stone') return 'enhance_stone';
+    if (key === 'cons_lucky_15') return 'lucky_charm_15';
+    if (key === 'cons_lucky_25') return 'lucky_charm_25';
+    if (key === 'cons_protect') return 'protection_charm';
+    if (key === 'cons_drill_1') return 'drill_1';
+    if (key === 'cons_drill_2') return 'drill_2';
     return key;
   }
 

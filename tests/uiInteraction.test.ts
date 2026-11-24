@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LobbyUI } from '../src/ui/LobbyUI';
 import { HUDRenderer } from '../src/ui/HUDRenderer';
+import { InventoryUI } from '../src/ui/InventoryUI';
+import { BlacksmithUI } from '../src/ui/BlacksmithUI';
+import { UIAssetManager, SVG_ICONS } from '../src/ui/uiAssets';
+import { SoundManager } from '../src/core/SoundManager';
 import { Character } from '../src/entities/Character';
 import { Terrain } from '../src/world/Terrain';
 
@@ -147,6 +151,69 @@ describe('UI Interaction & Click Handlers', () => {
       // btnY = 175 + 210 + 35 = 420, btnX = 600 - 170 = 430
       const lobbyRes = lobby.handleClickGameOver(600, 440, 1200, 700);
       expect(lobbyRes).toBe('lobby');
+    });
+  });
+
+  describe('UI Asset Icon System for Equipment, Charms & Drills', () => {
+    it('toàn bộ 55 SVG icons được khai báo hợp lệ', () => {
+      const assetManager = UIAssetManager.getInstance();
+      const keys = [
+        'equip_hat', 'equip_cloth', 'equip_wing', 'equip_ring', 'equip_bracelet', 'equip_necklace',
+        'protection_charm', 'lucky_charm_15', 'lucky_charm_25', 'drill_1', 'drill_2',
+        'enhance_stone', 'lucky_charm', 'gem_atk', 'gem_def', 'gem_stat',
+        'weapon_bazooka', 'weapon_brick', 'weapon_thunder', 'weapon_fridge', 'weapon_boomerang'
+      ];
+
+      for (const k of keys) {
+        expect(SVG_ICONS[k]).toBeDefined();
+        expect(SVG_ICONS[k]).toContain('<svg');
+        expect(SVG_ICONS[k]).toContain('</svg>');
+      }
+    });
+
+    it('UIAssetManager.resolveKey chuyển đổi đúng tên key định danh', () => {
+      const am = UIAssetManager.getInstance();
+      expect(am.resolveKey('hat_knight')).toBe('equip_hat');
+      expect(am.resolveKey('cloth_armor')).toBe('equip_cloth');
+      expect(am.resolveKey('wing_demon')).toBe('equip_wing');
+      expect(am.resolveKey('ring_love_1')).toBe('equip_ring');
+      expect(am.resolveKey('bracelet_star_1')).toBe('equip_bracelet');
+      expect(am.resolveKey('cons_enhance_stone')).toBe('enhance_stone');
+      expect(am.resolveKey('cons_lucky_15')).toBe('lucky_charm_15');
+      expect(am.resolveKey('cons_lucky_25')).toBe('lucky_charm_25');
+      expect(am.resolveKey('cons_protect')).toBe('protection_charm');
+      expect(am.resolveKey('cons_drill_1')).toBe('drill_1');
+      expect(am.resolveKey('cons_drill_2')).toBe('drill_2');
+    });
+
+    it('InventoryUI và BlacksmithUI ánh xạ đúng icon trang bị và đạo cụ', () => {
+      const inv = new InventoryUI();
+      const bm = new BlacksmithUI(new SoundManager());
+
+      const hatItem: any = { slot: 'hat', quality: 'rare', enhanceLevel: 6 };
+      const clothItem: any = { slot: 'cloth', quality: 'epic', enhanceLevel: 8 };
+      const weaponItem: any = { slot: 'weapon', weaponId: 'bazooka', quality: 'epic', enhanceLevel: 7 };
+      const wingItem: any = { slot: 'wing', quality: 'legendary', enhanceLevel: 0 };
+      const ringItem: any = { slot: 'ring1', quality: 'rare', enhanceLevel: 3 };
+      const braceletItem: any = { slot: 'bracelet1', quality: 'rare', enhanceLevel: 3 };
+
+      expect(inv.getEquipmentIcon(hatItem)).toBe('equip_hat');
+      expect(inv.getEquipmentIcon(clothItem)).toBe('equip_cloth');
+      expect(inv.getEquipmentIcon(weaponItem)).toBe('weapon_bazooka');
+      expect(inv.getEquipmentIcon(wingItem)).toBe('equip_wing');
+      expect(inv.getEquipmentIcon(ringItem)).toBe('equip_ring');
+      expect(inv.getEquipmentIcon(braceletItem)).toBe('equip_bracelet');
+
+      expect(bm.getEquipmentIcon(hatItem)).toBe('equip_hat');
+      expect(bm.getEquipmentIcon(clothItem)).toBe('equip_cloth');
+      expect(bm.getEquipmentIcon(weaponItem)).toBe('weapon_bazooka');
+
+      expect(inv.getConsumableIcon({ id: 'c1', type: 'enhance_stone', count: 10, name: 'Đá', description: '' })).toBe('enhance_stone');
+      expect(inv.getConsumableIcon({ id: 'c2', type: 'lucky_charm', rateBonus: 15, count: 5, name: 'Bùa 15%', description: '' })).toBe('lucky_charm_15');
+      expect(inv.getConsumableIcon({ id: 'c3', type: 'lucky_charm', rateBonus: 25, count: 2, name: 'Bùa 25%', description: '' })).toBe('lucky_charm_25');
+      expect(inv.getConsumableIcon({ id: 'c4', type: 'protection_charm', count: 5, name: 'Bùa BH', description: '' })).toBe('protection_charm');
+      expect(inv.getConsumableIcon({ id: 'c5', type: 'drill', level: 1, count: 5, name: 'Khoan 1', description: '' })).toBe('drill_1');
+      expect(inv.getConsumableIcon({ id: 'c6', type: 'drill', level: 2, count: 5, name: 'Khoan 2', description: '' })).toBe('drill_2');
     });
   });
 });

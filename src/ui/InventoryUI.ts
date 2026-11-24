@@ -22,6 +22,31 @@ export class InventoryUI {
     this.assetManager = UIAssetManager.getInstance();
   }
 
+  public getEquipmentIcon(item: EquipmentItem): string {
+    if (item.slot === 'weapon' && item.weaponId) {
+      return `weapon_${item.weaponId}`;
+    }
+    if (item.slot === 'hat') return 'equip_hat';
+    if (item.slot === 'cloth') return 'equip_cloth';
+    if (item.slot === 'wing') return 'equip_wing';
+    if (item.slot === 'ring1' || item.slot === 'ring2') return 'equip_ring';
+    if (item.slot === 'bracelet1' || item.slot === 'bracelet2') return 'equip_bracelet';
+    if ((item.slot as string) === 'necklace') return 'equip_necklace';
+    return 'equip_hat';
+  }
+
+  public getConsumableIcon(item: ConsumableItem): string {
+    if (item.type === 'enhance_stone') return 'enhance_stone';
+    if (item.type === 'lucky_charm') {
+      return item.rateBonus === 25 ? 'lucky_charm_25' : 'lucky_charm_15';
+    }
+    if (item.type === 'protection_charm') return 'protection_charm';
+    if (item.type === 'drill') {
+      return item.level === 2 ? 'drill_2' : 'drill_1';
+    }
+    return item.type;
+  }
+
   public render(ctx: CanvasRenderingContext2D): void {
     ctx.save();
 
@@ -165,16 +190,9 @@ export class InventoryUI {
       }
 
       if (eq) {
-        if (s.slot === 'weapon' && eq.weaponId) {
-          // Vẽ icon Vũ khí SVG bóng kính
-          this.assetManager.drawIcon(ctx, `weapon_${eq.weaponId}`, s.sx + 4, s.sy + 4, 40, 40);
-        } else {
-          // Vẽ tên trang bị viết tắt
-          ctx.font = 'bold 11px sans-serif';
-          ctx.fillStyle = this.getQualityColor(eq.quality);
-          ctx.textAlign = 'center';
-          ctx.fillText(s.name, s.sx + 24, s.sy + 26);
-        }
+        // Vẽ icon Trang bị SVG thực tế bóng kính
+        const iconKey = this.getEquipmentIcon(eq);
+        this.assetManager.drawIcon(ctx, iconKey, s.sx + 4, s.sy + 4, 40, 40);
 
         // Cấp cường hóa +X góc trên phải viền đen sắc nét
         if (eq.enhanceLevel > 0) {
@@ -187,10 +205,22 @@ export class InventoryUI {
           ctx.fillText(`+${eq.enhanceLevel}`, s.sx + 46, s.sy + 13);
         }
       } else {
-        ctx.font = '10px sans-serif';
+        // Ô rỗng: vẽ watermark icon mờ biểu tượng cho loại trang bị
+        ctx.save();
+        ctx.globalAlpha = 0.22;
+        let watermark = 'equip_hat';
+        if (s.slot === 'weapon') watermark = 'weapon_bazooka';
+        else if (s.slot === 'cloth') watermark = 'equip_cloth';
+        else if (s.slot === 'wing') watermark = 'equip_wing';
+        else if (s.slot === 'ring1' || s.slot === 'ring2') watermark = 'equip_ring';
+        else if (s.slot === 'bracelet1' || s.slot === 'bracelet2') watermark = 'equip_bracelet';
+        this.assetManager.drawIcon(ctx, watermark, s.sx + 6, s.sy + 6, 36, 36);
+        ctx.restore();
+
+        ctx.font = 'bold 9px sans-serif';
         ctx.fillStyle = '#64748B';
         ctx.textAlign = 'center';
-        ctx.fillText(s.name, s.sx + 24, s.sy + 28);
+        ctx.fillText(s.name, s.sx + 24, s.sy + 44);
       }
     }
 
@@ -350,31 +380,37 @@ export class InventoryUI {
             ctx.strokeText(`Lv${item.level}`, cx + cellSize - 2, cy + cellSize - 2);
             ctx.fillText(`Lv${item.level}`, cx + cellSize - 2, cy + cellSize - 2);
           } else if ('enhanceLevel' in item) {
-            // Là Trang bị: vẽ tên viết tắt & viền phẩm chất
+            // Là Trang bị: vẽ icon SVG trang bị thực tế bóng kính
+            const iconKey = this.getEquipmentIcon(item);
+            this.assetManager.drawIcon(ctx, iconKey, cx + 4, cy + 4, cellSize - 8, cellSize - 8);
+
+            // Viền phẩm chất trang bị
             ctx.strokeStyle = this.getQualityColor(item.quality);
-            ctx.lineWidth = 1.5;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(cx, cy, cellSize, cellSize, 5);
             ctx.stroke();
 
-            ctx.font = 'bold 9px sans-serif';
-            ctx.fillStyle = this.getQualityColor(item.quality);
-            ctx.textAlign = 'center';
-            ctx.fillText(item.name.substring(0, 4), cx + cellSize / 2, cy + 24);
-
+            // Cấp cường hóa +X góc trên phải viền đen sắc nét
             if (item.enhanceLevel > 0) {
-              ctx.font = 'bold 10px Impact, sans-serif';
-              ctx.fillStyle = '#FACC15';
+              ctx.font = 'bold 11px Impact, "Arial Black", sans-serif';
               ctx.textAlign = 'right';
-              ctx.fillText(`+${item.enhanceLevel}`, cx + cellSize - 2, cy + 10);
+              ctx.strokeStyle = '#2B180A';
+              ctx.lineWidth = 2.5;
+              ctx.strokeText(`+${item.enhanceLevel}`, cx + cellSize - 2, cy + 11);
+              ctx.fillStyle = '#FACC15';
+              ctx.fillText(`+${item.enhanceLevel}`, cx + cellSize - 2, cy + 11);
             }
           } else if ('count' in item) {
-            // Đạo cụ rèn: vẽ icon
-            this.assetManager.drawIcon(ctx, item.type, cx + 4, cy + 4, cellSize - 8, cellSize - 8);
+            // Đạo cụ rèn: vẽ icon chuẩn xác theo phân loại
+            const iconKey = this.getConsumableIcon(item);
+            this.assetManager.drawIcon(ctx, iconKey, cx + 4, cy + 4, cellSize - 8, cellSize - 8);
             // Số lượng
-            ctx.font = 'bold 10px Impact, sans-serif';
+            ctx.font = 'bold 11px Impact, "Arial Black", sans-serif';
             ctx.fillStyle = '#FFFFFF';
             ctx.textAlign = 'right';
             ctx.strokeStyle = '#2B180A';
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 2.5;
             ctx.strokeText(`x${item.count}`, cx + cellSize - 2, cy + cellSize - 2);
             ctx.fillText(`x${item.count}`, cx + cellSize - 2, cy + cellSize - 2);
           }
@@ -395,23 +431,100 @@ export class InventoryUI {
 
     if (this.selectedItem) {
       const it = this.selectedItem;
-      ctx.font = 'bold 14px Impact, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#FACC15';
-      ctx.fillText(it.name, x + 16, detailY + 26);
 
+      // Khung icon preview lớn 64x64 bóng kính bên trái
+      const prevX = x + 12;
+      const prevY = detailY + 12;
+      const prevSize = 64;
+
+      ctx.fillStyle = '#1E293B';
+      ctx.beginPath();
+      ctx.roundRect(prevX, prevY, prevSize, prevSize, 8);
+      ctx.fill();
+      ctx.strokeStyle = 'quality' in it ? this.getQualityColor((it as any).quality) : '#F59E0B';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Vẽ Icon tương ứng vào ô preview lớn
+      let iconKey = '';
+      if ('category' in it) {
+        iconKey = `gem_${it.category}`;
+      } else if ('enhanceLevel' in it) {
+        iconKey = this.getEquipmentIcon(it as EquipmentItem);
+      } else if ('count' in it) {
+        iconKey = this.getConsumableIcon(it as ConsumableItem);
+      }
+      if (iconKey) {
+        this.assetManager.drawIcon(ctx, iconKey, prevX + 6, prevY + 6, prevSize - 12, prevSize - 12);
+      }
+
+      // Cấp cường hóa trên ô preview nếu có
+      if ('enhanceLevel' in it && (it as EquipmentItem).enhanceLevel > 0) {
+        ctx.font = 'bold 13px Impact, "Arial Black", sans-serif';
+        ctx.textAlign = 'right';
+        ctx.strokeStyle = '#2B180A';
+        ctx.lineWidth = 3;
+        ctx.strokeText(`+${(it as EquipmentItem).enhanceLevel}`, prevX + prevSize - 4, prevY + 14);
+        ctx.fillStyle = '#FACC15';
+        ctx.fillText(`+${(it as EquipmentItem).enhanceLevel}`, prevX + prevSize - 4, prevY + 14);
+      }
+
+      // Tên vật phẩm & cấp
+      const textX = prevX + prevSize + 14;
+      ctx.font = 'bold 15px Impact, "Arial Black", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = 'quality' in it ? this.getQualityColor((it as any).quality) : '#FACC15';
+      let title = it.name;
+      if ('enhanceLevel' in it && (it as EquipmentItem).enhanceLevel > 0) {
+        title += ` (+${(it as EquipmentItem).enhanceLevel})`;
+      }
+      ctx.fillText(title, textX, detailY + 26);
+
+      // Chỉ số trang bị / hiệu ứng ngọc / số lượng đạo cụ
       ctx.font = '12px sans-serif';
+      if ('baseStats' in it) {
+        const eq = it as EquipmentItem;
+        const statParts: string[] = [];
+        if (eq.baseStats.dmg) statParts.push(`S.Thương: +${eq.baseStats.dmg}`);
+        if (eq.baseStats.arm) statParts.push(`Hộ giáp: +${eq.baseStats.arm}`);
+        if (eq.baseStats.hp) statParts.push(`Máu: +${eq.baseStats.hp}`);
+        if (eq.baseStats.atk) statParts.push(`Công: +${eq.baseStats.atk}`);
+        if (eq.baseStats.def) statParts.push(`Thủ: +${eq.baseStats.def}`);
+        if (eq.baseStats.agi) statParts.push(`Nhanh: +${eq.baseStats.agi}`);
+        if (eq.baseStats.luk) statParts.push(`May: +${eq.baseStats.luk}`);
+        ctx.fillStyle = '#38BDF8';
+        ctx.fillText(statParts.slice(0, 3).join('  |  '), textX, detailY + 46);
+        if (statParts.length > 3) {
+          ctx.fillStyle = '#818CF8';
+          ctx.fillText(statParts.slice(3).join('  |  '), textX, detailY + 64);
+        }
+      } else if ('procChance' in it) {
+        const gem = it as GemItem;
+        ctx.fillStyle = '#38BDF8';
+        ctx.fillText(`Cấp: Lv${gem.level}  |  Tỉ lệ: ${Math.round(gem.procChance * 100)}%  |  Giá trị: +${gem.value}`, textX, detailY + 46);
+      } else if ('count' in it) {
+        const cons = it as ConsumableItem;
+        ctx.fillStyle = '#38BDF8';
+        ctx.fillText(`Số lượng sở hữu: x${cons.count}`, textX, detailY + 46);
+      }
+
+      // Mô tả vật phẩm
+      ctx.font = '11px sans-serif';
       ctx.fillStyle = '#94A3B8';
-      ctx.fillText(it.description, x + 16, detailY + 50);
+      ctx.fillText(it.description, textX, detailY + 88);
 
       // Nếu là trang bị trong kho: có nút "MẶC"
       if ('enhanceLevel' in it && !this.selectedSlot) {
-        const btnW = 110;
+        const btnW = 100;
         const btnH = 34;
-        const bx = x + colW - btnW - 16;
-        const by = detailY + 40;
+        const bx = x + colW - btnW - 14;
+        const by = detailY + 18;
 
-        ctx.fillStyle = '#22C55E';
+        const mackGrad = ctx.createLinearGradient(bx, by, bx, by + btnH);
+        mackGrad.addColorStop(0, '#4ADE80');
+        mackGrad.addColorStop(0.5, '#22C55E');
+        mackGrad.addColorStop(1, '#15803D');
+        ctx.fillStyle = mackGrad;
         ctx.beginPath();
         ctx.roundRect(bx, by, btnW, btnH, 6);
         ctx.fill();
@@ -419,18 +532,25 @@ export class InventoryUI {
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        ctx.font = 'bold 13px Impact, sans-serif';
-        ctx.fillStyle = '#0F172A';
+        ctx.font = 'bold 13px Impact, "Arial Black", sans-serif';
+        ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'center';
+        ctx.strokeStyle = '#14532D';
+        ctx.lineWidth = 2;
+        ctx.strokeText('MẶC ĐỒ', bx + btnW / 2, by + 22);
         ctx.fillText('MẶC ĐỒ', bx + btnW / 2, by + 22);
       } else if (this.selectedSlot) {
         // Nếu là trang bị đang mặc trên người: có nút "THÁO ĐỒ"
-        const btnW = 110;
+        const btnW = 100;
         const btnH = 34;
-        const bx = x + colW - btnW - 16;
-        const by = detailY + 40;
+        const bx = x + colW - btnW - 14;
+        const by = detailY + 18;
 
-        ctx.fillStyle = '#EF4444';
+        const thaoGrad = ctx.createLinearGradient(bx, by, bx, by + btnH);
+        thaoGrad.addColorStop(0, '#F87171');
+        thaoGrad.addColorStop(0.5, '#EF4444');
+        thaoGrad.addColorStop(1, '#B91C1C');
+        ctx.fillStyle = thaoGrad;
         ctx.beginPath();
         ctx.roundRect(bx, by, btnW, btnH, 6);
         ctx.fill();
@@ -438,9 +558,12 @@ export class InventoryUI {
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        ctx.font = 'bold 13px Impact, sans-serif';
+        ctx.font = 'bold 13px Impact, "Arial Black", sans-serif';
         ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'center';
+        ctx.strokeStyle = '#7F1D1D';
+        ctx.lineWidth = 2;
+        ctx.strokeText('THÁO ĐỒ', bx + btnW / 2, by + 22);
         ctx.fillText('THÁO ĐỒ', bx + btnW / 2, by + 22);
       }
     } else {
@@ -629,9 +752,9 @@ export class InventoryUI {
     // Click nút "MẶC ĐỒ" nếu đang chọn trang bị trong kho
     if (this.selectedItem && 'enhanceLevel' in this.selectedItem && !this.selectedSlot) {
       const detailY = py + 52 + 36 + 340 + 12;
-      const bx = px + 440 + 480 - 110 - 16;
-      const by = detailY + 40;
-      if (screenX >= bx && screenX <= bx + 110 && screenY >= by && screenY <= by + 34) {
+      const bx = px + 440 + 480 - 100 - 14;
+      const by = detailY + 18;
+      if (screenX >= bx && screenX <= bx + 100 && screenY >= by && screenY <= by + 34) {
         this.store.equipItem(this.selectedItem as EquipmentItem);
         this.selectedItem = null;
         return true;
@@ -641,9 +764,9 @@ export class InventoryUI {
     // Click nút "THÁO ĐỒ" nếu đang chọn trang bị trên người
     if (this.selectedSlot) {
       const detailY = py + 52 + 36 + 340 + 12;
-      const bx = px + 440 + 480 - 110 - 16;
-      const by = detailY + 40;
-      if (screenX >= bx && screenX <= bx + 110 && screenY >= by && screenY <= by + 34) {
+      const bx = px + 440 + 480 - 100 - 14;
+      const by = detailY + 18;
+      if (screenX >= bx && screenX <= bx + 100 && screenY >= by && screenY <= by + 34) {
         this.store.unequipItem(this.selectedSlot);
         this.selectedItem = null;
         this.selectedSlot = null;
