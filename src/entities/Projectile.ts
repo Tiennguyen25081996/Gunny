@@ -22,6 +22,7 @@ export class Projectile implements ProjectileState {
   public isActive: boolean = true;
   public isCritical: boolean = false;
   public weaponId: WeaponId;
+  public spinAngle: number = 0;
 
   constructor(
     ownerId: string,
@@ -97,6 +98,8 @@ export class Projectile implements ProjectileState {
       weaponDef.windMultiplier,
       dt
     );
+
+    this.spinAngle += (this.vx >= 0 ? 14 : -14) * dt;
 
     // Tính vector dịch chuyển trong frame này
     const dx = nextPos.x - this.x;
@@ -178,59 +181,179 @@ export class Projectile implements ProjectileState {
       }
     }
 
-    // 2. Vẽ hình ảnh viên đạn theo loại
+    // 2. Vẽ hình ảnh viên đạn xoay 3D theo từng vũ khí kinh điển
+    ctx.save();
+    ctx.translate(this.x, this.y);
+
+    // Nếu là Đạn POW: Bọc quanh ngọn lửa rực sáng
+    if (this.type === 'pow') {
+      const flamePulse = Math.sin(Date.now() / 60) * 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + 6 + flamePulse, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.4)';
+      ctx.fill();
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+
     if (this.type === 'airplane') {
       // Máy bay giấy hình tam giác Origami
       const angle = Math.atan2(this.vy, this.vx);
-      ctx.translate(this.x, this.y);
       ctx.rotate(angle);
       ctx.beginPath();
-      ctx.moveTo(10, 0);
-      ctx.lineTo(-8, -6);
-      ctx.lineTo(-4, 0);
-      ctx.lineTo(-8, 6);
+      ctx.moveTo(12, 0);
+      ctx.lineTo(-10, -7);
+      ctx.lineTo(-5, 0);
+      ctx.lineTo(-10, 7);
       ctx.closePath();
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#FFFFFF';
       ctx.fill();
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    } else if (this.type === 'pow') {
-      // Đạn POW bốc lửa to lớn
-      ctx.beginPath();
-      ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-      ctx.fillStyle = '#ef4444';
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#facc15';
+      ctx.strokeStyle = '#2B180A';
+      ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      // Vòng hào quang năng lượng
+      // Nếp gấp sống lưng máy bay
       ctx.beginPath();
-      ctx.arc(this.x, this.y, this.radius + 5, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.6)';
-      ctx.lineWidth = 2;
+      ctx.moveTo(12, 0);
+      ctx.lineTo(-5, 0);
+      ctx.strokeStyle = '#94A3B8';
+      ctx.lineWidth = 1.2;
       ctx.stroke();
     } else if (this.type === 'freeze') {
-      // Cầu băng xanh lấp lánh
+      // Đạn Băng: Khối băng tinh thể xoay
+      ctx.rotate(this.spinAngle);
       ctx.beginPath();
-      ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-      ctx.fillStyle = '#38bdf8';
+      ctx.roundRect(-8, -8, 16, 16, 3);
+      ctx.fillStyle = '#38BDF8';
       ctx.fill();
-      ctx.strokeStyle = '#e0f2fe';
+      ctx.strokeStyle = '#E0F2FE';
       ctx.lineWidth = 2;
       ctx.stroke();
-    } else {
-      // Đạn vũ khí thường
+
+      // Dấu bông tuyết
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+      ctx.moveTo(0, -6); ctx.lineTo(0, 6);
+      ctx.moveTo(-6, 0); ctx.lineTo(6, 0);
+      ctx.stroke();
+    } else if (this.weaponId === 'brick') {
+      // 1. LU GẠCH: Viên gạch đất nung đỏ 3 lỗ xoay tròn
+      ctx.rotate(this.spinAngle);
+      ctx.fillStyle = '#DC2626';
+      ctx.beginPath();
+      ctx.roundRect(-10, -6, 20, 12, 2);
+      ctx.fill();
+      ctx.strokeStyle = '#2B180A';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // 3 lỗ tròn trên viên gạch
+      ctx.fillStyle = '#451A03';
+      ctx.beginPath();
+      ctx.arc(-5, 0, 2, 0, Math.PI * 2);
+      ctx.arc(0, 0, 2, 0, Math.PI * 2);
+      ctx.arc(5, 0, 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (this.weaponId === 'fridge') {
+      // 2. TỦ LẠNH: Chiếc tủ lạnh mini cổ điển có tay nắm cửa xoay trong không trung
+      ctx.rotate(this.spinAngle);
+      ctx.fillStyle = '#E0F2FE';
+      ctx.beginPath();
+      ctx.roundRect(-7, -11, 14, 22, 3);
+      ctx.fill();
+      ctx.strokeStyle = '#2B180A';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // Rãnh ngăn tủ lạnh
+      ctx.beginPath();
+      ctx.moveTo(-7, -2);
+      ctx.lineTo(7, -2);
+      ctx.strokeStyle = '#0284C7';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Tay nắm cửa
+      ctx.fillStyle = '#64748B';
+      ctx.fillRect(4, -8, 2, 4);
+      ctx.fillRect(4, 2, 2, 4);
+    } else if (this.weaponId === 'bazooka') {
+      // 3. LỰU ĐẠN / BAZOOKA: Quả bom tròn hải tặc kèm kíp nổ có tia lửa
+      ctx.rotate(this.spinAngle);
+      ctx.beginPath();
+      ctx.arc(0, 0, 9, 0, Math.PI * 2);
+      ctx.fillStyle = '#1E293B';
+      ctx.fill();
+      ctx.strokeStyle = '#2B180A';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Vệt sáng bóng kính trên quả bom
+      ctx.beginPath();
+      ctx.arc(-3, -3, 3, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+      ctx.fill();
+
+      // Ngòi nổ & tia lửa
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillRect(-2, -12, 4, 3);
+      ctx.beginPath();
+      ctx.arc(0, -14, 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#EF4444';
+      ctx.fill();
+    } else if (this.weaponId === 'thunder') {
+      // 4. SẤM SÉT: Quả cầu năng lượng điện trường plasma
+      ctx.rotate(this.spinAngle);
+      ctx.beginPath();
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#FEF08A';
+      ctx.fill();
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Tia chớp điện bao quanh
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-12, 0); ctx.lineTo(-6, -4); ctx.lineTo(0, -12); ctx.lineTo(6, -4); ctx.lineTo(12, 0);
+      ctx.stroke();
+    } else if (this.weaponId === 'boomerang') {
+      // 5. BOOMERANG: Cung boomerang thổ dân cong vút xoay tít mù
+      ctx.rotate(this.spinAngle * 1.5);
+      ctx.beginPath();
+      ctx.moveTo(-11, 8);
+      ctx.quadraticCurveTo(0, -10, 11, 8);
+      ctx.lineTo(8, 6);
+      ctx.quadraticCurveTo(0, -6, -8, 6);
+      ctx.closePath();
+      ctx.fillStyle = '#F59E0B';
+      ctx.fill();
+      ctx.strokeStyle = '#2B180A';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // Vạch thổ dân đỏ
+      ctx.strokeStyle = '#DC2626';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-4, 0); ctx.lineTo(-2, 3);
+      ctx.moveTo(4, 0); ctx.lineTo(2, 3);
+      ctx.stroke();
+    } else {
+      // Mặc định
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
       ctx.fillStyle = this.color;
       ctx.fill();
-      ctx.strokeStyle = '#ffffff';
+      ctx.strokeStyle = '#2B180A';
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
 
+    ctx.restore();
     ctx.restore();
   }
 }

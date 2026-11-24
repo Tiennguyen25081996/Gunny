@@ -16,6 +16,7 @@ export class TurnManager {
   public turnTimer: number = TURN_TIME_LIMIT;
   public wind: WindState = { speed: 0, direction: 1 };
   public turnCount: number = 1;
+  public turnBannerTimer: number = 2.0;
   private lastBeepSecond: number = -1;
 
   constructor(characters: Character[]) {
@@ -36,6 +37,9 @@ export class TurnManager {
 
   public updateTimer(dt: number, sounds: SoundManager): boolean {
     this.turnTimer -= dt;
+    if (this.turnBannerTimer > 0) {
+      this.turnBannerTimer -= dt;
+    }
     const curSec = Math.ceil(this.turnTimer);
 
     // Tiếng bíp đếm ngược khi thời gian <= 5s
@@ -97,6 +101,7 @@ export class TurnManager {
     this.turnTimer = TURN_TIME_LIMIT;
     this.lastBeepSecond = -1;
     this.turnCount++;
+    this.turnBannerTimer = 2.0;
     this.randomizeWind();
 
     // Xử lý hiệu ứng Đóng Băng: Nếu đang bị đóng băng thì bỏ qua lượt, cộng 100 delay

@@ -33,7 +33,8 @@ export class HUDRenderer {
     chargingPower: number,
     combo: TurnComboState,
     terrain: Terrain,
-    camera: Camera
+    camera: Camera,
+    turnBannerTimer?: number
   ): void {
     ctx.save();
 
@@ -46,6 +47,11 @@ export class HUDRenderer {
     // 3. Bottom Control HUD: Góc bắn, Thanh Lực 10 vạch có Last Power Marker, Lưới đạo cụ
     if (phase !== 'lobby' && phase !== 'game_over') {
       this.renderBottomHUD(ctx, activeChar, chargingPower, combo);
+    }
+
+    // 4. Banner Thông báo Lượt Flash trượt ngang màn hình
+    if (turnBannerTimer && turnBannerTimer > 0 && phase !== 'lobby' && phase !== 'game_over') {
+      this.renderTurnBanner(ctx, activeChar, turnBannerTimer);
     }
 
     ctx.restore();
@@ -1097,6 +1103,85 @@ export class HUDRenderer {
     ctx.strokeText('(P)', passX + powW / 2, passY + 24);
     ctx.fillStyle = '#FACC15';
     ctx.fillText('(P)', passX + powW / 2, passY + 24);
+  }
+
+  private renderTurnBanner(
+    ctx: CanvasRenderingContext2D,
+    activeChar: Character,
+    timer: number
+  ): void {
+    ctx.save();
+
+    let alpha = 1.0;
+    if (timer > 1.7) {
+      alpha = (2.0 - timer) / 0.3;
+    } else if (timer < 0.4) {
+      alpha = timer / 0.4;
+    }
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+
+    const bw = 380;
+    const bh = 60;
+    const bx = VIEWPORT_WIDTH / 2 - bw / 2;
+    const by = 160;
+
+    // Viền đen ngoài
+    ctx.fillStyle = '#2B180A';
+    ctx.beginPath();
+    ctx.roundRect(bx - 3, by - 3, bw + 6, bh + 6, 12);
+    ctx.fill();
+
+    // Khung vàng đồng nổi 3D
+    const goldGrad = ctx.createLinearGradient(bx, by, bx, by + bh);
+    goldGrad.addColorStop(0, '#FEF08A');
+    goldGrad.addColorStop(0.3, '#EAB308');
+    goldGrad.addColorStop(0.7, '#CA8A04');
+    goldGrad.addColorStop(1, '#78350F');
+    ctx.fillStyle = goldGrad;
+    ctx.beginPath();
+    ctx.roundRect(bx - 1, by - 1, bw + 2, bh + 2, 10);
+    ctx.fill();
+
+    // Lòng banner: Đỏ cho phe mình, Xanh cho đối thủ
+    const isHuman = activeChar.team === 1;
+    const innerGrad = ctx.createLinearGradient(bx + 4, by + 4, bx + 4, by + bh - 4);
+    if (isHuman) {
+      innerGrad.addColorStop(0, '#DC2626');
+      innerGrad.addColorStop(0.5, '#991B1B');
+      innerGrad.addColorStop(1, '#450A0A');
+    } else {
+      innerGrad.addColorStop(0, '#0284C7');
+      innerGrad.addColorStop(0.5, '#1E3A8A');
+      innerGrad.addColorStop(1, '#0F172A');
+    }
+    ctx.fillStyle = innerGrad;
+    ctx.beginPath();
+    ctx.roundRect(bx + 4, by + 4, bw - 8, bh - 8, 8);
+    ctx.fill();
+
+    // Bóng kính nửa trên
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.beginPath();
+    ctx.roundRect(bx + 4, by + 4, bw - 8, (bh - 8) / 2, [8, 8, 0, 0]);
+    ctx.fill();
+
+    // Chữ thông báo lượt chuẩn Flash
+    ctx.font = 'bold 24px Impact, "Arial Black", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 4;
+
+    const mainText = isHuman ? '★ LƯỢT CỦA BẠN! ★' : `LƯỢT: ${activeChar.name.toUpperCase()}...`;
+    ctx.strokeText(mainText, VIEWPORT_WIDTH / 2, by + 30);
+    ctx.fillStyle = isHuman ? '#FEF08A' : '#93C5FD';
+    ctx.fillText(mainText, VIEWPORT_WIDTH / 2, by + 30);
+
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillStyle = '#CBD5E1';
+    const subText = isHuman ? 'Căn góc, chọn lực bắn hoặc dùng đạo cụ chiến thuật' : 'Đối thủ đang ngắm bắn, hãy cẩn thận!';
+    ctx.fillText(subText, VIEWPORT_WIDTH / 2, by + 48);
+
+    ctx.restore();
   }
 
   private renderOnScreenButton(

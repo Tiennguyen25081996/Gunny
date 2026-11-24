@@ -617,7 +617,7 @@ export class GameEngine {
     const shake = this.camera.getShakeOffset();
     ctx.translate(-this.camera.x + shake.x, -this.camera.y + shake.y);
 
-    this.renderSky(ctx);
+    this.renderMapBackground(ctx, this.lobbyUI.config.mapId);
     this.terrain.getContext();
     ctx.drawImage(this.terrain.getCanvas(), 0, 0);
     this.particleSystem.render(ctx);
@@ -630,6 +630,9 @@ export class GameEngine {
     for (const p of this.activeProjectiles) {
       p.render(ctx);
     }
+
+    // Vẽ biển nước / vực sâu tử thần ở đáy bản đồ (Water / Abyss Hazard)
+    this.renderBottomHazard(ctx, this.lobbyUI.config.mapId);
 
     ctx.restore();
 
@@ -645,7 +648,8 @@ export class GameEngine {
       this.chargingPower,
       this.itemSystem.activeCombo,
       this.terrain,
-      this.camera
+      this.camera,
+      this.turnManager.turnBannerTimer
     );
 
     if (this.phase === 'game_over' && this.winner) {
@@ -653,25 +657,159 @@ export class GameEngine {
     }
   }
 
-  private renderSky(ctx: CanvasRenderingContext2D): void {
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, MAP_HEIGHT);
-    skyGrad.addColorStop(0, '#0284c7');
-    skyGrad.addColorStop(0.65, '#38bdf8');
-    skyGrad.addColorStop(1, '#bae6fd');
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
+  private renderMapBackground(ctx: CanvasRenderingContext2D, mapId: string): void {
+    if (mapId === 'chicken_island') {
+      // 1. ĐẢO GÀ: Trời xanh trong vắt, mây bồng bềnh & đảo lơ lửng phía xa
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, MAP_HEIGHT);
+      skyGrad.addColorStop(0, '#0284c7');
+      skyGrad.addColorStop(0.55, '#38bdf8');
+      skyGrad.addColorStop(1, '#bae6fd');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
-    ctx.beginPath();
-    ctx.arc(350, 160, 50, 0, Math.PI * 2);
-    ctx.arc(410, 145, 68, 0, Math.PI * 2);
-    ctx.arc(470, 160, 48, 0, Math.PI * 2);
-    ctx.fill();
+      // Đảo đá lơ lửng phía xa (Parallax Floating Islands)
+      ctx.fillStyle = 'rgba(14, 116, 144, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(550, 320, 180, 50, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(1450, 280, 160, 45, 0, 0, Math.PI * 2);
+      ctx.fill();
 
+      // Mây trôi Gunny
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      this.drawCloud(ctx, 320, 150, 60);
+      this.drawCloud(ctx, 1150, 180, 75);
+      this.drawCloud(ctx, 1750, 140, 55);
+    } else if (mapId === 'ancient_castle') {
+      // 2. LÂU ĐÀI CỔ: Trời đêm Gothic tím thẫm, Trăng tròn huyền bí & tháp lâu đài
+      const nightGrad = ctx.createLinearGradient(0, 0, 0, MAP_HEIGHT);
+      nightGrad.addColorStop(0, '#090d16');
+      nightGrad.addColorStop(0.5, '#1e1b4b');
+      nightGrad.addColorStop(1, '#312e81');
+      ctx.fillStyle = nightGrad;
+      ctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
+
+      // Hào quang Mặt Trăng tròn
+      const moonX = 1450;
+      const moonY = 160;
+      const moonHalo = ctx.createRadialGradient(moonX, moonY, 30, moonX, moonY, 110);
+      moonHalo.addColorStop(0, 'rgba(254, 240, 138, 0.45)');
+      moonHalo.addColorStop(0.6, 'rgba(250, 204, 21, 0.15)');
+      moonHalo.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      ctx.fillStyle = moonHalo;
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, 110, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Mặt Trăng tròn vàng Gunny
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, 65, 0, Math.PI * 2);
+      ctx.fillStyle = '#FEF08A';
+      ctx.fill();
+
+      // Bóng tháp lâu đài Gothic phía xa (Distant Castle Spires)
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.6)';
+      ctx.beginPath();
+      ctx.moveTo(350, MAP_HEIGHT);
+      ctx.lineTo(350, 360);
+      ctx.lineTo(380, 290);
+      ctx.lineTo(410, 360);
+      ctx.lineTo(410, MAP_HEIGHT);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(750, MAP_HEIGHT);
+      ctx.lineTo(750, 380);
+      ctx.lineTo(780, 310);
+      ctx.lineTo(810, 380);
+      ctx.lineTo(810, MAP_HEIGHT);
+      ctx.fill();
+    } else {
+      // 3. HẺM NÚI GIÓ: Hoàng hôn sa mạc đỏ rực, Mặt trời lặn & đỉnh núi Canyon
+      const sunsetGrad = ctx.createLinearGradient(0, 0, 0, MAP_HEIGHT);
+      sunsetGrad.addColorStop(0, '#c2410c');
+      sunsetGrad.addColorStop(0.4, '#ea580c');
+      sunsetGrad.addColorStop(0.75, '#f59e0b');
+      sunsetGrad.addColorStop(1, '#fef08a');
+      ctx.fillStyle = sunsetGrad;
+      ctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
+
+      // Mặt trời lặn đỏ cam khổng lồ
+      const sunX = 850;
+      const sunY = 360;
+      const sunHalo = ctx.createRadialGradient(sunX, sunY, 30, sunX, sunY, 140);
+      sunHalo.addColorStop(0, 'rgba(254, 240, 138, 0.6)');
+      sunHalo.addColorStop(0.5, 'rgba(249, 115, 22, 0.3)');
+      sunHalo.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = sunHalo;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, 140, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, 80, 0, Math.PI * 2);
+      ctx.fillStyle = '#FEF08A';
+      ctx.fill();
+
+      // Dãy núi sa mạc đồi thoai thoải phía xa
+      ctx.fillStyle = 'rgba(120, 53, 15, 0.35)';
+      ctx.beginPath();
+      ctx.moveTo(0, MAP_HEIGHT);
+      ctx.lineTo(0, 480);
+      ctx.quadraticCurveTo(450, 380, 900, 450);
+      ctx.quadraticCurveTo(1450, 390, MAP_WIDTH, 460);
+      ctx.lineTo(MAP_WIDTH, MAP_HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  private drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
     ctx.beginPath();
-    ctx.arc(1250, 180, 55, 0, Math.PI * 2);
-    ctx.arc(1320, 165, 75, 0, Math.PI * 2);
-    ctx.arc(1390, 180, 52, 0, Math.PI * 2);
+    ctx.arc(x - r * 0.7, y + r * 0.1, r * 0.6, 0, Math.PI * 2);
+    ctx.arc(x, y, r * 0.85, 0, Math.PI * 2);
+    ctx.arc(x + r * 0.8, y + r * 0.1, r * 0.65, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  /**
+   * Biển nước / Vực sâu tử thần ở đáy bản đồ (Water Hazard Zone)
+   */
+  private renderBottomHazard(ctx: CanvasRenderingContext2D, mapId: string): void {
+    const hazardY = MAP_HEIGHT - 55;
+    const waveOffset = Math.sin(Date.now() / 250) * 8;
+
+    if (mapId === 'chicken_island') {
+      // Biển xanh sóng bọt trắng
+      const oceanGrad = ctx.createLinearGradient(0, hazardY, 0, MAP_HEIGHT);
+      oceanGrad.addColorStop(0, 'rgba(56, 189, 248, 0.75)');
+      oceanGrad.addColorStop(0.3, '#0284c7');
+      oceanGrad.addColorStop(1, '#0c4a6e');
+      ctx.fillStyle = oceanGrad;
+
+      ctx.beginPath();
+      ctx.moveTo(0, MAP_HEIGHT);
+      ctx.lineTo(0, hazardY + waveOffset);
+      for (let x = 0; x <= MAP_WIDTH; x += 80) {
+        ctx.quadraticCurveTo(x + 40, hazardY + waveOffset - 12, x + 80, hazardY + waveOffset);
+      }
+      ctx.lineTo(MAP_WIDTH, MAP_HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+
+      // Bọt sóng trắng
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    } else {
+      // Khói sương vực sâu đen huyền bí
+      const abyssGrad = ctx.createLinearGradient(0, hazardY, 0, MAP_HEIGHT);
+      abyssGrad.addColorStop(0, 'rgba(15, 23, 42, 0)');
+      abyssGrad.addColorStop(0.5, 'rgba(15, 23, 42, 0.85)');
+      abyssGrad.addColorStop(1, '#020617');
+      ctx.fillStyle = abyssGrad;
+      ctx.fillRect(0, hazardY, MAP_WIDTH, 55);
+    }
   }
 }

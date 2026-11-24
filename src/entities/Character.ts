@@ -42,6 +42,7 @@ export class Character implements CharacterState {
   private blinkTimer: number = 0;
   private isBlinking: boolean = false;
   private hurtTimer: number = 0;
+  public lastMoveTime: number = 0;
 
   constructor(
     id: string,
@@ -110,6 +111,7 @@ export class Character implements CharacterState {
 
     this.x = targetX;
     this.y = targetSurfaceY - this.radius;
+    this.lastMoveTime = Date.now();
     this.stamina = Math.max(0, this.stamina - moveDist * MOVE_STAMINA_COST);
     this.updateAngles(terrain);
   }
@@ -213,7 +215,64 @@ export class Character implements CharacterState {
   }
 
   public render(ctx: CanvasRenderingContext2D, isCurrentTurn: boolean, isLocalTeam: boolean): void {
-    if (!this.isAlive) return;
+    if (!this.isAlive) {
+      // LINH HỒN THIÊN THẦN BAY LƠ LỬNG KHI CHẾT CHUẨN FLASH GUNNY (Angel Ghost)
+      ctx.save();
+      const ghostFloat = Math.sin(Date.now() / 320) * 8;
+      const gx = this.x;
+      const gy = this.y - 18 + ghostFloat;
+
+      ctx.globalAlpha = 0.8;
+
+      // Vòng hào quang thiên thần vàng kim (Golden Angel Halo)
+      ctx.beginPath();
+      ctx.ellipse(gx, gy - 26, 14, 5, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Cánh thiên thần nhỏ vỗ nhè nhẹ
+      const wingFlap = Math.sin(Date.now() / 160) * 4;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.ellipse(gx - 16, gy - 4 + wingFlap, 10, 5, -0.4, 0, Math.PI * 2);
+      ctx.ellipse(gx + 16, gy - 4 - wingFlap, 10, 5, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Thân ma Chibi trắng pha lam mộng mơ
+      ctx.beginPath();
+      ctx.arc(gx, gy - 6, 16, Math.PI, 0, false);
+      ctx.quadraticCurveTo(gx + 16, gy + 16, gx, gy + 12);
+      ctx.quadraticCurveTo(gx - 16, gy + 16, gx - 16, gy - 6);
+      ctx.closePath();
+      const ghostGrad = ctx.createLinearGradient(gx, gy - 20, gx, gy + 16);
+      ghostGrad.addColorStop(0, '#FFFFFF');
+      ghostGrad.addColorStop(1, '#93C5FD');
+      ctx.fillStyle = ghostGrad;
+      ctx.fill();
+      ctx.strokeStyle = '#2B180A';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Mắt nhắm dễ thương (◠ ◠)
+      ctx.strokeStyle = '#1E293B';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(gx - 5, gy - 6, 3, Math.PI, 0, false);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(gx + 5, gy - 6, 3, Math.PI, 0, false);
+      ctx.stroke();
+
+      // Thẻ tên Thiên thần
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#CBD5E1';
+      ctx.fillText(`${this.name} (Linh hồn)`, gx, gy - 34);
+
+      ctx.restore();
+      return;
+    }
 
     ctx.save();
 
@@ -262,7 +321,44 @@ export class Character implements CharacterState {
       }
     }
 
+    // 0. CÁNH THẦN THOẠI SAU LƯNG NHÂN VẬT (Flapping Wings)
+    const wingAngle = Math.sin(Date.now() / 220) * 0.2;
+    const wingX = this.x - this.facing * 12;
+    const wingY = this.y - 2;
+
+    ctx.save();
+    ctx.translate(wingX, wingY);
+    ctx.rotate(this.facing * wingAngle);
+    if (this.facing === -1) ctx.scale(-1, 1);
+
+    // Cánh ác ma / thiên thần có lớp lông vũ 3D
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(-15, -20, -32, -18, -36, 0);
+    ctx.bezierCurveTo(-30, 12, -18, 16, 0, 8);
+    ctx.closePath();
+    ctx.fillStyle = this.team === 1 ? '#EF4444' : '#60A5FA';
+    ctx.fill();
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.restore();
+
     // 1. Vẽ thân Chibi Gunny
+    // Chân / Giày Chibi bước đi
+    const isMoving = Date.now() - this.lastMoveTime < 180;
+    const footBob = isMoving ? Math.sin(Date.now() / 70) * 3 : 0;
+
+    // Giày trái & phải
+    ctx.fillStyle = '#78350F';
+    ctx.beginPath();
+    ctx.ellipse(this.x - 7, this.y + this.radius - 1 + footBob, 6, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(this.x + 7, this.y + this.radius - 1 - footBob, 6, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
     // Đầu to tròn
     ctx.beginPath();
     ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
@@ -272,11 +368,23 @@ export class Character implements CharacterState {
     ctx.strokeStyle = '#7c2d12';
     ctx.stroke();
 
-    // Mũ / Tóc Chibi màu đội
+    // Mũ / Tóc Chibi màu đội có chỏm lông vũ dũng sĩ
     ctx.beginPath();
     ctx.arc(this.x, this.y - 4, this.radius, Math.PI, 0, false);
     ctx.fillStyle = this.color;
     ctx.fill();
+    ctx.stroke();
+
+    // Lông vũ / Huy hiệu hiệp sĩ trên mũ
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.moveTo(this.x, this.y - this.radius - 6);
+    ctx.lineTo(this.x - 4, this.y - this.radius);
+    ctx.lineTo(this.x + 4, this.y - this.radius);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 1.2;
     ctx.stroke();
 
     // Má hồng Chibi

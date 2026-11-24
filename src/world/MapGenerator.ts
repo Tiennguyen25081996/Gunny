@@ -84,6 +84,25 @@ export class MapGenerator {
     ctx.bezierCurveTo(w * 0.72, h * 0.56, w * 0.85, h * 0.48, w, h * 0.52);
     ctx.stroke();
 
+    // Hoa cúc trắng nhỏ trên thảm cỏ Đảo Gà (Daisy Flowers)
+    const flowerXs = [60, 140, 220, 310, w * 0.69, w * 0.78, w * 0.87, w * 0.95];
+    flowerXs.forEach((fx) => {
+      const fy = fx < w * 0.5 ? h * 0.51 + Math.sin(fx * 0.02) * 20 : h * 0.54 + Math.sin(fx * 0.02) * 20;
+      // 4 cánh trắng
+      ctx.fillStyle = '#FFFFFF';
+      for (let a = 0; a < 4; a++) {
+        const rad = (a * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.arc(fx + Math.cos(rad) * 3, fy + Math.sin(rad) * 3, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Nhụy vàng
+      ctx.beginPath();
+      ctx.arc(fx, fy, 2, 0, Math.PI * 2);
+      ctx.fillStyle = '#FACC15';
+      ctx.fill();
+    });
+
     // Viền rêu trên cầu đá
     ctx.lineWidth = 6;
     ctx.strokeStyle = '#84cc16';
@@ -127,9 +146,27 @@ export class MapGenerator {
     ctx.fillStyle = castleGrad;
     ctx.fill();
 
-    // Viền gạch đá trang trí
-    ctx.lineWidth = 10;
-    ctx.strokeStyle = '#a8a29e';
+    // Hoa văn gạch đá lâu đài (Masonry Stone Lines)
+    ctx.strokeStyle = 'rgba(28, 25, 23, 0.45)';
+    ctx.lineWidth = 2;
+    for (let gy = h * 0.48; gy < h; gy += 32) {
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(w, gy);
+      ctx.stroke();
+
+      const offset = (Math.floor(gy / 32) % 2) * 30;
+      for (let gx = offset; gx < w; gx += 60) {
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(gx, gy + 32);
+        ctx.stroke();
+      }
+    }
+
+    // Viền đá hoa cương trên đỉnh bệ bắn
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#d6d3d1';
     ctx.stroke();
 
     ctx.restore();
@@ -166,6 +203,18 @@ export class MapGenerator {
     dirtGrad.addColorStop(1, '#451a03');
     ctx.fillStyle = dirtGrad;
     ctx.fill();
+
+    // Các dải tầng địa chất hẻm núi (Geological Strata Layers)
+    ctx.strokeStyle = 'rgba(180, 83, 9, 0.4)';
+    ctx.lineWidth = 4;
+    for (let sy = baseHeight; sy < h; sy += 45) {
+      ctx.beginPath();
+      ctx.moveTo(0, sy);
+      for (let x = 0; x <= w; x += 60) {
+        ctx.lineTo(x, sy + Math.sin(x * 0.008) * 15);
+      }
+      ctx.stroke();
+    }
 
     // Viền cỏ
     ctx.beginPath();
