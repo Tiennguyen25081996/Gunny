@@ -8,6 +8,13 @@ import { TurnComboState } from '../systems/ItemSystem';
 import { UIAssetManager } from './uiAssets';
 import { VIEWPORT_WIDTH, VIEWPORT_HEIGHT, MAP_WIDTH, MAP_HEIGHT } from '../physics/constants';
 
+export interface BattleLogEntry {
+  tag: string;
+  text: string;
+  color: string;
+  time: number;
+}
+
 /**
  * HUDRenderer.ts - Toàn bộ hệ thống giao diện HUD phong cách Flash Game Gunny / DDTank (2009-2012):
  * - Glossy Cartoon Skeuomorphism: Gradient 3 điểm dừng, viền kim loại nổi 3D, bóng kính nửa trên.
@@ -34,7 +41,8 @@ export class HUDRenderer {
     combo: TurnComboState,
     terrain: Terrain,
     camera: Camera,
-    turnBannerTimer?: number
+    turnBannerTimer?: number,
+    battleLogs?: BattleLogEntry[]
   ): void {
     ctx.save();
 
@@ -44,12 +52,17 @@ export class HUDRenderer {
     // 2. Minimap (220 x 110 px) Khung kim loại đồng cổ
     this.renderMinimap(ctx, terrain, characters, camera);
 
-    // 3. Bottom Control HUD: Góc bắn, Thanh Lực 10 vạch có Last Power Marker, Lưới đạo cụ
+    // 3. Bảng Nhật Ký Chiến Trường (Combat Log)
+    if (phase !== 'lobby' && phase !== 'game_over' && battleLogs && battleLogs.length > 0) {
+      this.renderCombatLog(ctx, battleLogs);
+    }
+
+    // 4. Bottom Control HUD: Góc bắn, Thanh Lực 10 vạch có Last Power Marker, Lưới đạo cụ
     if (phase !== 'lobby' && phase !== 'game_over') {
       this.renderBottomHUD(ctx, activeChar, chargingPower, combo);
     }
 
-    // 4. Banner Thông báo Lượt Flash trượt ngang màn hình
+    // 5. Banner Thông báo Lượt Flash trượt ngang màn hình
     if (turnBannerTimer && turnBannerTimer > 0 && phase !== 'lobby' && phase !== 'game_over') {
       this.renderTurnBanner(ctx, activeChar, turnBannerTimer);
     }
@@ -148,30 +161,30 @@ export class HUDRenderer {
     const arrowH = 22;
 
     if (isWindRight) {
-      this.assetManager.drawIcon(ctx, 'wind_arrow', cx - 55, py + 17, arrowW, arrowH, false);
-      this.assetManager.drawIcon(ctx, 'wind_arrow', cx + 22, py + 17, arrowW, arrowH, false);
+      this.assetManager.drawIcon(ctx, 'wind_arrow', cx - 55, py + 16, arrowW, arrowH, false);
+      this.assetManager.drawIcon(ctx, 'wind_arrow', cx + 22, py + 16, arrowW, arrowH, false);
     } else {
-      this.assetManager.drawIcon(ctx, 'wind_arrow', cx - 55, py + 17, arrowW, arrowH, true);
-      this.assetManager.drawIcon(ctx, 'wind_arrow', cx + 22, py + 17, arrowW, arrowH, true);
+      this.assetManager.drawIcon(ctx, 'wind_arrow', cx - 55, py + 16, arrowW, arrowH, true);
+      this.assetManager.drawIcon(ctx, 'wind_arrow', cx + 22, py + 16, arrowW, arrowH, true);
     }
 
     // Số đo gió cực lớn nổi bật chính giữa
-    ctx.font = 'bold 20px Impact, "Arial Black", sans-serif';
+    ctx.font = 'bold 22px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 4;
-    ctx.strokeText(`${wind.speed.toFixed(1)}`, cx, py + 34);
+    ctx.strokeText(`${wind.speed.toFixed(1)}`, cx, py + 33);
     ctx.fillStyle = '#38BDF8';
-    ctx.fillText(`${wind.speed.toFixed(1)}`, cx, py + 34);
+    ctx.fillText(`${wind.speed.toFixed(1)}`, cx, py + 33);
 
     // B. Đồng hồ đếm ngược lượt (Turn Timer Pocket Watch)
     const timerY = cy + 46;
     const isWarning = turnTimer <= 5;
-    const r = 22;
+    const r = 24;
 
     // Viền kim loại đồng ngoài
     ctx.beginPath();
-    ctx.arc(cx, timerY, r + 3, 0, Math.PI * 2);
+    ctx.arc(cx, timerY, r + 4, 0, Math.PI * 2);
     ctx.fillStyle = '#2B180A';
     ctx.fill();
 
@@ -184,8 +197,16 @@ export class HUDRenderer {
     // Lòng đồng hồ (Đỏ rực nhấp nháy khi <= 5s)
     ctx.beginPath();
     ctx.arc(cx, timerY, r - 3, 0, Math.PI * 2);
-    ctx.fillStyle = isWarning ? '#DC2626' : '#0F172A';
+    ctx.fillStyle = isWarning ? (Math.sin(Date.now() / 120) > 0 ? '#DC2626' : '#991B1B') : '#0F172A';
     ctx.fill();
+
+    // Vành tiến trình đếm ngược hình cung (Circular Timer Arc)
+    const progressRatio = Math.max(0, Math.min(1, turnTimer / 20));
+    ctx.beginPath();
+    ctx.arc(cx, timerY, r - 3, -Math.PI / 2, -Math.PI / 2 + progressRatio * Math.PI * 2, false);
+    ctx.strokeStyle = isWarning ? '#FACC15' : '#38BDF8';
+    ctx.lineWidth = 3;
+    ctx.stroke();
 
     // Bóng kính đồng hồ
     ctx.beginPath();
@@ -193,12 +214,12 @@ export class HUDRenderer {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
     ctx.fill();
 
-    // Số giây đếm ngược
-    ctx.font = 'bold 18px Impact, "Arial Black", sans-serif';
+    // Số giây đếm ngược cực rõ ràng
+    ctx.font = 'bold 20px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = 4;
     ctx.strokeText(`${Math.ceil(turnTimer)}`, cx, timerY + 1);
     ctx.fillStyle = isWarning ? '#FEF08A' : '#FFFFFF';
     ctx.fillText(`${Math.ceil(turnTimer)}`, cx, timerY + 1);
@@ -211,35 +232,45 @@ export class HUDRenderer {
     this.renderGlossyTeamCard(ctx, VIEWPORT_WIDTH - 220 - 240, 14, 'ĐỘI XANH', '#3B82F6', team2Chars);
 
     // D. Hàng đợi Delay Queue (Turn Order)
-    this.renderTurnQueue(ctx, cx, timerY + 32, turnOrder);
+    this.renderTurnQueue(ctx, cx, timerY + 34, turnOrder);
 
-    // E. Nút Về Sảnh (Exit to Lobby) & Nút Âm Thanh (Sound Toggle)
-    ctx.fillStyle = '#1E293B';
+    // E. Nút Về Sảnh (Exit to Lobby) & Nút Âm Thanh (Sound Toggle) - DÙNG SVG THỦ CÔNG
+    const exitGrad = ctx.createLinearGradient(16, 72, 16, 98);
+    exitGrad.addColorStop(0, '#475569');
+    exitGrad.addColorStop(0.5, '#334155');
+    exitGrad.addColorStop(1, '#1E293B');
+    ctx.fillStyle = exitGrad;
     ctx.beginPath();
     ctx.roundRect(16, 72, 96, 26, 6);
     ctx.fill();
-    ctx.strokeStyle = '#475569';
+    ctx.strokeStyle = '#94A3B8';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.font = 'bold 11px sans-serif';
-    ctx.fillStyle = '#CBD5E1';
-    ctx.textAlign = 'center';
-    ctx.fillText('🚪 VỀ SẢNH', 16 + 48, 72 + 17);
+    this.assetManager.drawIcon(ctx, 'icon_exit', 22, 75, 20, 20);
+    ctx.font = 'bold 11px Impact, sans-serif';
+    ctx.fillStyle = '#F8FAFC';
+    ctx.textAlign = 'left';
+    ctx.fillText('VỀ SẢNH', 48, 89);
 
     const muteX = VIEWPORT_WIDTH - 220 - 110;
-    ctx.fillStyle = '#1E293B';
+    const muteGrad = ctx.createLinearGradient(muteX, 72, muteX, 98);
+    muteGrad.addColorStop(0, '#0284C7');
+    muteGrad.addColorStop(0.5, '#0369A1');
+    muteGrad.addColorStop(1, '#0C4A6E');
+    ctx.fillStyle = muteGrad;
     ctx.beginPath();
     ctx.roundRect(muteX, 72, 96, 26, 6);
     ctx.fill();
-    ctx.strokeStyle = '#475569';
+    ctx.strokeStyle = '#38BDF8';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.font = 'bold 11px sans-serif';
+    this.assetManager.drawIcon(ctx, 'sound_on', muteX + 8, 75, 20, 20);
+    ctx.font = 'bold 11px Impact, sans-serif';
     ctx.fillStyle = '#38BDF8';
-    ctx.textAlign = 'center';
-    ctx.fillText('🔊 ÂM THANH', muteX + 48, 72 + 17);
+    ctx.textAlign = 'left';
+    ctx.fillText('ÂM THANH', muteX + 34, 89);
   }
 
   private renderGlossyTeamCard(
@@ -336,7 +367,7 @@ export class HUDRenderer {
     const queueStr = turnOrder
       .slice(0, 3)
       .map((c, idx) => `${idx + 1}. ${c.name} (${c.delay})`)
-      .join('   ✦   ');
+      .join('   |   ');
 
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 3;
@@ -662,13 +693,24 @@ export class HUDRenderer {
     ctx.stroke();
 
     // 8. Chữ số góc đo lớn viền đen sắc nét
-    ctx.font = 'bold 18px Impact, "Arial Black", sans-serif';
+    ctx.font = 'bold 20px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 4;
-    ctx.strokeText(`${Math.round(char.weaponAngle)}°`, cx, cy + r + 14);
+    ctx.strokeText(`${Math.round(char.weaponAngle)}°`, cx, cy + r + 15);
     ctx.fillStyle = '#FACC15';
-    ctx.fillText(`${Math.round(char.weaponAngle)}°`, cx, cy + r + 14);
+    ctx.fillText(`${Math.round(char.weaponAngle)}°`, cx, cy + r + 15);
+
+    // 9. Hiển thị độ dốc địa hình & góc bắn thực tế
+    const slopeDeg = Math.round((char.terrainAngle * 180) / Math.PI);
+    const trueDeg = Math.round(char.trueAngle);
+    ctx.font = 'bold 9px sans-serif';
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 2.5;
+    const slopeStr = `DỐC: ${slopeDeg >= 0 ? '+' : ''}${slopeDeg}° | THỰC: ${trueDeg}°`;
+    ctx.strokeText(slopeStr, cx, cy + r + 27);
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillText(slopeStr, cx, cy + r + 27);
   }
 
   /**
@@ -696,7 +738,7 @@ export class HUDRenderer {
 
       if (combo.isPOW) {
         pillBadges.push({
-          label: '★ POW! ★',
+          label: 'POW!',
           icon: 'pow',
           bg1: '#EF4444',
           bg2: '#7F1D1D'
@@ -869,17 +911,26 @@ export class HUDRenderer {
     if (char.lastPower !== null && char.lastPower > 0) {
       const markerX = x + (char.lastPower / 100) * barW;
 
-      // Mũi tên đỏ chỉ xuống
+      // Mũi tên đỏ chỉ xuống có viền vàng và nhãn CŨ
       ctx.beginPath();
-      ctx.moveTo(markerX, y - 3);
-      ctx.lineTo(markerX - 5, y - 11);
-      ctx.lineTo(markerX + 5, y - 11);
+      ctx.moveTo(markerX, y - 2);
+      ctx.lineTo(markerX - 6, y - 11);
+      ctx.lineTo(markerX + 6, y - 11);
       ctx.closePath();
       ctx.fillStyle = '#DC2626';
       ctx.fill();
       ctx.strokeStyle = '#FEF08A';
       ctx.lineWidth = 1.5;
       ctx.stroke();
+
+      // Nhãn lực phát bắn cũ
+      ctx.font = 'bold 9px Impact, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = '#2B180A';
+      ctx.lineWidth = 2.5;
+      ctx.strokeText(`CŨ:${char.lastPower}`, markerX, y - 13);
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillText(`CŨ:${char.lastPower}`, markerX, y - 13);
 
       // Đường gióng kim loại xuyên suốt thanh lực
       ctx.strokeStyle = '#EF4444';
@@ -891,12 +942,12 @@ export class HUDRenderer {
     }
 
     // Số lực hiện tại góc phải
-    ctx.font = 'bold 13px Impact, "Arial Black", sans-serif';
+    ctx.font = 'bold 15px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'right';
     ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = 4;
     ctx.strokeText(`LỰC: ${Math.round(powerToShow)}`, x + barW, y + barH + 20);
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = '#FEF08A';
     ctx.fillText(`LỰC: ${Math.round(powerToShow)}`, x + barW, y + barH + 20);
 
     // 4. THANH NỘ KHÍ (RAGE 100%) PHÍA DƯỚI
@@ -930,7 +981,7 @@ export class HUDRenderer {
     ctx.textAlign = 'left';
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 3;
-    const rageText = isPOWReady ? '★ NỘ KHÍ: 100% (BẬT POW - PHÍM B) ★' : `NỘ KHÍ: ${Math.round(char.rage)}%`;
+    const rageText = isPOWReady ? 'NỘ KHÍ: 100% (BẬT POW - PHÍM B)' : `NỘ KHÍ: ${Math.round(char.rage)}%`;
     ctx.strokeText(rageText, x, rageY + rageH + 12);
     ctx.fillStyle = isPOWReady ? '#FDE047' : '#EF4444';
     ctx.fillText(rageText, x, rageY + rageH + 12);
@@ -1009,13 +1060,14 @@ export class HUDRenderer {
       ctx.restore();
 
       // Phím tắt góc trên bên trái [1], [2], [F]
-      ctx.font = 'bold 10px Impact, "Arial Black", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.strokeStyle = '#2B180A';
-      ctx.lineWidth = 2.5;
-      ctx.strokeText(it.key, bx + 3, by + 10);
+      ctx.fillStyle = '#2B180A';
+      ctx.beginPath();
+      ctx.roundRect(bx + 1, by + 1, 14, 13, 3);
+      ctx.fill();
+      ctx.font = 'bold 10px Impact, sans-serif';
+      ctx.textAlign = 'center';
       ctx.fillStyle = '#FEF08A';
-      ctx.fillText(it.key, bx + 3, by + 10);
+      ctx.fillText(it.key, bx + 8, by + 11);
 
       // Điểm thể lực góc dưới bên phải
       ctx.font = 'bold 9px Impact, "Arial Black", sans-serif';
@@ -1023,8 +1075,24 @@ export class HUDRenderer {
       ctx.strokeStyle = '#2B180A';
       ctx.lineWidth = 2;
       ctx.strokeText(`${it.staminaCost}`, bx + btnW - 2, by + btnH - 3);
-      ctx.fillStyle = '#4ADE80';
+      ctx.fillStyle = canAfford ? '#4ADE80' : '#EF4444';
       ctx.fillText(`${it.staminaCost}`, bx + btnW - 2, by + btnH - 3);
+
+      // Nếu không đủ thể lực: hiển thị nhãn HẾT TL
+      if (!canAfford && !isUsed) {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+        ctx.beginPath();
+        ctx.roundRect(bx, by, btnW, btnH, 5);
+        ctx.fill();
+
+        ctx.font = 'bold 8px Impact, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#2B180A';
+        ctx.lineWidth = 2;
+        ctx.strokeText('HẾT TL', bx + btnW / 2, by + btnH / 2 + 3);
+        ctx.fillStyle = '#F87171';
+        ctx.fillText('HẾT TL', bx + btnW / 2, by + btnH / 2 + 3);
+      }
     }
 
     // NÚT POW SIÊU ĐẲNG (FLASH POW BUTTON)
@@ -1171,7 +1239,7 @@ export class HUDRenderer {
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 4;
 
-    const mainText = isHuman ? '★ LƯỢT CỦA BẠN! ★' : `LƯỢT: ${activeChar.name.toUpperCase()}...`;
+    const mainText = isHuman ? 'LƯỢT CỦA BẠN!' : `LƯỢT: ${activeChar.name.toUpperCase()}...`;
     ctx.strokeText(mainText, VIEWPORT_WIDTH / 2, by + 30);
     ctx.fillStyle = isHuman ? '#FEF08A' : '#93C5FD';
     ctx.fillText(mainText, VIEWPORT_WIDTH / 2, by + 30);
@@ -1210,14 +1278,86 @@ export class HUDRenderer {
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    ctx.font = 'bold 12px sans-serif';
-    ctx.fillStyle = '#FDE047';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.fillStyle = '#FEF08A';
     ctx.textAlign = 'center';
-    ctx.fillText(icon, x + w / 2, y + 14);
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 2.5;
+    ctx.strokeText(icon, x + w / 2, y + 15);
+    ctx.fillText(icon, x + w / 2, y + 15);
 
-    ctx.font = '8px sans-serif';
+    ctx.font = 'bold 9px Impact, sans-serif';
     ctx.fillStyle = '#94A3B8';
-    ctx.fillText(subText, x + w / 2, y + 25);
+    ctx.fillText(subText, x + w / 2, y + 26);
+  }
+
+  /**
+   * Bảng Nhật Ký Chiến Trường (Combat Event Log):
+   * Hiển thị các hành động vừa diễn ra trên chiến trường với huy hiệu phân loại màu sắc.
+   */
+  private renderCombatLog(ctx: CanvasRenderingContext2D, logs?: BattleLogEntry[]): void {
+    if (!logs || logs.length === 0) return;
+
+    const logX = 16;
+    const logY = 108;
+    const logW = 260;
+    const logH = 110;
+
+    // Viền kim loại 3D ngoài
+    ctx.fillStyle = '#2B180A';
+    ctx.beginPath();
+    ctx.roundRect(logX - 2, logY - 2, logW + 4, logH + 4, 8);
+    ctx.fill();
+
+    // Nền tối bóng kính
+    const bgGrad = ctx.createLinearGradient(logX, logY, logX, logY + logH);
+    bgGrad.addColorStop(0, 'rgba(30, 41, 59, 0.88)');
+    bgGrad.addColorStop(0.5, 'rgba(15, 23, 42, 0.92)');
+    bgGrad.addColorStop(1, 'rgba(9, 13, 22, 0.96)');
+    ctx.fillStyle = bgGrad;
+    ctx.beginPath();
+    ctx.roundRect(logX, logY, logW, logH, 6);
+    ctx.fill();
+
+    // Viền vàng đồng
+    ctx.strokeStyle = 'rgba(234, 179, 8, 0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Thanh tiêu đề
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.roundRect(logX + 2, logY + 2, logW - 4, 20, [5, 5, 0, 0]);
+    ctx.fill();
+
+    ctx.font = 'bold 10px Impact, sans-serif';
+    ctx.fillStyle = '#FEF08A';
+    ctx.textAlign = 'left';
+    ctx.fillText('NHẬT KÝ CHIẾN TRƯỜNG', logX + 8, logY + 15);
+
+    // Hiển thị tối đa 4 dòng mới nhất
+    const recent = logs.slice(-4);
+    recent.forEach((item, idx) => {
+      const lineY = logY + 38 + idx * 18;
+
+      // Tag badge
+      ctx.fillStyle = item.color || '#FACC15';
+      ctx.beginPath();
+      ctx.roundRect(logX + 8, lineY - 10, 42, 13, 3);
+      ctx.fill();
+
+      ctx.font = 'bold 8px Impact, sans-serif';
+      ctx.fillStyle = '#2B180A';
+      ctx.textAlign = 'center';
+      ctx.fillText(item.tag, logX + 29, lineY);
+
+      // Text nội dung
+      ctx.font = '10px sans-serif';
+      ctx.fillStyle = '#F8FAFC';
+      ctx.textAlign = 'left';
+      const truncated = item.text.length > 32 ? item.text.slice(0, 31) + '...' : item.text;
+      ctx.fillText(truncated, logX + 56, lineY);
+    });
   }
 
   public handleClickHUD(

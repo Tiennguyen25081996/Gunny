@@ -61,29 +61,19 @@ export class InventoryUI {
     ctx.fill();
 
     // Tiêu đề Popup
+    this.assetManager.drawIcon(ctx, 'icon_bag', px + 20, py + 14, 28, 28);
     ctx.font = 'bold 22px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'left';
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 4;
-    ctx.strokeText('🎒 TÚI ĐỒ TRANG BỊ & CHÂU BÁU', px + 24, py + 36);
+    ctx.strokeText('TÚI ĐỒ TRANG BỊ & CHÂU BÁU', px + 56, py + 36);
     ctx.fillStyle = '#FACC15';
-    ctx.fillText('🎒 TÚI ĐỒ TRANG BỊ & CHÂU BÁU', px + 24, py + 36);
+    ctx.fillText('TÚI ĐỒ TRANG BỊ & CHÂU BÁU', px + 56, py + 36);
 
     // Nút đóng (X) góc trên phải
     const closeX = px + pw - 42;
     const closeY = py + 14;
-    ctx.fillStyle = '#DC2626';
-    ctx.beginPath();
-    ctx.roundRect(closeX, closeY, 28, 28, 6);
-    ctx.fill();
-    ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.font = 'bold 16px Impact, sans-serif';
-    ctx.fillStyle = '#FFFFFF';
-    ctx.textAlign = 'center';
-    ctx.fillText('✕', closeX + 14, closeY + 20);
+    this.assetManager.drawIcon(ctx, 'icon_close', closeX, closeY, 28, 28);
 
     // VẼ 2 CỘT CHÍNH
     this.renderLeftColumn(ctx, px + 20, py + 52);
@@ -119,9 +109,9 @@ export class InventoryUI {
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 4;
-    ctx.strokeText(`⚡ LỰC CHIẾN: ${stats.cp.toLocaleString()} ⚡`, x + boxW / 2, y + 32);
+    ctx.strokeText(`LỰC CHIẾN: ${stats.cp.toLocaleString()}`, x + boxW / 2, y + 32);
     ctx.fillStyle = '#FDE047';
-    ctx.fillText(`⚡ LỰC CHIẾN: ${stats.cp.toLocaleString()} ⚡`, x + boxW / 2, y + 32);
+    ctx.fillText(`LỰC CHIẾN: ${stats.cp.toLocaleString()}`, x + boxW / 2, y + 32);
 
     // Tên và Level
     ctx.font = 'bold 13px sans-serif';
@@ -219,7 +209,7 @@ export class InventoryUI {
     ctx.font = 'bold 13px Impact, sans-serif';
     ctx.fillStyle = '#FACC15';
     ctx.textAlign = 'left';
-    ctx.fillText('📊 THUỘC TÍNH NHÂN VẬT (7 CHỈ SỐ RPG)', x + 16, statBoxY + 22);
+    ctx.fillText('THUỘC TÍNH NHÂN VẬT (7 CHỈ SỐ RPG)', x + 16, statBoxY + 22);
 
     const statRows = [
       { key: 'icon_sword', label: 'Tấn Công (ATK):', val: stats.atk, color: '#EF4444' },

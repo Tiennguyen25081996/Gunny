@@ -774,6 +774,114 @@ export const SVG_ICONS: Record<string, string> = {
   <!-- Dải gió xoáy lượn sóng -->
   <path d="M12 18 Q26 12 36 22 T56 16" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
 </svg>
+`,
+
+  // 39. Nút Về Sảnh (Exit Door Icon)
+  icon_exit: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="exitDoorGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="50%" stop-color="#D97706"/>
+      <stop offset="100%" stop-color="#78350F"/>
+    </linearGradient>
+    <linearGradient id="exitArrowGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#93C5FD"/>
+      <stop offset="50%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="18" height="36" rx="2" fill="url(#exitDoorGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <circle cx="20" cy="24" r="2" fill="#FEF08A" stroke="#2B180A" stroke-width="1"/>
+  <path d="M22 24 L38 24 M32 17 L39 24 L32 31" fill="none" stroke="url(#exitArrowGrad)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M22 24 L38 24 M32 17 L39 24 L32 31" fill="none" stroke="#60A5FA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+`,
+
+  // 40. Nút Đóng Modal (Close Cross Icon)
+  icon_close: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="closeGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F87171"/>
+      <stop offset="40%" stop-color="#EF4444"/>
+      <stop offset="100%" stop-color="#991B1B"/>
+    </linearGradient>
+  </defs>
+  <circle cx="24" cy="24" r="21" fill="url(#closeGrad)" stroke="#2B180A" stroke-width="3"/>
+  <ellipse cx="24" cy="14" rx="14" ry="7" fill="#FFFFFF" opacity="0.4"/>
+  <line x1="14" y1="14" x2="34" y2="34" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+  <line x1="34" y1="14" x2="14" y2="34" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+  <line x1="14" y1="14" x2="34" y2="34" stroke="#2B180A" stroke-width="1.5" stroke-linecap="round"/>
+  <line x1="34" y1="14" x2="14" y2="34" stroke="#2B180A" stroke-width="1.5" stroke-linecap="round"/>
+</svg>
+`,
+
+  // 41. Dấu Tích Chọn (Checkmark Badge Icon)
+  icon_check: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="checkGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#86EFAC"/>
+      <stop offset="40%" stop-color="#22C55E"/>
+      <stop offset="100%" stop-color="#15803D"/>
+    </linearGradient>
+  </defs>
+  <circle cx="24" cy="24" r="21" fill="url(#checkGrad)" stroke="#2B180A" stroke-width="3"/>
+  <ellipse cx="24" cy="14" rx="14" ry="7" fill="#FFFFFF" opacity="0.4"/>
+  <path d="M12 24 L20 32 L36 16" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M12 24 L20 32 L36 16" fill="none" stroke="#2B180A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+`,
+
+  // 42. Mũi tên Hợp Thành (Right Golden Arrow)
+  icon_arrow_right: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="arrowRGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="40%" stop-color="#FACC15"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+  </defs>
+  <path d="M8 20 L24 20 L24 12 L40 24 L24 36 L24 28 L8 28 Z" fill="url(#arrowRGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <path d="M10 22 L24 22 L24 16 L34 24 L24 32 L24 26 L10 26 Z" fill="#FFFFFF" opacity="0.45"/>
+</svg>
+`,
+
+  // 43. Túi Đồ Trang Bị (Backpack Icon)
+  icon_bag: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="bagGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="40%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0369A1"/>
+    </linearGradient>
+  </defs>
+  <rect x="10" y="14" width="28" height="28" rx="6" fill="url(#bagGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <path d="M18 14 C18 8 30 8 30 14" fill="none" stroke="#FDE047" stroke-width="3" stroke-linecap="round"/>
+  <rect x="16" y="24" width="16" height="12" rx="3" fill="#0F172A" stroke="#2B180A" stroke-width="1.5"/>
+  <circle cx="24" cy="30" r="2" fill="#FACC15"/>
+  <ellipse cx="24" cy="20" rx="10" ry="4" fill="#FFFFFF" opacity="0.35"/>
+</svg>
+`,
+
+  // 44. Tiệm Rèn (Anvil & Hammer Icon)
+  icon_anvil: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="anvilGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FCD34D"/>
+      <stop offset="40%" stop-color="#D97706"/>
+      <stop offset="100%" stop-color="#78350F"/>
+    </linearGradient>
+  </defs>
+  <rect x="10" y="8" width="28" height="14" rx="3" fill="url(#anvilGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <rect x="21" y="22" width="6" height="20" rx="2" fill="#78350F" stroke="#2B180A" stroke-width="2"/>
+  <ellipse cx="24" cy="13" rx="10" ry="3" fill="#FFFFFF" opacity="0.45"/>
+  <line x1="28" y1="10" x2="34" y2="10" stroke="#FEF08A" stroke-width="2"/>
+</svg>
 `
 };
 
@@ -809,8 +917,16 @@ export class UIAssetManager {
     return this.loaded;
   }
 
+  public resolveKey(key: string): string {
+    if (key === 'ice_bullet') return 'freeze';
+    if (key === 'stealth') return 'invis';
+    if (key === 'lucky_charm_15' || key === 'lucky_charm_25' || key === 'protection_charm') return 'lucky_charm';
+    if (key === 'drill_1' || key === 'drill_2') return 'drill';
+    return key;
+  }
+
   public getIcon(key: string): HTMLImageElement | undefined {
-    return this.iconImages.get(key);
+    return this.iconImages.get(this.resolveKey(key));
   }
 
   public drawIcon(
@@ -822,7 +938,8 @@ export class UIAssetManager {
     height: number,
     flipX: boolean = false
   ): void {
-    const img = this.iconImages.get(key);
+    const resolved = this.resolveKey(key);
+    const img = this.iconImages.get(resolved);
     if (!img || !img.complete) return;
 
     ctx.save();

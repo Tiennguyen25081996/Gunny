@@ -17,7 +17,7 @@ import { ItemSystem } from '../systems/ItemSystem';
 import { CombatSystem } from '../systems/CombatSystem';
 import { AIController } from '../systems/AIController';
 import { PlayerStore } from '../systems/PlayerStore';
-import { HUDRenderer } from '../ui/HUDRenderer';
+import { HUDRenderer, BattleLogEntry } from '../ui/HUDRenderer';
 import { LobbyUI } from '../ui/LobbyUI';
 import { InventoryUI } from '../ui/InventoryUI';
 import { BlacksmithUI } from '../ui/BlacksmithUI';
@@ -52,12 +52,20 @@ export class GameEngine {
   private isRunning: boolean = false;
   private keysDown: Set<string> = new Set();
   private winner: Character | null = null;
+  private battleLogs: BattleLogEntry[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
+    const dpr = typeof window !== 'undefined' ? Math.max(1, window.devicePixelRatio || 1) : 1;
+    this.canvas.width = VIEWPORT_WIDTH * dpr;
+    this.canvas.height = VIEWPORT_HEIGHT * dpr;
+    this.canvas.style.width = `${VIEWPORT_WIDTH}px`;
+    this.canvas.style.height = `${VIEWPORT_HEIGHT}px`;
+
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Cannot get 2D context');
     this.ctx = ctx;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     this.terrain = new Terrain(MAP_WIDTH, MAP_HEIGHT);
     this.camera = new Camera();
@@ -72,6 +80,13 @@ export class GameEngine {
     this.turnManager = new TurnManager([]);
 
     this.setupEventListeners();
+  }
+
+  public addBattleLog(tag: string, text: string, color: string = '#FACC15'): void {
+    this.battleLogs.push({ tag, text, color, time: Date.now() });
+    if (this.battleLogs.length > 8) {
+      this.battleLogs.shift();
+    }
   }
 
   public initGame(): void {
@@ -136,6 +151,15 @@ export class GameEngine {
     this.turnManager = new TurnManager(this.characters);
     this.phase = 'aiming';
     this.camera.setTarget(this.characters[0].x, this.characters[0].y);
+
+    this.battleLogs = [];
+    this.addBattleLog('HỆ THỐNG', 'Trận đấu bắt đầu! Chúc xạ thủ bắn bách phát bách trúng!', '#38BDF8');
+    const initWind = this.turnManager.wind;
+    this.addBattleLog(
+      'GIÓ',
+      `${initWind.speed.toFixed(1)} m/s hướng ${initWind.direction === 1 ? 'Phải' : 'Trái'}`,
+      '#FACC15'
+    );
   }
 
   private setupEventListeners(): void {
@@ -144,8 +168,10 @@ export class GameEngine {
 
     this.canvas.addEventListener('mousedown', (e) => {
       const rect = this.canvas.getBoundingClientRect();
-      const sx = e.clientX - rect.left;
-      const sy = e.clientY - rect.top;
+      const scaleX = rect.width > 0 ? VIEWPORT_WIDTH / rect.width : 1;
+      const scaleY = rect.height > 0 ? VIEWPORT_HEIGHT / rect.height : 1;
+      const sx = (e.clientX - rect.left) * scaleX;
+      const sy = (e.clientY - rect.top) * scaleY;
 
       // Xử lý click trong màn hình Túi Đồ
       if (this.phase === 'inventory') {
@@ -295,20 +321,34 @@ export class GameEngine {
     const isHumanTurn = cur.team === 1 || this.lobbyUI.config.mode === 'pvp_1v1';
 
     if (this.phase === 'aiming' && isHumanTurn) {
-      if (e.code === 'Digit1') this.itemSystem.activateItem(cur, 'plus_two');
-      else if (e.code === 'Digit2') this.itemSystem.activateItem(cur, 'plus_one');
-      else if (e.code === 'Digit3') this.itemSystem.activateItem(cur, 'three_way');
-      else if (e.code === 'Digit4') this.itemSystem.activateItem(cur, 'dmg_50');
-      else if (e.code === 'Digit5') this.itemSystem.activateItem(cur, 'dmg_30');
-      else if (e.code === 'Digit6') this.itemSystem.activateItem(cur, 'dmg_10');
-      else if (e.code === 'KeyF') this.itemSystem.activateItem(cur, 'airplane');
-      else if (e.code === 'KeyZ') this.itemSystem.activateItem(cur, 'heal');
-      else if (e.code === 'KeyX') this.itemSystem.activateItem(cur, 'freeze');
-      else if (e.code === 'KeyC') this.itemSystem.activateItem(cur, 'invis');
-      else if (e.code === 'KeyB') {
+      if (e.code === 'Digit1') {
+        if (this.itemSystem.activateItem(cur, 'plus_two')) this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt Đạn +2`, '#F59E0B');
+      } else if (e.code === 'Digit2') {
+        if (this.itemSystem.activateItem(cur, 'plus_one')) this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt Đạn +1`, '#3B82F6');
+      } else if (e.code === 'Digit3') {
+        if (this.itemSystem.activateItem(cur, 'three_way')) this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt 3 Tia`, '#06B6D4');
+      } else if (e.code === 'Digit4') {
+        if (this.itemSystem.activateItem(cur, 'dmg_50')) this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt +50% Sát thương`, '#EF4444');
+      } else if (e.code === 'Digit5') {
+        if (this.itemSystem.activateItem(cur, 'dmg_30')) this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt +30% Sát thương`, '#F59E0B');
+      } else if (e.code === 'Digit6') {
+        if (this.itemSystem.activateItem(cur, 'dmg_10')) this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt +10% Sát thương`, '#10B981');
+      } else if (e.code === 'KeyF') {
+        if (this.itemSystem.activateItem(cur, 'airplane')) this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt Máy bay giấy`, '#3B82F6');
+      } else if (e.code === 'KeyZ') {
+        if (this.itemSystem.activateItem(cur, 'heal')) this.addBattleLog('ĐẠO CỤ', `${cur.name} hồi 300 HP`, '#22C55E');
+      } else if (e.code === 'KeyX') {
+        if (this.itemSystem.activateItem(cur, 'freeze')) this.addBattleLog('ĐẠO CỤ', `${cur.name} nạp Đạn Băng`, '#06B6D4');
+      } else if (e.code === 'KeyC') {
+        if (this.itemSystem.activateItem(cur, 'invis')) this.addBattleLog('ĐẠO CỤ', `${cur.name} tàng hình 3 lượt`, '#8B5CF6');
+      } else if (e.code === 'KeyB') {
         const success = this.itemSystem.activateItem(cur, 'pow');
-        if (success) this.soundManager.playPOW();
+        if (success) {
+          this.soundManager.playPOW();
+          this.addBattleLog('POW', `${cur.name} BẬT NỘ KHÍ TỐI THƯỢNG!`, '#EF4444');
+        }
       } else if (e.code === 'KeyP') {
+        this.addBattleLog('BỎ LƯỢT', `${cur.name} chọn bỏ qua lượt bắn`, '#94A3B8');
         this.turnManager.nextTurn(this.itemSystem.activeCombo, true);
         this.itemSystem.resetCombo();
       } else if (e.code === 'Space') {
@@ -337,6 +377,7 @@ export class GameEngine {
     cur.power = finalPower;
     cur.lastPower = finalPower;
 
+    this.addBattleLog('BẮN', `${cur.name} khai hỏa góc ${Math.round(cur.weaponAngle)}° lực ${finalPower}`, '#FDE047');
     this.phase = 'firing';
     this.buildProjectileQueue();
     this.dispatchProjectileQueue();
@@ -591,10 +632,20 @@ export class GameEngine {
     this.itemSystem.resetCombo();
     this.chargingPower = 0;
     this.phase = 'aiming';
+
+    const cur = this.turnManager.getActiveCharacter();
+    const wind = this.turnManager.wind;
+    this.addBattleLog(
+      'LƯỢT',
+      `Tới lượt ${cur.name} | Gió: ${wind.speed.toFixed(1)} m/s (${wind.direction === 1 ? 'Phải' : 'Trái'})`,
+      cur.team === 1 ? '#EF4444' : '#38BDF8'
+    );
   }
 
   private render(): void {
     const ctx = this.ctx;
+    const dpr = typeof window !== 'undefined' ? Math.max(1, window.devicePixelRatio || 1) : 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
 
     if (this.phase === 'lobby') {
@@ -649,7 +700,8 @@ export class GameEngine {
       this.itemSystem.activeCombo,
       this.terrain,
       this.camera,
-      this.turnManager.turnBannerTimer
+      this.turnManager.turnBannerTimer,
+      this.battleLogs
     );
 
     if (this.phase === 'game_over' && this.winner) {

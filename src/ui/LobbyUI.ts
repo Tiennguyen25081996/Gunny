@@ -192,9 +192,10 @@ export class LobbyUI {
     ctx.textAlign = 'left';
     ctx.fillText(`${name} (Lv.${level})`, x + 16, y + 24);
 
+    this.assetManager.drawIcon(ctx, 'icon_cp', x + 14, y + 28, 16, 16);
     ctx.font = 'bold 13px Impact, sans-serif';
     ctx.fillStyle = '#38BDF8';
-    ctx.fillText(`⚡ Lực chiến: ${cp.toLocaleString()}`, x + 16, y + 42);
+    ctx.fillText(`Lực chiến: ${cp.toLocaleString()}`, x + 34, y + 42);
 
     this.assetManager.drawIcon(ctx, 'gold_coin', x + 240, y + 12, 26, 26);
     ctx.font = 'bold 15px Impact, sans-serif';
@@ -212,10 +213,11 @@ export class LobbyUI {
     ctx.lineWidth = 2;
     ctx.stroke();
 
+    this.assetManager.drawIcon(ctx, 'icon_bag', x + 14, y + 10, 30, 30);
     ctx.font = 'bold 16px Impact, sans-serif';
     ctx.fillStyle = '#FFFFFF';
-    ctx.textAlign = 'center';
-    ctx.fillText('🎒 TÚI ĐỒ', x + 77, y + 33);
+    ctx.textAlign = 'left';
+    ctx.fillText('TÚI ĐỒ', x + 54, y + 33);
 
     // 2. Nút TIỆM RÈN
     const forgeX = x + 175;
@@ -227,10 +229,11 @@ export class LobbyUI {
     ctx.lineWidth = 2;
     ctx.stroke();
 
+    this.assetManager.drawIcon(ctx, 'icon_anvil', forgeX + 14, y + 10, 30, 30);
     ctx.font = 'bold 16px Impact, sans-serif';
     ctx.fillStyle = '#FFFFFF';
-    ctx.textAlign = 'center';
-    ctx.fillText('🔨 TIỆM RÈN', forgeX + 77, y + 33);
+    ctx.textAlign = 'left';
+    ctx.fillText('TIỆM RÈN', forgeX + 54, y + 33);
   }
 
   private renderSection(
@@ -312,12 +315,13 @@ export class LobbyUI {
       if (isSelected) {
         ctx.fillStyle = '#22C55E';
         ctx.beginPath();
-        ctx.roundRect(x + 220, cardY + 8, 72, 18, 4);
+        ctx.roundRect(x + 220, cardY + 8, 76, 18, 4);
         ctx.fill();
+        this.assetManager.drawIcon(ctx, 'icon_check', x + 223, cardY + 10, 14, 14);
         ctx.font = 'bold 10px sans-serif';
         ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'center';
-        ctx.fillText('✓ ĐÃ CHỌN', x + 256, cardY + 21);
+        ctx.fillText('ĐÃ CHỌN', x + 260, cardY + 21);
       }
 
       ctx.font = '11px sans-serif';
@@ -358,12 +362,13 @@ export class LobbyUI {
       if (isSelected) {
         ctx.fillStyle = '#22C55E';
         ctx.beginPath();
-        ctx.roundRect(x + 160, cardY + 11, 50, 16, 3);
+        ctx.roundRect(x + 160, cardY + 11, 56, 16, 3);
         ctx.fill();
+        this.assetManager.drawIcon(ctx, 'icon_check', x + 163, cardY + 12, 14, 14);
         ctx.font = 'bold 9px sans-serif';
         ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'center';
-        ctx.fillText('✓ CHỌN', x + 185, cardY + 23);
+        ctx.fillText('CHỌN', x + 190, cardY + 23);
       }
 
       ctx.font = '11px sans-serif';
@@ -395,7 +400,7 @@ export class LobbyUI {
     ctx.font = 'bold 11px Impact, sans-serif';
     ctx.fillStyle = '#FACC15';
     ctx.textAlign = 'center';
-    ctx.fillText('✦ XEM TRƯỚC NHÂN VẬT & VŨ KHÍ ✦', x + w / 2, y + 18);
+    ctx.fillText('XEM TRƯỚC NHÂN VẬT & VŨ KHÍ', x + w / 2, y + 18);
 
     // Vị trí Chibi
     const cx = x + 70;
@@ -527,8 +532,8 @@ export class LobbyUI {
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 3;
     const bannerText = this.hasFlippedCard
-      ? '★ BẠN ĐÃ LẬT BÀI THÀNH CÔNG! HÃY XEM CÁC PHẦN THƯỞNG BÊN DƯỚI ★'
-      : '🃏 LẬT BÀI MAY MẮN: CHỌN 1 TRONG 4 LÁ BÀI DƯỚI ĐÂY ĐỂ NHẬN QUÀ';
+      ? 'BẠN ĐÃ LẬT BÀI THÀNH CÔNG! HÃY XEM CÁC PHẦN THƯỞNG BÊN DƯỚI'
+      : 'LẬT BÀI MAY MẮN: CHỌN 1 TRONG 4 LÁ BÀI DƯỚI ĐÂY ĐỂ NHẬN QUÀ';
     ctx.strokeText(bannerText, width / 2, 145);
     ctx.fillStyle = this.hasFlippedCard ? '#4ADE80' : '#FEF08A';
     ctx.fillText(bannerText, width / 2, 145);
@@ -649,7 +654,7 @@ export class LobbyUI {
 
           ctx.font = 'bold 11px sans-serif';
           ctx.fillStyle = '#FFFFFF';
-          ctx.fillText('✓ BẠN NHẬN ĐƯỢC', cx + cardW / 2, cardY + 173);
+          ctx.fillText('BẠN NHẬN ĐƯỢC', cx + cardW / 2, cardY + 173);
         } else {
           ctx.fillStyle = '#334155';
           ctx.beginPath();

@@ -74,29 +74,19 @@ export class BlacksmithUI {
     ctx.fill();
 
     // Tiêu đề Popup
+    this.assetManager.drawIcon(ctx, 'icon_anvil', px + 20, py + 14, 28, 28);
     ctx.font = 'bold 22px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'left';
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 4;
-    ctx.strokeText('🔨 TIỆM RÈN: CƯỜNG HÓA & KHẢM CHÂU BÁU', px + 24, py + 36);
+    ctx.strokeText('TIỆM RÈN: CƯỜNG HÓA & KHẢM CHÂU BÁU', px + 56, py + 36);
     ctx.fillStyle = '#FDE047';
-    ctx.fillText('🔨 TIỆM RÈN: CƯỜNG HÓA & KHẢM CHÂU BÁU', px + 24, py + 36);
+    ctx.fillText('TIỆM RÈN: CƯỜNG HÓA & KHẢM CHÂU BÁU', px + 56, py + 36);
 
     // Nút đóng (X)
     const closeX = px + pw - 42;
     const closeY = py + 14;
-    ctx.fillStyle = '#DC2626';
-    ctx.beginPath();
-    ctx.roundRect(closeX, closeY, 28, 28, 6);
-    ctx.fill();
-    ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.font = 'bold 16px Impact, sans-serif';
-    ctx.fillStyle = '#FFFFFF';
-    ctx.textAlign = 'center';
-    ctx.fillText('✕', closeX + 14, closeY + 20);
+    this.assetManager.drawIcon(ctx, 'icon_close', closeX, closeY, 28, 28);
 
     // 3 TAB CHỨC NĂNG TIỆM RÈN
     const tabs: { id: 'enhance' | 'socket' | 'synthesize'; label: string }[] = [
@@ -222,7 +212,7 @@ export class BlacksmithUI {
       ctx.font = 'bold 18px Impact, sans-serif';
       ctx.fillStyle = '#FDE047';
       ctx.textAlign = 'center';
-      ctx.fillText(`${eq.name} (+${curLvl} ➔ +${Math.min(12, curLvl + 1)})`, forgeX + forgeW / 2, y + 36);
+      ctx.fillText(`${eq.name} (+${curLvl} -> +${Math.min(12, curLvl + 1)})`, forgeX + forgeW / 2, y + 36);
 
       // Ô trang bị trung tâm lò rèn kèm nhiệt độ rực lửa
       const slotX = forgeX + forgeW / 2 - 35;
@@ -321,9 +311,22 @@ export class BlacksmithUI {
 
       // Checkbox Bùa Bảo Hộ
       const protectY = matY + 105;
+      ctx.fillStyle = '#1E293B';
+      ctx.beginPath();
+      ctx.roundRect(forgeX + 20, protectY - 11, 14, 14, 3);
+      ctx.fill();
+      ctx.strokeStyle = this.useProtection ? '#22C55E' : '#475569';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      if (this.useProtection) {
+        this.assetManager.drawIcon(ctx, 'icon_check', forgeX + 21, protectY - 10, 12, 12);
+      }
+
       ctx.font = 'bold 12px sans-serif';
       ctx.fillStyle = this.useProtection ? '#22C55E' : '#A1A1AA';
-      ctx.fillText(`☑ Dùng Bùa Bảo Hộ (Chống rớt cấp từ +6)`, forgeX + 40, protectY);
+      ctx.textAlign = 'left';
+      ctx.fillText(`Dùng Bùa Bảo Hộ (Chống rớt cấp từ +6)`, forgeX + 42, protectY);
 
       // TỈ LỆ THÀNH CÔNG DỰ KIẾN
       let baseRate = 100;
@@ -364,7 +367,7 @@ export class BlacksmithUI {
       ctx.font = 'bold 18px Impact, sans-serif';
       ctx.fillStyle = '#FFFFFF';
       ctx.textAlign = 'center';
-      ctx.fillText('🔨 CƯỜNG HÓA NGAY', bx + btnW / 2, by + 28);
+      ctx.fillText('CƯỜNG HÓA NGAY', bx + btnW / 2, by + 28);
 
       // Thông báo kết quả cường hóa
       if (this.feedbackMessage) {
@@ -465,12 +468,12 @@ export class BlacksmithUI {
           ctx.fillText('Lỗ rỗng', sx + 58, socketBoxY + 46);
           ctx.font = '11px sans-serif';
           ctx.fillStyle = '#38BDF8';
-          ctx.fillText('Chọn ngọc ➔ Khảm', sx + 58, socketBoxY + 62);
+          ctx.fillText('Chọn ngọc -> Khảm', sx + 58, socketBoxY + 62);
         }
       } else {
         ctx.font = '12px sans-serif';
         ctx.fillStyle = '#EF4444';
-        ctx.fillText(`🔒 Khóa (Cần Mũi khoan Lv${sock.requiredDrillLevel})`, sx + 12, socketBoxY + 50);
+        ctx.fillText(`Khóa (Cần Mũi khoan Lv${sock.requiredDrillLevel})`, sx + 12, socketBoxY + 50);
 
         // Nút Đục Lỗ kèm icon Mũi Khoan SVG
         const dbx = sx + 12;
@@ -563,8 +566,8 @@ export class BlacksmithUI {
     ctx.textAlign = 'left';
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 3;
-    ctx.strokeText('HỢP THÀNH CHÂU BÁU (3 VIÊN CÙNG CẤP ➔ 1 VIÊN CẤP CAO HƠN):', x + 20, y + 28);
-    ctx.fillText('HỢP THÀNH CHÂU BÁU (3 VIÊN CÙNG CẤP ➔ 1 VIÊN CẤP CAO HƠN):', x + 20, y + 28);
+    ctx.strokeText('HỢP THÀNH CHÂU BÁU (3 VIÊN CÙNG CẤP -> 1 VIÊN CẤP CAO HƠN):', x + 20, y + 28);
+    ctx.fillText('HỢP THÀNH CHÂU BÁU (3 VIÊN CÙNG CẤP -> 1 VIÊN CẤP CAO HƠN):', x + 20, y + 28);
 
     // 1. CHỌN LOẠI HIỆU ỨNG NGỌC
     const effects = [
@@ -617,7 +620,7 @@ export class BlacksmithUI {
       ctx.font = 'bold 12px sans-serif';
       ctx.fillStyle = isSel ? '#FFFFFF' : '#A1A1AA';
       ctx.textAlign = 'center';
-      ctx.fillText(`Lv.${lvl} ➔ ${lvl + 1}`, lx + 40, lvlY + 18);
+      ctx.fillText(`Lv.${lvl} -> ${lvl + 1}`, lx + 40, lvlY + 18);
     }
 
     const synthY = lvlY + 45;
@@ -667,11 +670,8 @@ export class BlacksmithUI {
       }
     }
 
-    // Mũi tên hợp thành ➔
-    ctx.font = 'bold 36px Impact, sans-serif';
-    ctx.fillStyle = canSynth ? '#FACC15' : '#71717A';
-    ctx.textAlign = 'center';
-    ctx.fillText('➔', x + 530, synthY + 50);
+    // Mũi tên hợp thành bằng SVG thủ công
+    this.assetManager.drawIcon(ctx, 'icon_arrow_right', x + 512, synthY + 28, 36, 36);
 
     // Vòng tròn ma thuật xoay quanh ô Thành phẩm
     if (canSynth) {

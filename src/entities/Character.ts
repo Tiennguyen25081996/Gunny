@@ -467,10 +467,10 @@ export class Character implements CharacterState {
     }
 
     // 4. THANH MÁU & THẺ TÊN HIỂN THỊ TRÊN ĐẦU CHUẨN FLASH GUNNY
-    const barW = 60;
-    const barH = 7;
+    const barW = 74;
+    const barH = 10;
     const barX = this.x - barW / 2;
-    const barY = this.y - this.radius - 22;
+    const barY = this.y - this.radius - 24;
 
     // A. Thẻ Huy hiệu Đội & Tên nhân vật
     const teamBadge = this.team === 1 ? 'ĐỎ' : 'XANH';
@@ -479,25 +479,25 @@ export class Character implements CharacterState {
     // Vẽ Badge đội nhỏ bên trái tên
     ctx.fillStyle = teamBg;
     ctx.beginPath();
-    ctx.roundRect(barX, barY - 18, 22, 13, 3);
+    ctx.roundRect(barX, barY - 18, 26, 14, 3);
     ctx.fill();
     ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.font = 'bold 9px sans-serif';
+    ctx.font = 'bold 9px Impact, sans-serif';
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
-    ctx.fillText(teamBadge, barX + 11, barY - 8);
+    ctx.fillText(teamBadge, barX + 13, barY - 7);
 
     // Tên nhân vật viền đen sắc nét
-    ctx.font = 'bold 11px sans-serif';
+    ctx.font = 'bold 12px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'left';
     ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 3;
-    ctx.strokeText(this.name, barX + 26, barY - 7);
+    ctx.lineWidth = 3.5;
+    ctx.strokeText(this.name, barX + 30, barY - 6);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(this.name, barX + 26, barY - 7);
+    ctx.fillText(this.name, barX + 30, barY - 6);
 
     // B. Khung thanh máu có viền kim loại dập nổi
     ctx.fillStyle = '#2B180A';
@@ -533,14 +533,15 @@ export class Character implements CharacterState {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
     ctx.fillRect(barX, barY, barW * hpRatio, barH / 2);
 
-    // Số máu hiển thị trực tiếp
+    // Số máu hiển thị trực tiếp (HP / MaxHP)
     ctx.font = 'bold 9px Impact, sans-serif';
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 2;
-    ctx.strokeText(`${Math.ceil(this.hp)}`, this.x, barY + 6);
+    ctx.lineWidth = 2.5;
+    const hpStr = `${Math.ceil(this.hp)} / ${this.maxHp}`;
+    ctx.strokeText(hpStr, this.x, barY + 8);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(`${Math.ceil(this.hp)}`, this.x, barY + 6);
+    ctx.fillText(hpStr, this.x, barY + 8);
 
     // 5. MŨI TÊN CHỈ LƯỢT HOÀNG KIM (Bouncing Golden Turn Pointer Arrow)
     if (isCurrentTurn) {
