@@ -105,6 +105,28 @@ export class HUDRenderer {
     ctx.roundRect(px + 5, py + 5, innerW, innerH / 2, [8, 8, 0, 0]);
     ctx.fill();
 
+    // Hiệu ứng dòng gió động (Animated Wind Breeze Streams)
+    if (wind.speed > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(px + 5, py + 5, innerW, innerH, 8);
+      ctx.clip();
+
+      const flowSpeed = wind.direction * (0.04 * wind.speed + 0.02);
+      const flowOffset = (Date.now() * flowSpeed) % 40;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
+      ctx.lineWidth = 1.2;
+
+      for (let sx = -40; sx < innerW + 40; sx += 24) {
+        const streamX = px + 5 + ((sx + flowOffset + 600) % (innerW + 40));
+        ctx.beginPath();
+        ctx.moveTo(streamX, py + 26);
+        ctx.quadraticCurveTo(streamX + 8 * wind.direction, py + 22, streamX + 16 * wind.direction, py + 27);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // Tiêu đề GIÓ (Chữ viền đen đậm)
     ctx.font = 'bold 11px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'center';
@@ -376,11 +398,41 @@ export class HUDRenderer {
     // Vẽ thu nhỏ địa hình thực tế
     ctx.drawImage(terrain.getCanvas(), mmX, mmY, mmW, mmH);
 
+    // Quét Radar 360 độ (Radar Sweep Line)
+    const sweepAngle = (Date.now() / 1400) % (Math.PI * 2);
+    const radarCenterX = mmX + mmW / 2;
+    const radarCenterY = mmY + mmH / 2;
+    const radarRadius = Math.max(mmW, mmH);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(mmX, mmY, mmW, mmH);
+    ctx.clip();
+
+    ctx.beginPath();
+    ctx.moveTo(radarCenterX, radarCenterY);
+    ctx.lineTo(
+      radarCenterX + Math.cos(sweepAngle) * radarRadius,
+      radarCenterY + Math.sin(sweepAngle) * radarRadius
+    );
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+
     // Chấm người chơi dạng đốm sáng Radar có vòng tròn tỏa
+    const pingRatio = (Date.now() % 1200) / 1200;
     for (const c of characters) {
       if (!c.isAlive) continue;
       const dotX = mmX + (c.x / MAP_WIDTH) * mmW;
       const dotY = mmY + (c.y / MAP_HEIGHT) * mmH;
+
+      // Vòng sóng radar lan tỏa từ người chơi
+      ctx.beginPath();
+      ctx.arc(dotX, dotY, 4 + pingRatio * 6, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.7 * (1 - pingRatio)})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
 
       ctx.beginPath();
       ctx.arc(dotX, dotY, 4, 0, Math.PI * 2);
@@ -459,7 +511,7 @@ export class HUDRenderer {
     this.renderOnScreenButton(ctx, ctrlX + 44, by + 50, 38, 30, '▼', 'Góc');
 
     // C. CỤM TRUNG TÂM: Thanh Thể Lực (240) + Thanh Lực 10 vạch có Last Power Marker + Thanh Nộ (100)
-    this.renderCenterPowerSystem(ctx, VIEWPORT_WIDTH / 2, by + 40, char, chargingPower);
+    this.renderCenterPowerSystem(ctx, VIEWPORT_WIDTH / 2, by + 40, char, chargingPower, combo);
 
     // Nút BẮN lớn cạnh thanh lực
     const shootBtnX = VIEWPORT_WIDTH / 2 + 210;
@@ -624,12 +676,91 @@ export class HUDRenderer {
     cx: number,
     cy: number,
     char: Character,
-    chargingPower: number
+    chargingPower: number,
+    combo?: TurnComboState
   ): void {
     const barW = 400;
     const barH = 24;
     const x = cx - barW / 2;
     const y = cy;
+
+    // 0. HIỂN THỊ CÁC HUY HIỆU ĐẠO CỤ ĐÃ KÍCH HOẠT (COMBO PILLS) PHÍA TRÊN
+    if (combo && (combo.usedItems.length > 0 || combo.isPOW)) {
+      const pillBadges: { label: string; icon: string; bg1: string; bg2: string }[] = [];
+
+      if (combo.isPOW) {
+        pillBadges.push({
+          label: '★ POW! ★',
+          icon: 'pow',
+          bg1: '#EF4444',
+          bg2: '#7F1D1D'
+        });
+      }
+
+      for (const itId of combo.usedItems) {
+        if (itId === 'plus_two') {
+          pillBadges.push({ label: '+2 (x3)', icon: 'plus_two', bg1: '#F59E0B', bg2: '#B45309' });
+        } else if (itId === 'plus_one') {
+          pillBadges.push({ label: '+1 (x2)', icon: 'plus_one', bg1: '#3B82F6', bg2: '#1D4ED8' });
+        } else if (itId === 'three_way') {
+          pillBadges.push({ label: '3 Tia', icon: 'three_way', bg1: '#06B6D4', bg2: '#0E7490' });
+        } else if (itId === 'dmg_50') {
+          pillBadges.push({ label: '+50%', icon: 'dmg_50', bg1: '#EF4444', bg2: '#991B1B' });
+        } else if (itId === 'dmg_30') {
+          pillBadges.push({ label: '+30%', icon: 'dmg_30', bg1: '#F59E0B', bg2: '#92400E' });
+        } else if (itId === 'dmg_10') {
+          pillBadges.push({ label: '+10%', icon: 'dmg_10', bg1: '#10B981', bg2: '#065F46' });
+        } else if (itId === 'airplane') {
+          pillBadges.push({ label: 'Bay', icon: 'airplane', bg1: '#3B82F6', bg2: '#1E3A8A' });
+        } else if (itId === 'freeze') {
+          pillBadges.push({ label: 'Băng', icon: 'ice_bullet', bg1: '#06B6D4', bg2: '#155E75' });
+        } else if (itId === 'invis') {
+          pillBadges.push({ label: 'Tàng Hình', icon: 'stealth', bg1: '#8B5CF6', bg2: '#5B21B6' });
+        } else if (itId === 'heal') {
+          pillBadges.push({ label: 'Hồi Máu', icon: 'heal', bg1: '#22C55E', bg2: '#166534' });
+        }
+      }
+
+      const pillW = 68;
+      const pillH = 20;
+      const pillGap = 6;
+      const totalPillsW = pillBadges.length * pillW + (pillBadges.length - 1) * pillGap;
+      let startPillX = cx - totalPillsW / 2;
+      const pillY = y - 38;
+
+      pillBadges.forEach((pb) => {
+        // Viền bóng
+        ctx.fillStyle = '#2B180A';
+        ctx.beginPath();
+        ctx.roundRect(startPillX - 1, pillY - 1, pillW + 2, pillH + 2, 5);
+        ctx.fill();
+
+        const pGrad = ctx.createLinearGradient(startPillX, pillY, startPillX, pillY + pillH);
+        pGrad.addColorStop(0, pb.bg1);
+        pGrad.addColorStop(1, pb.bg2);
+        ctx.fillStyle = pGrad;
+        ctx.beginPath();
+        ctx.roundRect(startPillX, pillY, pillW, pillH, 4);
+        ctx.fill();
+        ctx.strokeStyle = '#FEF08A';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Icon SVG nhỏ
+        this.assetManager.drawIcon(ctx, pb.icon, startPillX + 3, pillY + 2, 16, 16);
+
+        // Chữ
+        ctx.font = 'bold 10px Impact, sans-serif';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#2B180A';
+        ctx.lineWidth = 2;
+        ctx.strokeText(pb.label, startPillX + 44, pillY + 14);
+        ctx.fillText(pb.label, startPillX + 44, pillY + 14);
+
+        startPillX += pillW + pillGap;
+      });
+    }
 
     // 1. THANH THỂ LỰC (STAMINA 240) PHÍA TRÊN
     const staminaH = 10;

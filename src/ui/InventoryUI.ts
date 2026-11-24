@@ -154,27 +154,47 @@ export class InventoryUI {
       ctx.roundRect(s.sx, s.sy, 48, 48, 6);
       ctx.fill();
 
-      // Viền theo phẩm chất
-      ctx.strokeStyle = isSel ? '#38BDF8' : eq ? this.getQualityColor(eq.quality) : '#475569';
-      ctx.lineWidth = isSel || eq ? 2 : 1;
-      ctx.stroke();
+      // Hào quang phẩm chất quanh ô trang bị
+      if (eq) {
+        const qColor = this.getQualityColor(eq.quality);
+        ctx.strokeStyle = isSel ? '#38BDF8' : qColor;
+        ctx.lineWidth = isSel ? 2.5 : 1.5;
+        ctx.stroke();
+
+        if (eq.quality === 'legendary') {
+          // Hào quang vàng cam nhấp nháy cho đồ Hoàng Kim
+          const pulse = (Math.sin(Date.now() / 300) + 1) / 2;
+          ctx.strokeStyle = `rgba(245, 158, 11, ${0.3 + 0.4 * pulse})`;
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
+      } else {
+        ctx.strokeStyle = isSel ? '#38BDF8' : '#475569';
+        ctx.lineWidth = isSel ? 2 : 1;
+        ctx.stroke();
+      }
 
       if (eq) {
-        // Vẽ icon trang bị hoặc chữ viết tắt
-        ctx.font = 'bold 11px sans-serif';
-        ctx.fillStyle = this.getQualityColor(eq.quality);
-        ctx.textAlign = 'center';
-        ctx.fillText(s.name, s.sx + 24, s.sy + 20);
+        if (s.slot === 'weapon' && eq.weaponId) {
+          // Vẽ icon Vũ khí SVG bóng kính
+          this.assetManager.drawIcon(ctx, `weapon_${eq.weaponId}`, s.sx + 4, s.sy + 4, 40, 40);
+        } else {
+          // Vẽ tên trang bị viết tắt
+          ctx.font = 'bold 11px sans-serif';
+          ctx.fillStyle = this.getQualityColor(eq.quality);
+          ctx.textAlign = 'center';
+          ctx.fillText(s.name, s.sx + 24, s.sy + 26);
+        }
 
-        // Cấp cường hóa +X góc trên phải
+        // Cấp cường hóa +X góc trên phải viền đen sắc nét
         if (eq.enhanceLevel > 0) {
-          ctx.font = 'bold 11px Impact, sans-serif';
-          ctx.fillStyle = '#FACC15';
+          ctx.font = 'bold 12px Impact, "Arial Black", sans-serif';
           ctx.textAlign = 'right';
           ctx.strokeStyle = '#2B180A';
-          ctx.lineWidth = 2;
-          ctx.strokeText(`+${eq.enhanceLevel}`, s.sx + 45, s.sy + 12);
-          ctx.fillText(`+${eq.enhanceLevel}`, s.sx + 45, s.sy + 12);
+          ctx.lineWidth = 2.5;
+          ctx.strokeText(`+${eq.enhanceLevel}`, s.sx + 46, s.sy + 13);
+          ctx.fillStyle = '#FACC15';
+          ctx.fillText(`+${eq.enhanceLevel}`, s.sx + 46, s.sy + 13);
         }
       } else {
         ctx.font = '10px sans-serif';
@@ -199,24 +219,34 @@ export class InventoryUI {
     ctx.font = 'bold 13px Impact, sans-serif';
     ctx.fillStyle = '#FACC15';
     ctx.textAlign = 'left';
-    ctx.fillText('📊 THUỘC TÍNH NHÂN VẬT (7 CHỈ SỐ RPG)', x + 16, statBoxY + 24);
+    ctx.fillText('📊 THUỘC TÍNH NHÂN VẬT (7 CHỈ SỐ RPG)', x + 16, statBoxY + 22);
 
     const statRows = [
-      { label: 'Tấn Công (ATK):', val: stats.atk, color: '#EF4444' },
-      { label: 'Phòng Thủ (DEF):', val: stats.def, color: '#38BDF8' },
-      { label: 'Nhanh Nhẹn (AGI):', val: stats.agi, color: '#4ADE80' },
-      { label: 'May Mắn (LUK):', val: stats.luk, color: '#FACC15' },
-      { label: 'Sát Thương (DMG):', val: stats.dmg, color: '#F97316' },
-      { label: 'Hộ Giáp (ARM):', val: stats.arm, color: '#A855F7' },
-      { label: 'Máu Tối Đa (HP):', val: stats.hp, color: '#22C55E' }
+      { key: 'icon_sword', label: 'Tấn Công (ATK):', val: stats.atk, color: '#EF4444' },
+      { key: 'icon_shield', label: 'Phòng Thủ (DEF):', val: stats.def, color: '#38BDF8' },
+      { key: 'icon_boot', label: 'Nhanh Nhẹn (AGI):', val: stats.agi, color: '#4ADE80' },
+      { key: 'icon_clover', label: 'May Mắn (LUK):', val: stats.luk, color: '#FACC15' },
+      { key: 'icon_fire_dmg', label: 'Sát Thương (DMG):', val: stats.dmg, color: '#F97316' },
+      { key: 'icon_armor', label: 'Hộ Giáp (ARM):', val: stats.arm, color: '#A855F7' },
+      { key: 'icon_heart', label: 'Máu Tối Đa (HP):', val: stats.hp, color: '#22C55E' }
     ];
 
     statRows.forEach((r, idx) => {
-      const sy = statBoxY + 50 + idx * 23;
+      const sy = statBoxY + 46 + idx * 24;
+
+      // Nền sọc xen kẽ nhẹ
+      if (idx % 2 === 0) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+        ctx.fillRect(x + 10, sy - 14, boxW - 20, 22);
+      }
+
+      // Vẽ Icon SVG chỉ số RPG
+      this.assetManager.drawIcon(ctx, r.key, x + 14, sy - 13, 18, 18);
+
       ctx.font = '12px sans-serif';
-      ctx.fillStyle = '#94A3B8';
+      ctx.fillStyle = '#CBD5E1';
       ctx.textAlign = 'left';
-      ctx.fillText(r.label, x + 20, sy);
+      ctx.fillText(r.label, x + 38, sy);
 
       ctx.font = 'bold 13px Impact, sans-serif';
       ctx.fillStyle = r.color;

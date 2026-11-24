@@ -430,6 +430,350 @@ export const SVG_ICONS: Record<string, string> = {
   <rect x="25" y="25" width="14" height="14" rx="2" fill="#CA8A04" stroke="#2B180A" stroke-width="1.5"/>
   <ellipse cx="26" cy="20" rx="8" ry="4" fill="#FFFFFF" opacity="0.6"/>
 </svg>
+`,
+
+  // 21. Vũ khí: Lu Gạch (Brick)
+  weapon_brick: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="brickFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FB923C"/>
+      <stop offset="50%" stop-color="#EA580C"/>
+      <stop offset="100%" stop-color="#9A3412"/>
+    </linearGradient>
+    <linearGradient id="brickTop" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FED7AA"/>
+      <stop offset="100%" stop-color="#FDBA74"/>
+    </linearGradient>
+  </defs>
+  <!-- Mặt trên khối gạch -->
+  <polygon points="14,24 32,10 52,18 34,30" fill="url(#brickTop)" stroke="#2B180A" stroke-width="2.5"/>
+  <!-- Mặt trái -->
+  <polygon points="14,24 34,30 34,50 14,44" fill="url(#brickFace)" stroke="#2B180A" stroke-width="2.5"/>
+  <!-- Mặt phải -->
+  <polygon points="34,30 52,18 52,38 34,50" fill="#C2410C" stroke="#2B180A" stroke-width="2.5"/>
+  <!-- 3 Lỗ gạch kinh điển -->
+  <ellipse cx="28" cy="21" rx="4" ry="2" fill="#7C2D12" stroke="#2B180A" stroke-width="1.2"/>
+  <ellipse cx="37" cy="23" rx="4" ry="2" fill="#7C2D12" stroke="#2B180A" stroke-width="1.2"/>
+  <ellipse cx="44" cy="21" rx="4" ry="2" fill="#7C2D12" stroke="#2B180A" stroke-width="1.2"/>
+</svg>
+`,
+
+  // 22. Vũ khí: Sấm Sét (Thunder)
+  weapon_thunder: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="lightningGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="30%" stop-color="#67E8F9"/>
+      <stop offset="70%" stop-color="#06B6D4"/>
+      <stop offset="100%" stop-color="#0E7490"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="26" fill="rgba(6, 182, 212, 0.15)"/>
+  <polygon points="36,6 18,34 32,34 26,58 48,26 34,26" fill="url(#lightningGrad)" stroke="#2B180A" stroke-width="3"/>
+  <polygon points="35,12 24,32 33,32 28,50 42,28 34,28" fill="#E0F2FE" opacity="0.8"/>
+  <circle cx="36" cy="6" r="3" fill="#FFFFFF"/>
+</svg>
+`,
+
+  // 23. Vũ khí: Tủ Lạnh (Fridge)
+  weapon_fridge: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="fridgeGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CCFBF1"/>
+      <stop offset="40%" stop-color="#5EEAD4"/>
+      <stop offset="80%" stop-color="#14B8A6"/>
+      <stop offset="100%" stop-color="#0F766E"/>
+    </linearGradient>
+  </defs>
+  <!-- Thân tủ lạnh bo góc -->
+  <rect x="18" y="10" width="28" height="46" rx="5" fill="url(#fridgeGrad)" stroke="#2B180A" stroke-width="3"/>
+  <!-- Ngăn trên (ngăn đá) -->
+  <line x1="18" y1="26" x2="46" y2="26" stroke="#2B180A" stroke-width="2.5"/>
+  <!-- Tay nắm cửa trên -->
+  <rect x="22" y="16" width="3" height="7" rx="1.5" fill="#FFFFFF" stroke="#2B180A" stroke-width="1.2"/>
+  <!-- Tay nắm cửa dưới -->
+  <rect x="22" y="30" width="3" height="12" rx="1.5" fill="#FFFFFF" stroke="#2B180A" stroke-width="1.2"/>
+  <!-- Chân tủ -->
+  <rect x="20" y="56" width="6" height="3" fill="#2B180A"/>
+  <rect x="38" y="56" width="6" height="3" fill="#2B180A"/>
+  <!-- Bông tuyết nhỏ gắn trên cánh tủ -->
+  <circle cx="36" cy="18" r="2.5" fill="#FFFFFF" opacity="0.9"/>
+</svg>
+`,
+
+  // 24. Vũ khí: WOW-Lựu Đạn (Bazooka)
+  weapon_bazooka: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bombGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#64748B"/>
+      <stop offset="45%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+  </defs>
+  <!-- Quả bom tròn Gunny -->
+  <circle cx="30" cy="36" r="20" fill="url(#bombGrad)" stroke="#2B180A" stroke-width="3"/>
+  <ellipse cx="24" cy="26" rx="6" ry="3" fill="#FFFFFF" opacity="0.65" transform="rotate(-30 24 26)"/>
+  <!-- Ngòi nổ & kíp -->
+  <rect x="32" y="13" width="8" height="6" rx="1" fill="#D97706" stroke="#2B180A" stroke-width="2" transform="rotate(30 36 16)"/>
+  <path d="M38 14 C42 8 46 12 50 8" fill="none" stroke="#FDE047" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Tia lửa đầu ngòi -->
+  <circle cx="50" cy="8" r="3" fill="#EF4444"/>
+  <circle cx="50" cy="8" r="1.5" fill="#FEF08A"/>
+</svg>
+`,
+
+  // 25. Vũ khí: Boomerang
+  weapon_boomerang: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="boomGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="35%" stop-color="#F59E0B"/>
+      <stop offset="70%" stop-color="#D97706"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+  </defs>
+  <path d="M14 50 C18 30 30 18 50 14 C42 24 40 34 46 44 C34 38 24 40 14 50 Z" fill="url(#boomGrad)" stroke="#2B180A" stroke-width="3"/>
+  <!-- Hoa văn thổ dân đỏ -->
+  <path d="M26 34 L32 28" stroke="#EF4444" stroke-width="2.5"/>
+  <path d="M32 40 L38 34" stroke="#EF4444" stroke-width="2.5"/>
+  <circle cx="44" cy="20" r="2.5" fill="#FFFFFF" opacity="0.9"/>
+</svg>
+`,
+
+  // 26. Icon Kiếm Tấn Công (ATK)
+  icon_sword: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="swGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="50%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#64748B"/>
+    </linearGradient>
+  </defs>
+  <path d="M38 6 L42 10 L20 32 L16 28 Z" fill="url(#swGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <polygon points="38,6 42,10 44,8 40,4" fill="#FACC15" stroke="#2B180A" stroke-width="1.5"/>
+  <rect x="13" y="27" width="12" height="4" rx="2" fill="#F59E0B" stroke="#2B180A" stroke-width="2" transform="rotate(-45 19 29)"/>
+  <rect x="8" y="36" width="6" height="6" rx="2" fill="#78350F" stroke="#2B180A" stroke-width="2" transform="rotate(-45 11 39)"/>
+  <circle cx="6" cy="42" r="3" fill="#FACC15" stroke="#2B180A" stroke-width="1.5"/>
+</svg>
+`,
+
+  // 27. Icon Khiên Phòng Thủ (DEF)
+  icon_shield: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="shGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="50%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+  </defs>
+  <path d="M10 8 L38 8 L38 24 C38 34 24 42 24 42 C24 42 10 34 10 24 Z" fill="url(#shGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <path d="M14 12 L34 12 L34 24 C34 31 24 37 24 37 C24 37 14 31 14 24 Z" fill="none" stroke="#93C5FD" stroke-width="2"/>
+  <circle cx="24" cy="22" r="5" fill="#FEF08A" stroke="#2B180A" stroke-width="1.5"/>
+</svg>
+`,
+
+  // 28. Icon Cánh Nhanh Nhẹn (AGI)
+  icon_boot: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="wingGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#A7F3D0"/>
+      <stop offset="50%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+  </defs>
+  <path d="M8 28 C16 12 36 10 42 14 C40 22 34 26 26 28 C34 32 30 40 22 40 C14 40 10 36 8 28 Z" fill="url(#wingGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <path d="M12 28 C20 18 34 16 38 18" fill="none" stroke="#D1FAE5" stroke-width="2"/>
+  <circle cx="34" cy="20" r="2" fill="#FFFFFF"/>
+</svg>
+`,
+
+  // 29. Icon May Mắn (LUK)
+  icon_clover: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="cloverGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="40%" stop-color="#FACC15"/>
+      <stop offset="100%" stop-color="#CA8A04"/>
+    </linearGradient>
+  </defs>
+  <polygon points="24,4 29,16 42,16 31,24 35,38 24,29 13,38 17,24 6,16 19,16" fill="url(#cloverGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <polygon points="24,10 27,18 36,18 29,23 32,32 24,26 16,32 19,23 12,18 21,18" fill="#FEF08A" opacity="0.6"/>
+</svg>
+`,
+
+  // 30. Icon Sinh Lực Máu (HP)
+  icon_heart: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="htGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FCA5A5"/>
+      <stop offset="40%" stop-color="#EF4444"/>
+      <stop offset="100%" stop-color="#991B1B"/>
+    </linearGradient>
+  </defs>
+  <path d="M24 12 C20 6 10 6 6 14 C2 24 16 34 24 42 C32 34 46 24 42 14 C38 6 28 6 24 12 Z" fill="url(#htGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <ellipse cx="14" cy="14" rx="4" ry="2" fill="#FFFFFF" opacity="0.65" transform="rotate(-30 14 14)"/>
+</svg>
+`,
+
+  // 31. Icon Lực Chiến (CP)
+  icon_cp: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="cpGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="50%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#DC2626"/>
+    </linearGradient>
+  </defs>
+  <polygon points="28,4 12,26 24,26 18,44 36,20 24,20" fill="url(#cpGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <polygon points="27,8 16,24 23,24 19,38 31,21 24,21" fill="#FEF08A" opacity="0.75"/>
+</svg>
+`,
+
+  // 32. Loa Âm Thanh (Sound On)
+  sound_on: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="sndGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#93C5FD"/>
+      <stop offset="50%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+  </defs>
+  <polygon points="8,18 16,18 26,10 26,38 16,30 8,30" fill="url(#sndGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <path d="M32 16 C36 20 36 28 32 32" fill="none" stroke="#FDE047" stroke-width="3" stroke-linecap="round"/>
+  <path d="M37 11 C43 18 43 30 37 37" fill="none" stroke="#FDE047" stroke-width="3" stroke-linecap="round"/>
+</svg>
+`,
+
+  // 33. Loa Tắt (Sound Off)
+  sound_off: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="sndOffGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#94A3B8"/>
+      <stop offset="50%" stop-color="#475569"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+  </defs>
+  <polygon points="8,18 16,18 26,10 26,38 16,30 8,30" fill="url(#sndOffGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <line x1="30" y1="18" x2="42" y2="30" stroke="#EF4444" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="42" y1="18" x2="30" y2="30" stroke="#EF4444" stroke-width="3.5" stroke-linecap="round"/>
+</svg>
+`,
+
+  // 34. Icon Hộ Giáp (Armor / ARM)
+  icon_armor: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="armGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E9D5FF"/>
+      <stop offset="40%" stop-color="#C084FC"/>
+      <stop offset="100%" stop-color="#7E22CE"/>
+    </linearGradient>
+  </defs>
+  <!-- Áo giáp sắt tím huyền thoại -->
+  <path d="M14 6 L20 12 L28 12 L34 6 L40 14 L36 24 L36 42 L12 42 L12 24 L8 14 Z" fill="url(#armGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <path d="M20 14 L28 14 L28 38 L20 38 Z" fill="#9333EA" stroke="#2B180A" stroke-width="1.5"/>
+  <circle cx="24" cy="24" r="3" fill="#FEF08A" stroke="#2B180A" stroke-width="1.2"/>
+  <line x1="16" y1="20" x2="32" y2="20" stroke="#F3E8FF" stroke-width="1.5"/>
+</svg>
+`,
+
+  // 35. Icon Sát Thương Cháy (DMG)
+  icon_fire_dmg: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <linearGradient id="fireGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="40%" stop-color="#F97316"/>
+      <stop offset="100%" stop-color="#DC2626"/>
+    </linearGradient>
+  </defs>
+  <!-- Ngọn lửa sát thương rực cháy -->
+  <path d="M24 4 C28 12 38 18 38 28 C38 38 30 44 24 44 C18 44 10 38 10 28 C10 20 18 14 20 8 C22 14 28 18 24 4 Z" fill="url(#fireGrad)" stroke="#2B180A" stroke-width="2.5"/>
+  <path d="M24 18 C26 24 30 28 30 34 C30 38 26 40 24 40 C22 40 18 38 18 34 C18 28 22 24 24 18 Z" fill="#FEF08A" opacity="0.85"/>
+</svg>
+`,
+
+  // 36. Thumbnail Bản đồ: Đảo Gà (Chicken Island)
+  map_chicken_island: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48" width="64" height="48">
+  <defs>
+    <linearGradient id="skyChicken" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#BAE6FD"/>
+    </linearGradient>
+    <linearGradient id="islandRock" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4ADE80"/>
+      <stop offset="25%" stop-color="#16A34A"/>
+      <stop offset="100%" stop-color="#78350F"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="48" rx="4" fill="url(#skyChicken)"/>
+  <!-- Đảo đá lơ lửng -->
+  <path d="M8 28 Q20 22 32 24 Q48 20 56 26 L50 42 Q32 46 14 40 Z" fill="url(#islandRock)" stroke="#2B180A" stroke-width="2"/>
+  <!-- Mào gà biểu tượng trên đảo -->
+  <circle cx="28" cy="20" r="5" fill="#EF4444" stroke="#2B180A" stroke-width="1.2"/>
+  <circle cx="34" cy="18" r="4" fill="#FACC15" stroke="#2B180A" stroke-width="1.2"/>
+</svg>
+`,
+
+  // 37. Thumbnail Bản đồ: Lâu Đài Cổ (Ancient Castle)
+  map_ancient_castle: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48" width="64" height="48">
+  <defs>
+    <linearGradient id="nightSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#312E81"/>
+    </linearGradient>
+    <linearGradient id="castleStone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#94A3B8"/>
+      <stop offset="50%" stop-color="#475569"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="48" rx="4" fill="url(#nightSky)"/>
+  <!-- Trăng tròn -->
+  <circle cx="50" cy="12" r="6" fill="#FEF08A" opacity="0.9"/>
+  <!-- Tháp lâu đài bậc thang -->
+  <path d="M12 48 L12 24 L16 24 L16 20 L22 20 L22 24 L30 24 L30 16 L38 16 L38 24 L46 24 L46 20 L52 20 L52 48 Z" fill="url(#castleStone)" stroke="#2B180A" stroke-width="2"/>
+  <rect x="24" y="28" width="6" height="10" rx="3" fill="#FDE047"/>
+</svg>
+`,
+
+  // 38. Thumbnail Bản đồ: Hẻm Núi Gió (Windy Canyon)
+  map_windy_canyon: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48" width="64" height="48">
+  <defs>
+    <linearGradient id="sunsetSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F97316"/>
+      <stop offset="60%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#FEF08A"/>
+    </linearGradient>
+    <linearGradient id="canyonRock" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#B45309"/>
+      <stop offset="50%" stop-color="#78350F"/>
+      <stop offset="100%" stop-color="#451A03"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="48" rx="4" fill="url(#sunsetSky)"/>
+  <!-- Hẻm núi vách đứng 2 bên -->
+  <path d="M0 48 L0 20 L16 28 L22 48 Z" fill="url(#canyonRock)" stroke="#2B180A" stroke-width="2"/>
+  <path d="M64 48 L64 16 L44 26 L38 48 Z" fill="url(#canyonRock)" stroke="#2B180A" stroke-width="2"/>
+  <!-- Dải gió xoáy lượn sóng -->
+  <path d="M12 18 Q26 12 36 22 T56 16" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
+</svg>
 `
 };
 

@@ -224,9 +224,33 @@ export class BlacksmithUI {
       ctx.textAlign = 'center';
       ctx.fillText(`${eq.name} (+${curLvl} ➔ +${Math.min(12, curLvl + 1)})`, forgeX + forgeW / 2, y + 36);
 
-      // Ô trang bị trung tâm
+      // Ô trang bị trung tâm lò rèn kèm nhiệt độ rực lửa
       const slotX = forgeX + forgeW / 2 - 35;
       const slotY = y + 54;
+
+      // Hào quang nhiệt lò rèn tỏa ra
+      const heatPulse = (Math.sin(Date.now() / 250) + 1) / 2;
+      const heatGrad = ctx.createRadialGradient(slotX + 35, slotY + 35, 15, slotX + 35, slotY + 35, 60);
+      heatGrad.addColorStop(0, `rgba(249, 115, 22, ${0.35 + 0.25 * heatPulse})`);
+      heatGrad.addColorStop(0.7, `rgba(220, 38, 38, ${0.15 + 0.15 * heatPulse})`);
+      heatGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = heatGrad;
+      ctx.beginPath();
+      ctx.arc(slotX + 35, slotY + 35, 60, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tàn lửa lò rèn bay lơ lửng (Floating Ember Sparks)
+      for (let e = 0; e < 6; e++) {
+        const et = (Date.now() / 900 + e * 0.22) % 1;
+        const ex = slotX + 8 + (e * 16) % 54 + Math.sin(et * Math.PI * 2) * 5;
+        const ey = slotY + 68 - et * 58;
+        const er = 1.5 + Math.sin(et * Math.PI) * 1.5;
+        ctx.fillStyle = `rgba(253, 224, 71, ${0.85 * (1 - et)})`;
+        ctx.beginPath();
+        ctx.arc(ex, ey, er, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       ctx.fillStyle = '#27272A';
       ctx.beginPath();
       ctx.roundRect(slotX, slotY, 70, 70, 10);
@@ -235,8 +259,17 @@ export class BlacksmithUI {
       ctx.lineWidth = 2.5;
       ctx.stroke();
 
-      ctx.font = 'bold 24px Impact, sans-serif';
+      // Nếu là vũ khí thì vẽ Icon Vũ Khí SVG
+      if (eq.slot === 'weapon' && eq.weaponId) {
+        this.assetManager.drawIcon(ctx, `weapon_${eq.weaponId}`, slotX + 8, slotY + 8, 54, 54);
+      }
+
+      ctx.font = 'bold 22px Impact, "Arial Black", sans-serif';
+      ctx.strokeStyle = '#2B180A';
+      ctx.lineWidth = 3;
+      ctx.strokeText(`+${curLvl}`, slotX + 35, slotY + 44);
       ctx.fillStyle = '#FACC15';
+      ctx.textAlign = 'center';
       ctx.fillText(`+${curLvl}`, slotX + 35, slotY + 44);
 
       // Ô đặt nguyên liệu: 3 Đá Cường Hóa + 1 Bùa May Mắn
@@ -568,6 +601,26 @@ export class BlacksmithUI {
       (g) => g.effectId === this.selectedSynthEffectId && g.level === this.selectedSynthLevel
     ).length;
 
+    const currentEff = effects.find((e) => e.id === this.selectedSynthEffectId);
+    const gemCat = currentEff?.cat ?? 'atk';
+
+    // Đường dẫn truyền năng lượng ma thuật (Transmutation Energy Rays)
+    const resX = x + 580;
+    const canSynth = count >= 3 && this.selectedSynthLevel < 4;
+
+    ctx.save();
+    for (let i = 0; i < 3; i++) {
+      const ox = x + 160 + i * 110;
+      ctx.beginPath();
+      ctx.moveTo(ox + 40, synthY + 40);
+      ctx.quadraticCurveTo((ox + resX) / 2, synthY + (i === 1 ? 10 : 70), resX + 45, synthY + 45);
+      ctx.strokeStyle = canSynth ? 'rgba(250, 204, 21, 0.45)' : 'rgba(82, 82, 91, 0.3)';
+      ctx.lineWidth = canSynth ? 2 : 1;
+      ctx.setLineDash(canSynth ? [4, 4] : []);
+      ctx.stroke();
+    }
+    ctx.restore();
+
     // 3 Ô Ngọc Nguyên Liệu
     for (let i = 0; i < 3; i++) {
       const ox = x + 160 + i * 110;
@@ -580,7 +633,7 @@ export class BlacksmithUI {
       ctx.stroke();
 
       if (i < count) {
-        this.assetManager.drawIcon(ctx, 'gem_atk', ox + 10, synthY + 10, 60, 60);
+        this.assetManager.drawIcon(ctx, `gem_${gemCat}`, ox + 10, synthY + 10, 60, 60);
       } else {
         ctx.font = '12px sans-serif';
         ctx.fillStyle = '#71717A';
@@ -591,27 +644,35 @@ export class BlacksmithUI {
 
     // Mũi tên hợp thành ➔
     ctx.font = 'bold 36px Impact, sans-serif';
-    ctx.fillStyle = '#FACC15';
+    ctx.fillStyle = canSynth ? '#FACC15' : '#71717A';
     ctx.textAlign = 'center';
     ctx.fillText('➔', x + 530, synthY + 50);
 
+    // Vòng tròn ma thuật xoay quanh ô Thành phẩm
+    if (canSynth) {
+      const circlePulse = (Math.sin(Date.now() / 250) + 1) / 2;
+      ctx.beginPath();
+      ctx.arc(resX + 45, synthY + 45, 54, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(250, 204, 21, ${0.4 + 0.5 * circlePulse})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
     // Ô Thành Phẩm Dự Kiến
-    const resX = x + 580;
     ctx.fillStyle = '#27272A';
     ctx.beginPath();
     ctx.roundRect(resX, synthY, 90, 90, 8);
     ctx.fill();
-    ctx.strokeStyle = '#F59E0B';
+    ctx.strokeStyle = canSynth ? '#F59E0B' : '#52525B';
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    this.assetManager.drawIcon(ctx, 'gem_atk', resX + 15, synthY + 15, 60, 60);
+    this.assetManager.drawIcon(ctx, `gem_${gemCat}`, resX + 15, synthY + 15, 60, 60);
     ctx.font = 'bold 12px Impact, sans-serif';
     ctx.fillStyle = '#FFFFFF';
     ctx.fillText(`Lv${this.selectedSynthLevel + 1}`, resX + 45, synthY + 84);
 
     // Nút HỢP THÀNH
-    const canSynth = count >= 3 && this.selectedSynthLevel < 4;
     const btnX = x + 340;
     const btnY = synthY + 115;
 

@@ -73,27 +73,66 @@ export class LobbyUI {
     this.renderSection(ctx, 390, 150, 390, 430, '2. CHỌN VŨ KHÍ');
     this.renderWeaponOptions(ctx, 405, 195);
 
-    // Cột 3: Chọn Bản đồ
-    this.renderSection(ctx, 810, 150, 310, 430, '3. CHỌN BẢN ĐỒ');
-    this.renderMapOptions(ctx, 825, 195);
+    // Cột 3: Chọn Bản đồ & Nhân vật
+    this.renderSection(ctx, 810, 150, 310, 430, '3. BẢN ĐỒ & NHÂN VẬT');
+    this.renderMapOptions(ctx, 825, 186);
+    this.renderCharacterShowcase(ctx, 825, 410, 280, 155);
 
-    // Nút Bắt đầu trận đấu
-    const btnW = 340;
-    const btnH = 54;
+    // Nút Bắt đầu trận đấu - Glossy Animated Pulse Button
+    const btnW = 360;
+    const btnH = 56;
     const btnX = width / 2 - btnW / 2;
-    const btnY = 615;
+    const btnY = 614;
 
-    ctx.fillStyle = '#22C55E';
-    ctx.strokeStyle = '#86EFAC';
-    ctx.lineWidth = 2.5;
+    const pulse = (Math.sin(Date.now() / 240) + 1) / 2; // 0..1
+    const glowColor = `rgba(34, 197, 94, ${0.4 + 0.45 * pulse})`;
+
+    // Hào quang tỏa ra từ nút
+    ctx.shadowColor = glowColor;
+    ctx.shadowBlur = 18 + 12 * pulse;
+
+    // Viền ngoài đậm #2B180A
+    ctx.fillStyle = '#2B180A';
     ctx.beginPath();
-    ctx.roundRect(btnX, btnY, btnW, btnH, 10);
+    ctx.roundRect(btnX - 3, btnY - 3, btnW + 6, btnH + 6, 12);
     ctx.fill();
-    ctx.stroke();
 
-    ctx.font = 'bold 22px Impact, sans-serif';
-    ctx.fillStyle = '#0F172A';
+    // Khung kim loại vàng đồng
+    const goldGrad = ctx.createLinearGradient(btnX, btnY, btnX, btnY + btnH);
+    goldGrad.addColorStop(0, '#FEF08A');
+    goldGrad.addColorStop(0.3, '#EAB308');
+    goldGrad.addColorStop(0.7, '#CA8A04');
+    goldGrad.addColorStop(1, '#78350F');
+    ctx.fillStyle = goldGrad;
+    ctx.beginPath();
+    ctx.roundRect(btnX - 1, btnY - 1, btnW + 2, btnH + 2, 10);
+    ctx.fill();
+
+    // Lòng nút màu xanh lá bóng kính (3-stop gradient)
+    const btnGrad = ctx.createLinearGradient(btnX, btnY, btnX, btnY + btnH);
+    btnGrad.addColorStop(0, '#86EFAC');
+    btnGrad.addColorStop(0.4, '#22C55E');
+    btnGrad.addColorStop(1, '#15803D');
+    ctx.fillStyle = btnGrad;
+    ctx.beginPath();
+    ctx.roundRect(btnX + 2, btnY + 2, btnW - 4, btnH - 4, 8);
+    ctx.fill();
+
+    // Bóng kính nửa trên (Glossy Top Highlight)
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.beginPath();
+    ctx.roundRect(btnX + 2, btnY + 2, btnW - 4, (btnH - 4) / 2, [8, 8, 0, 0]);
+    ctx.fill();
+
+    ctx.shadowBlur = 0; // Tắt shadow
+
+    // Chữ viền đen sắc nét
+    ctx.font = 'bold 22px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'center';
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 4;
+    ctx.strokeText('VÀO TRẬN CHIẾN (SPACE)', width / 2, btnY + 36);
+    ctx.fillStyle = '#FFFFFF';
     ctx.fillText('VÀO TRẬN CHIẾN (SPACE)', width / 2, btnY + 36);
 
     ctx.restore();
@@ -219,7 +258,8 @@ export class LobbyUI {
       const isSelected = this.config.weaponId === w.id;
       const cardY = y + idx * 70;
 
-      ctx.fillStyle = isSelected ? 'rgba(56, 189, 248, 0.25)' : 'rgba(15, 23, 42, 0.6)';
+      // Nền thẻ vũ khí
+      ctx.fillStyle = isSelected ? 'rgba(56, 189, 248, 0.22)' : 'rgba(15, 23, 42, 0.7)';
       ctx.strokeStyle = isSelected ? '#38BDF8' : '#334155';
       ctx.lineWidth = isSelected ? 2 : 1;
       ctx.beginPath();
@@ -227,15 +267,32 @@ export class LobbyUI {
       ctx.fill();
       ctx.stroke();
 
-      ctx.font = 'bold 14px Impact, sans-serif';
+      // Vẽ Icon Vũ Khí SVG thủ công bóng kính
+      this.assetManager.drawIcon(ctx, `weapon_${w.id}`, x + 360 - 58, cardY + 6, 50, 50);
+
+      // Tên vũ khí
+      ctx.font = 'bold 15px Impact, "Arial Black", sans-serif';
       ctx.fillStyle = isSelected ? '#38BDF8' : '#F8FAFC';
       ctx.textAlign = 'left';
       ctx.fillText(w.name, x + 12, cardY + 22);
 
+      // Badge ĐÃ CHỌN khi được active
+      if (isSelected) {
+        ctx.fillStyle = '#22C55E';
+        ctx.beginPath();
+        ctx.roundRect(x + 220, cardY + 8, 72, 18, 4);
+        ctx.fill();
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.fillText('✓ ĐÃ CHỌN', x + 256, cardY + 21);
+      }
+
       ctx.font = '11px sans-serif';
       ctx.fillStyle = '#94A3B8';
-      ctx.fillText(`Góc: ${w.minAngle}°-${w.maxAngle}° | Sát thương: ${w.baseDamage} | Đào: ${w.craterRadiusX}px`, x + 12, cardY + 40);
-      ctx.fillText(w.description, x + 12, cardY + 54);
+      ctx.textAlign = 'left';
+      ctx.fillText(`Góc: ${w.minAngle}°-${w.maxAngle}° | Dame: ${w.baseDamage} | Đào: ${w.craterRadiusX}px`, x + 12, cardY + 39);
+      ctx.fillText(w.description, x + 12, cardY + 53);
     });
   }
 
@@ -248,25 +305,140 @@ export class LobbyUI {
 
     maps.forEach((m, idx) => {
       const isSelected = this.config.mapId === m.id;
-      const cardY = y + idx * 82;
+      const cardY = y + idx * 72;
 
-      ctx.fillStyle = isSelected ? 'rgba(34, 197, 94, 0.25)' : 'rgba(15, 23, 42, 0.6)';
+      ctx.fillStyle = isSelected ? 'rgba(34, 197, 94, 0.25)' : 'rgba(15, 23, 42, 0.7)';
       ctx.strokeStyle = isSelected ? '#22C55E' : '#334155';
       ctx.lineWidth = isSelected ? 2 : 1;
       ctx.beginPath();
-      ctx.roundRect(x, cardY, 280, 70, 6);
+      ctx.roundRect(x, cardY, 280, 64, 6);
       ctx.fill();
       ctx.stroke();
 
-      ctx.font = 'bold 14px Impact, sans-serif';
+      // Vẽ Thumbnail Bản đồ SVG thủ công
+      this.assetManager.drawIcon(ctx, `map_${m.id}`, x + 280 - 64, cardY + 11, 56, 42);
+
+      ctx.font = 'bold 13px Impact, sans-serif';
       ctx.fillStyle = isSelected ? '#4ADE80' : '#F8FAFC';
       ctx.textAlign = 'left';
-      ctx.fillText(m.name, x + 12, cardY + 26);
+      ctx.fillText(m.name, x + 10, cardY + 24);
+
+      if (isSelected) {
+        ctx.fillStyle = '#22C55E';
+        ctx.beginPath();
+        ctx.roundRect(x + 160, cardY + 11, 50, 16, 3);
+        ctx.fill();
+        ctx.font = 'bold 9px sans-serif';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.fillText('✓ CHỌN', x + 185, cardY + 23);
+      }
 
       ctx.font = '11px sans-serif';
       ctx.fillStyle = '#94A3B8';
-      ctx.fillText(m.desc, x + 12, cardY + 48);
+      ctx.textAlign = 'left';
+      ctx.fillText(m.desc, x + 10, cardY + 46);
     });
+  }
+
+  /**
+   * Xem trước nhân vật Chibi live holding vũ khí đã chọn + Vòng sáng cường hóa
+   */
+  private renderCharacterShowcase(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ): void {
+    ctx.fillStyle = '#090D16';
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Tiêu đề khung
+    ctx.font = 'bold 11px Impact, sans-serif';
+    ctx.fillStyle = '#FACC15';
+    ctx.textAlign = 'center';
+    ctx.fillText('✦ XEM TRƯỚC NHÂN VẬT & VŨ KHÍ ✦', x + w / 2, y + 18);
+
+    // Vị trí Chibi
+    const cx = x + 70;
+    const breath = Math.sin(Date.now() / 320) * 2;
+    const cy = y + 84 + breath;
+
+    // Vòng hào quang cường hóa quanh Chibi
+    const enhanceLevel = this.store.profile.equipped.weapon?.enhanceLevel ?? 0;
+    if (enhanceLevel >= 10) {
+      const time = Date.now() / 350;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 12, 36, 16, time, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.8)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else if (enhanceLevel >= 7) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 32, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Vẽ Chibi
+    ctx.beginPath();
+    ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+    ctx.fillStyle = '#FED7AA';
+    ctx.fill();
+    ctx.strokeStyle = '#7C2D12';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Mũ Chibi đỏ
+    ctx.beginPath();
+    ctx.arc(cx, cy - 4, 20, Math.PI, 0, false);
+    ctx.fillStyle = '#EF4444';
+    ctx.fill();
+    ctx.stroke();
+
+    // Mắt to tròn Chibi
+    ctx.beginPath();
+    ctx.arc(cx + 5, cy, 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#0F172A';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx + 6, cy - 1, 1.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+
+    // Vẽ Vũ khí trên tay Chibi
+    this.assetManager.drawIcon(ctx, `weapon_${this.config.weaponId}`, cx + 18, cy - 20, 44, 44);
+
+    // Thông số bên phải Chibi
+    const infoX = x + 130;
+    const currentWeaponDef = WEAPONS_DATA[this.config.weaponId];
+
+    ctx.font = 'bold 14px Impact, sans-serif';
+    ctx.fillStyle = '#38BDF8';
+    ctx.textAlign = 'left';
+    ctx.fillText(currentWeaponDef.name, infoX, y + 48);
+
+    if (enhanceLevel > 0) {
+      ctx.fillStyle = '#FACC15';
+      ctx.fillText(`(+${enhanceLevel})`, infoX + 90, y + 48);
+    }
+
+    ctx.font = '11px sans-serif';
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillText(`Sát thương: ${currentWeaponDef.baseDamage}`, infoX, y + 72);
+    ctx.fillText(`Góc bắn: ${currentWeaponDef.minAngle}° - ${currentWeaponDef.maxAngle}°`, infoX, y + 92);
+    ctx.fillText(`Bán kính nổ: ${currentWeaponDef.craterRadiusX}px`, infoX, y + 112);
+
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillStyle = '#22C55E';
+    ctx.fillText('● Sẵn sàng xuất trận!', infoX, y + 136);
   }
 
   private renderRadio(
@@ -413,8 +585,8 @@ export class LobbyUI {
     // 6. Chọn Bản đồ
     const maps: MapId[] = ['chicken_island', 'ancient_castle', 'windy_canyon'];
     for (let idx = 0; idx < maps.length; idx++) {
-      const my = 195 + idx * 82;
-      if (screenX >= 825 && screenX <= 1105 && screenY >= my && screenY <= my + 70) {
+      const my = 186 + idx * 72;
+      if (screenX >= 825 && screenX <= 1105 && screenY >= my && screenY <= my + 64) {
         this.config.mapId = maps[idx];
         return 'handled';
       }
