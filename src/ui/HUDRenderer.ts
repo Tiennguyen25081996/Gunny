@@ -569,31 +569,33 @@ export class HUDRenderer {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.fillRect(0, by + 2, VIEWPORT_WIDTH, 14);
 
-    // B. VÒNG TRÒN GÓC BẮN FLASH (Bottom Left)
-    this.renderFlashAngleDial(ctx, 74, by + 40, char);
+    // B. VÒNG TRÒN GÓC BẮN FLASH (Bottom Left, cx = 62, cy = by + 36)
+    this.renderFlashAngleDial(ctx, 62, by + 36, char);
 
-    // B1. Các nút điều khiển trên màn hình (Di chuyển & Đổi góc)
-    const ctrlX = 135;
-    this.renderOnScreenButton(ctx, ctrlX, by + 14, 38, 30, '◀', 'Trái');
-    this.renderOnScreenButton(ctx, ctrlX + 44, by + 14, 38, 30, '▶', 'Phải');
-    this.renderOnScreenButton(ctx, ctrlX, by + 50, 38, 30, '▲', 'Góc');
-    this.renderOnScreenButton(ctx, ctrlX + 44, by + 50, 38, 30, '▼', 'Góc');
+    // B1. Các nút điều khiển trên màn hình (Di chuyển & Đổi góc, x: 110..208)
+    const ctrlX = 110;
+    this.renderOnScreenButton(ctx, ctrlX, by + 14, 46, 32, '◀', 'Trái');
+    this.renderOnScreenButton(ctx, ctrlX + 52, by + 14, 46, 32, '▶', 'Phải');
+    this.renderOnScreenButton(ctx, ctrlX, by + 50, 46, 32, '▲', 'Góc');
+    this.renderOnScreenButton(ctx, ctrlX + 52, by + 50, 46, 32, '▼', 'Góc');
 
-    // C. CỤM TRUNG TÂM: Thanh Thể Lực (240) + Thanh Lực 10 vạch có Last Power Marker + Thanh Nộ (100)
-    this.renderCenterPowerSystem(ctx, VIEWPORT_WIDTH / 2, by + 40, char, chargingPower, combo);
+    // C. CỤM TRUNG TÂM: Thanh Thể Lực (240) + Thanh Lực 10 vạch + Thanh Nộ (100) (x: 226..636)
+    this.renderCenterPowerSystem(ctx, 431, by + 34, char, chargingPower, combo);
 
-    // Nút BẮN lớn cạnh thanh lực (Chế độ bấm chuột hoặc nhấn SPACE)
-    const shootBtnX = VIEWPORT_WIDTH / 2 + 214;
-    const shootBtnY = by + 22;
+    // Nút BẮN lớn cạnh thanh lực (x: 648..730, Chế độ bấm chuột hoặc nhấn SPACE)
+    const shootBtnX = 648;
+    const shootBtnY = by + 14;
+    const shootBtnW = 82;
+    const shootBtnH = 66;
     const isCharging = chargingPower > 0;
     const sPressY = isCharging ? shootBtnY + 2 : shootBtnY;
 
     ctx.fillStyle = '#2B180A';
     ctx.beginPath();
-    ctx.roundRect(shootBtnX - 2, sPressY - 2, 78, 52, 10);
+    ctx.roundRect(shootBtnX - 2, sPressY - 2, shootBtnW + 4, shootBtnH + 4, 10);
     ctx.fill();
 
-    const shootGrad = ctx.createLinearGradient(shootBtnX, sPressY, shootBtnX, sPressY + 48);
+    const shootGrad = ctx.createLinearGradient(shootBtnX, sPressY, shootBtnX, sPressY + shootBtnH);
     if (isCharging) {
       shootGrad.addColorStop(0, '#FEF08A');
       shootGrad.addColorStop(0.3, '#F59E0B');
@@ -605,7 +607,7 @@ export class HUDRenderer {
     }
     ctx.fillStyle = shootGrad;
     ctx.beginPath();
-    ctx.roundRect(shootBtnX, sPressY, 74, 48, 8);
+    ctx.roundRect(shootBtnX, sPressY, shootBtnW, shootBtnH, 8);
     ctx.fill();
     ctx.strokeStyle = isCharging ? '#FEF08A' : '#FECA57';
     ctx.lineWidth = 2;
@@ -613,26 +615,26 @@ export class HUDRenderer {
 
     ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
     ctx.beginPath();
-    ctx.roundRect(shootBtnX, sPressY, 74, 24, [8, 8, 0, 0]);
+    ctx.roundRect(shootBtnX, sPressY, shootBtnW, shootBtnH / 2, [8, 8, 0, 0]);
     ctx.fill();
 
-    ctx.font = 'bold 18px Impact, "Arial Black", sans-serif';
+    ctx.font = 'bold 20px Impact, "Arial Black", sans-serif';
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 3.5;
-    ctx.strokeText('BẮN', shootBtnX + 37, sPressY + 26);
-    ctx.fillText('BẮN', shootBtnX + 37, sPressY + 26);
+    ctx.lineWidth = 4;
+    ctx.strokeText('BẮN', shootBtnX + shootBtnW / 2, sPressY + 32);
+    ctx.fillText('BẮN', shootBtnX + shootBtnW / 2, sPressY + 32);
 
-    ctx.font = 'bold 11px Impact, sans-serif';
+    ctx.font = 'bold 12px Impact, sans-serif';
     ctx.fillStyle = '#FEF08A';
     ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 2;
-    ctx.strokeText('[SPACE]', shootBtnX + 37, sPressY + 42);
-    ctx.fillText('[SPACE]', shootBtnX + 37, sPressY + 42);
+    ctx.lineWidth = 2.5;
+    ctx.strokeText('[SPACE]', shootBtnX + shootBtnW / 2, sPressY + 52);
+    ctx.fillText('[SPACE]', shootBtnX + shootBtnW / 2, sPressY + 52);
 
-    // D. CỤM BÊN PHẢI: Lưới Đạo Cụ Chiến Thuật + Nút POW Siêu Đẳng + Nút PASS
-    this.renderTacticalItemGrid(ctx, VIEWPORT_WIDTH - 460, by + 12, char, combo);
+    // D. CỤM BÊN PHẢI: Lưới Đạo Cụ Chiến Thuật (x: 746..980) + Nút POW (992..1084) + Nút PASS
+    this.renderTacticalItemGrid(ctx, 746, by + 12, char, combo);
   }
 
   /**
@@ -648,7 +650,7 @@ export class HUDRenderer {
     char: Character
   ): void {
     const weaponDef = WEAPONS_DATA[char.weaponId];
-    const r = 38;
+    const r = 34;
 
     // 1. Viền ngoài dày đậm #2B180A
     ctx.beginPath();
@@ -761,10 +763,10 @@ export class HUDRenderer {
     ctx.stroke();
 
     // 9. Khung chữ nhật hiển thị số đo góc bên dưới đồng hồ
-    const badgeW = 76;
-    const badgeH = 26;
+    const badgeW = 74;
+    const badgeH = 24;
     const badgeX = cx - badgeW / 2;
-    const badgeY = cy + r - 3;
+    const badgeY = cy + r - 2;
 
     ctx.fillStyle = '#2B180A';
     ctx.beginPath();
@@ -780,20 +782,20 @@ export class HUDRenderer {
     ctx.stroke();
 
     // Số góc lớn
-    ctx.font = 'bold 18px Impact, "Arial Black", sans-serif';
+    ctx.font = 'bold 16px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 3.5;
-    ctx.strokeText(`${Math.round(char.weaponAngle)}°`, cx, badgeY + 16);
+    ctx.lineWidth = 3;
+    ctx.strokeText(`${Math.round(char.weaponAngle)}°`, cx, badgeY + 14);
     ctx.fillStyle = '#FACC15';
-    ctx.fillText(`${Math.round(char.weaponAngle)}°`, cx, badgeY + 16);
+    ctx.fillText(`${Math.round(char.weaponAngle)}°`, cx, badgeY + 14);
 
     // Dòng phụ hiển thị độ dốc & góc thật
     const slopeDeg = Math.round((char.terrainAngle * 180) / Math.PI);
     const trueDeg = Math.round(char.trueAngle);
-    ctx.font = 'bold 8px sans-serif';
+    ctx.font = 'bold 7.5px sans-serif';
     ctx.fillStyle = '#94A3B8';
-    ctx.fillText(`DỐC ${slopeDeg >= 0 ? '+' : ''}${slopeDeg}° | THỰC ${trueDeg}°`, cx, badgeY + 24);
+    ctx.fillText(`DỐC ${slopeDeg >= 0 ? '+' : ''}${slopeDeg}° | THỰC ${trueDeg}°`, cx, badgeY + 22);
   }
 
   /**
@@ -810,8 +812,8 @@ export class HUDRenderer {
     chargingPower: number,
     combo?: TurnComboState
   ): void {
-    const barW = 400;
-    const barH = 24;
+    const barW = 410;
+    const barH = 26;
     const x = cx - barW / 2;
     const y = cy;
 
@@ -1085,7 +1087,7 @@ export class HUDRenderer {
     combo: TurnComboState
   ): void {
     const items = Object.values(ITEMS_DATA);
-    const btnW = 38;
+    const btnW = 42;
     const btnH = 38;
     const gap = 6;
 
@@ -1181,10 +1183,10 @@ export class HUDRenderer {
     }
 
     // NÚT POW SIÊU ĐẲNG (FLASH POW BUTTON)
-    const powX = startX + 5 * (btnW + gap) + 4;
+    const powX = startX + 5 * (btnW + gap) + 6;
     const powY = startY;
-    const powW = 48;
-    const powH = 48;
+    const powW = 92;
+    const powH = 40;
     const isPOWActive = combo.isPOW;
     const isPOWReady = char.rage >= 100;
 
@@ -1214,25 +1216,26 @@ export class HUDRenderer {
     ctx.stroke();
 
     // Vẽ Icon POW bốc lửa bằng SVG
-    this.assetManager.drawIcon(ctx, 'pow', powX + 2, powY + 2, powW - 4, powH - 4);
+    this.assetManager.drawIcon(ctx, 'pow', powX + 6, powY + 4, 32, 32);
 
-    // Phím B
-    ctx.font = 'bold 10px Impact, "Arial Black", sans-serif';
+    // Chữ POW! [B] lớn rõ nét
+    ctx.font = 'bold 15px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'left';
     ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 2.5;
-    ctx.strokeText('B', powX + 4, powY + 11);
+    ctx.lineWidth = 3.5;
+    ctx.strokeText('POW! [B]', powX + 42, powY + 26);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText('B', powX + 4, powY + 11);
+    ctx.fillText('POW! [B]', powX + 42, powY + 26);
 
     // NÚT BỎ LƯỢT PASS (P)
     const passX = powX;
-    const passY = powY + powH + 6;
-    const passH = 28;
+    const passY = powY + powH + 4;
+    const passH = 34;
+    const passW = powW;
 
     ctx.fillStyle = '#2B180A';
     ctx.beginPath();
-    ctx.roundRect(passX - 2, passY - 2, powW + 4, passH + 4, 6);
+    ctx.roundRect(passX - 2, passY - 2, passW + 4, passH + 4, 6);
     ctx.fill();
 
     const passGrad = ctx.createLinearGradient(passX, passY, passX, passY + passH);
@@ -1241,21 +1244,16 @@ export class HUDRenderer {
     passGrad.addColorStop(1, '#1E293B');
     ctx.fillStyle = passGrad;
     ctx.beginPath();
-    ctx.roundRect(passX, passY, powW, passH, 5);
+    ctx.roundRect(passX, passY, passW, passH, 5);
     ctx.fill();
 
-    ctx.font = 'bold 11px Impact, "Arial Black", sans-serif';
+    ctx.font = 'bold 13px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 2.5;
-    ctx.strokeText('PASS', passX + powW / 2, passY + 14);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillText('PASS', passX + powW / 2, passY + 14);
-
-    ctx.font = 'bold 9px Impact, "Arial Black", sans-serif';
-    ctx.strokeText('(P)', passX + powW / 2, passY + 24);
-    ctx.fillStyle = '#FACC15';
-    ctx.fillText('(P)', passX + powW / 2, passY + 24);
+    ctx.lineWidth = 3;
+    ctx.strokeText('BỎ LƯỢT [P]', passX + passW / 2, passY + 22);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillText('BỎ LƯỢT [P]', passX + passW / 2, passY + 22);
   }
 
   private renderTurnBanner(
@@ -1483,44 +1481,46 @@ export class HUDRenderer {
     if (screenY < by) return null;
 
     // 3. Nút Di chuyển Trái / Phải
-    const ctrlX = 135;
-    if (screenX >= ctrlX && screenX <= ctrlX + 38 && screenY >= by + 14 && screenY <= by + 44) {
+    const ctrlX = 110;
+    if (screenX >= ctrlX && screenX <= ctrlX + 46 && screenY >= by + 14 && screenY <= by + 46) {
       return { action: 'move_left' };
     }
-    if (screenX >= ctrlX + 44 && screenX <= ctrlX + 82 && screenY >= by + 14 && screenY <= by + 44) {
+    if (screenX >= ctrlX + 52 && screenX <= ctrlX + 98 && screenY >= by + 14 && screenY <= by + 46) {
       return { action: 'move_right' };
     }
 
     // 4. Nút Tăng / Giảm góc
-    if (screenX >= ctrlX && screenX <= ctrlX + 38 && screenY >= by + 50 && screenY <= by + 80) {
+    if (screenX >= ctrlX && screenX <= ctrlX + 46 && screenY >= by + 50 && screenY <= by + 82) {
       return { action: 'angle_up' };
     }
-    if (screenX >= ctrlX + 44 && screenX <= ctrlX + 82 && screenY >= by + 50 && screenY <= by + 80) {
+    if (screenX >= ctrlX + 52 && screenX <= ctrlX + 98 && screenY >= by + 50 && screenY <= by + 82) {
       return { action: 'angle_down' };
     }
 
-    // 5. Nút Bắn lớn
-    const shootBtnX = VIEWPORT_WIDTH / 2 + 210;
-    const shootBtnY = by + 26;
-    if (screenX >= shootBtnX && screenX <= shootBtnX + 74 && screenY >= shootBtnY && screenY <= shootBtnY + 46) {
+    // 5. Nút Bắn lớn (x: 648..730, y: by + 14..by + 80)
+    const shootBtnX = 648;
+    const shootBtnY = by + 14;
+    const shootBtnW = 82;
+    const shootBtnH = 66;
+    if (screenX >= shootBtnX && screenX <= shootBtnX + shootBtnW && screenY >= shootBtnY && screenY <= shootBtnY + shootBtnH) {
       return { action: 'shoot' };
     }
 
-    // 6. Click trực tiếp lên Thanh Lực (Power Bar) để chọn lực và bắn ngay
-    const barW = 400;
-    const barH = 24;
-    const barX = VIEWPORT_WIDTH / 2 - barW / 2;
-    const barY = by + 40;
+    // 6. Click trực tiếp lên Thanh Lực (Power Bar) để chọn lực và bắn ngay (x: 226..636, y: by + 34..by + 60)
+    const barW = 410;
+    const barH = 26;
+    const barX = 226;
+    const barY = by + 34;
     if (screenX >= barX && screenX <= barX + barW && screenY >= barY && screenY <= barY + barH) {
       const p = Math.max(5, Math.min(100, Math.round(((screenX - barX) / barW) * 100)));
       return { action: 'power_set', powerValue: p };
     }
 
-    // 7. Lưới Đạo Cụ Chiến Thuật (5x2 grid)
+    // 7. Lưới Đạo Cụ Chiến Thuật (5x2 grid) (startX = 746, startY = by + 12)
     const items = Object.values(ITEMS_DATA);
-    const startX = VIEWPORT_WIDTH - 460;
+    const startX = 746;
     const startY = by + 12;
-    const btnW = 38;
+    const btnW = 42;
     const btnH = 38;
     const gap = 6;
 
@@ -1538,20 +1538,21 @@ export class HUDRenderer {
       }
     }
 
-    // 8. Nút POW
-    const powX = startX + 5 * (btnW + gap) + 4;
+    // 8. Nút POW (x: 992..1084, y: by + 12..by + 52)
+    const powX = startX + 5 * (btnW + gap) + 6;
     const powY = startY;
-    const powW = 48;
-    const powH = 48;
+    const powW = 92;
+    const powH = 40;
     if (screenX >= powX && screenX <= powX + powW && screenY >= powY && screenY <= powY + powH) {
       return { action: 'pow' };
     }
 
-    // 9. Nút PASS
+    // 9. Nút PASS (x: 992..1084, y: by + 56..by + 90)
     const passX = powX;
-    const passY = powY + powH + 6;
-    const passH = 28;
-    if (screenX >= passX && screenX <= passX + powW && screenY >= passY && screenY <= passY + passH) {
+    const passY = powY + powH + 4;
+    const passH = 34;
+    const passW = powW;
+    if (screenX >= passX && screenX <= passX + passW && screenY >= passY && screenY <= passY + passH) {
       return { action: 'pass' };
     }
 

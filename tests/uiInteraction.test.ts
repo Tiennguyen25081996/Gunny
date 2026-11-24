@@ -71,48 +71,48 @@ describe('UI Interaction & Click Handlers', () => {
   describe('HUDRenderer handleClickHUD', () => {
     it('nhận diện click các nút điều khiển Di chuyển và Góc trên màn hình', () => {
       // by = 700 - 96 = 604
-      // Move Left: ctrlX: 135, by + 14 = 618
-      const moveLeft = hud.handleClickHUD(145, 625, char);
+      // Move Left: ctrlX: 110, by + 14 = 618
+      const moveLeft = hud.handleClickHUD(120, 625, char);
       expect(moveLeft?.action).toBe('move_left');
 
-      // Move Right: ctrlX + 44 = 179, by + 14 = 618
-      const moveRight = hud.handleClickHUD(185, 625, char);
+      // Move Right: ctrlX + 52 = 162, by + 14 = 618
+      const moveRight = hud.handleClickHUD(175, 625, char);
       expect(moveRight?.action).toBe('move_right');
 
-      // Angle Up: ctrlX: 135, by + 50 = 654
-      const angleUp = hud.handleClickHUD(145, 660, char);
+      // Angle Up: ctrlX: 110, by + 50 = 654
+      const angleUp = hud.handleClickHUD(120, 660, char);
       expect(angleUp?.action).toBe('angle_up');
 
-      // Angle Down: ctrlX + 44 = 179, by + 50 = 654
-      const angleDown = hud.handleClickHUD(185, 660, char);
+      // Angle Down: ctrlX + 52 = 162, by + 50 = 654
+      const angleDown = hud.handleClickHUD(175, 660, char);
       expect(angleDown?.action).toBe('angle_down');
     });
 
     it('nhận diện click nút Bắn và click chọn lực trên thanh lực', () => {
-      // Shoot button: shootBtnX = 600 + 210 = 810, by + 26 = 630
-      const shoot = hud.handleClickHUD(820, 640, char);
+      // Shoot button: shootBtnX = 648, shootBtnY = by + 14 = 618
+      const shoot = hud.handleClickHUD(680, 640, char);
       expect(shoot?.action).toBe('shoot');
 
-      // Click thanh lực: barX = 400, barW = 400, barY = by + 40 = 644
-      // Click tại 600 (chính giữa thanh lực) -> 50% lực
-      const powerSet = hud.handleClickHUD(600, 650, char);
+      // Click thanh lực: barX = 226, barW = 410, barY = by + 34 = 638
+      // Click tại 431 (chính giữa thanh lực) -> 50% lực
+      const powerSet = hud.handleClickHUD(431, 650, char);
       expect(powerSet?.action).toBe('power_set');
       expect(powerSet?.powerValue).toBe(50);
     });
 
     it('nhận diện click đạo cụ, nút POW và PASS', () => {
-      // Item grid: startX = 1200 - 460 = 740, startY = 604 + 12 = 616
+      // Item grid: startX = 746, startY = 604 + 12 = 616
       // Ô đầu tiên: itemId = plus_two
-      const item1 = hud.handleClickHUD(750, 625, char);
+      const item1 = hud.handleClickHUD(760, 625, char);
       expect(item1?.action).toBe('item');
       expect(item1?.itemId).toBe('plus_two');
 
-      // POW: powX = 740 + 5 * 44 + 4 = 964, powY = 616, powW = 48
-      const pow = hud.handleClickHUD(980, 630, char);
+      // POW: powX = 992, powY = 616, powW = 92
+      const pow = hud.handleClickHUD(1020, 630, char);
       expect(pow?.action).toBe('pow');
 
-      // PASS: passX = 964, passY = 616 + 54 = 670
-      const pass = hud.handleClickHUD(980, 680, char);
+      // PASS: passX = 992, passY = 604 + 56 = 660, passW = 92
+      const pass = hud.handleClickHUD(1020, 670, char);
       expect(pass?.action).toBe('pass');
     });
 

@@ -59,8 +59,8 @@ export class GameEngine {
     const dpr = typeof window !== 'undefined' ? Math.max(1, window.devicePixelRatio || 1) : 1;
     this.canvas.width = VIEWPORT_WIDTH * dpr;
     this.canvas.height = VIEWPORT_HEIGHT * dpr;
-    this.canvas.style.width = `${VIEWPORT_WIDTH}px`;
-    this.canvas.style.height = `${VIEWPORT_HEIGHT}px`;
+    this.canvas.style.width = '100%';
+    this.canvas.style.height = '100%';
 
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Cannot get 2D context');
@@ -295,9 +295,9 @@ export class GameEngine {
     if (this.phase === 'lobby') {
       if (e.code === 'Space') {
         this.initGame();
-      } else if (e.code === 'KeyI') {
+      } else if (e.code === 'KeyI' || e.code === 'KeyB') {
         this.phase = 'inventory';
-      } else if (e.code === 'KeyK') {
+      } else if (e.code === 'KeyK' || e.code === 'KeyR') {
         this.phase = 'blacksmith';
       }
       return;
