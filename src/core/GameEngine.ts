@@ -16,8 +16,11 @@ import { TurnManager } from '../systems/TurnManager';
 import { ItemSystem } from '../systems/ItemSystem';
 import { CombatSystem } from '../systems/CombatSystem';
 import { AIController } from '../systems/AIController';
+import { PlayerStore } from '../systems/PlayerStore';
 import { HUDRenderer } from '../ui/HUDRenderer';
 import { LobbyUI } from '../ui/LobbyUI';
+import { InventoryUI } from '../ui/InventoryUI';
+import { BlacksmithUI } from '../ui/BlacksmithUI';
 import { calculateLaunchVelocity } from '../physics/trajectory';
 import { WEAPONS_DATA } from '../data/weapons';
 
@@ -30,8 +33,11 @@ export class GameEngine {
   private particleSystem: ParticleSystem;
   private turnManager: TurnManager;
   private itemSystem: ItemSystem;
+  private playerStore: PlayerStore;
   private hudRenderer: HUDRenderer;
   private lobbyUI: LobbyUI;
+  private inventoryUI: InventoryUI;
+  private blacksmithUI: BlacksmithUI;
 
   private characters: Character[] = [];
   private activeProjectiles: Projectile[] = [];
@@ -41,7 +47,7 @@ export class GameEngine {
   private phase: GamePhase = 'lobby';
   private chargingPower: number = 0;
   private isCharging: boolean = false;
-  private chargeDirection: 1 | -1 = 1; // 1: tăng, -1: dội ngược khi chạm 100
+  private chargeDirection: 1 | -1 = 1;
   private lastTime: number = 0;
   private isRunning: boolean = false;
   private keysDown: Set<string> = new Set();
@@ -58,8 +64,11 @@ export class GameEngine {
     this.soundManager = new SoundManager();
     this.particleSystem = new ParticleSystem();
     this.itemSystem = new ItemSystem();
+    this.playerStore = PlayerStore.getInstance();
     this.hudRenderer = new HUDRenderer();
     this.lobbyUI = new LobbyUI();
+    this.inventoryUI = new InventoryUI();
+    this.blacksmithUI = new BlacksmithUI(this.soundManager);
     this.turnManager = new TurnManager([]);
 
     this.setupEventListeners();
@@ -74,15 +83,41 @@ export class GameEngine {
     this.winner = null;
     this.itemSystem.resetCombo();
 
+    // Lấy chỉ số RPG thực tế từ PlayerStore
+    const playerStats = this.playerStore.calculateStats();
+    const equippedWeapon = this.playerStore.profile.equipped.weapon;
+    const weaponId = equippedWeapon?.weaponId ?? cfg.weaponId;
+    const enhanceLevel = equippedWeapon?.enhanceLevel ?? 0;
+
     // Tạo các nhân vật theo chế độ chơi
     if (cfg.mode === 'ai_2v2') {
-      const p1 = new Character('p1', 'Player 1', 1, '#ef4444', 350, cfg.weaponId, this.terrain);
+      const p1 = new Character('p1', this.playerStore.profile.name, 1, '#ef4444', 350, weaponId, this.terrain);
+      p1.enhanceLevel = enhanceLevel;
+      p1.stats = playerStats;
+      p1.hp = playerStats.hp;
+      p1.maxHp = playerStats.hp;
+      p1.maxStamina = 240 + Math.floor(playerStats.agi / 30);
+      p1.stamina = p1.maxStamina;
+
       const p2 = new Character('p2', 'Đồng Đội AI', 1, '#f97316', 550, 'thunder', this.terrain);
+      p2.enhanceLevel = 5;
+
       const b1 = new Character('b1', 'Boss AI 1', 2, '#3b82f6', 1450, 'brick', this.terrain);
+      b1.enhanceLevel = 7;
+
       const b2 = new Character('b2', 'Boss AI 2', 2, '#06b6d4', 1650, 'fridge', this.terrain);
+      b2.enhanceLevel = 6;
+
       this.characters = [p1, p2, b1, b2];
     } else {
-      const p1 = new Character('p1', 'Player 1', 1, '#ef4444', 400, cfg.weaponId, this.terrain);
+      const p1 = new Character('p1', this.playerStore.profile.name, 1, '#ef4444', 400, weaponId, this.terrain);
+      p1.enhanceLevel = enhanceLevel;
+      p1.stats = playerStats;
+      p1.hp = playerStats.hp;
+      p1.maxHp = playerStats.hp;
+      p1.maxStamina = 240 + Math.floor(playerStats.agi / 30);
+      p1.stamina = p1.maxStamina;
+
       const isBot = cfg.mode === 'ai_1v1';
       const p2 = new Character(
         isBot ? 'bot1' : 'p2',
@@ -93,6 +128,8 @@ export class GameEngine {
         isBot ? 'thunder' : 'boomerang',
         this.terrain
       );
+      p2.enhanceLevel = isBot ? (cfg.difficulty === 'hard' ? 8 : cfg.difficulty === 'normal' ? 5 : 2) : 5;
+
       this.characters = [p1, p2];
     }
 
@@ -105,13 +142,60 @@ export class GameEngine {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
 
-    // Kéo chuột tự do trên canvas để pan camera
     this.canvas.addEventListener('mousedown', (e) => {
       const rect = this.canvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
 
-      // Kiểm tra click trên Minimap (220 x 110 px góc trên phải)
+      // Xử lý click trong màn hình Túi Đồ
+      if (this.phase === 'inventory') {
+        const stillOpen = this.inventoryUI.handleClick(sx, sy);
+        if (!stillOpen) {
+          this.phase = 'lobby';
+        }
+        return;
+      }
+
+      // Xử lý click trong màn hình Tiệm Rèn
+      if (this.phase === 'blacksmith') {
+        const stillOpen = this.blacksmithUI.handleClick(sx, sy);
+        if (!stillOpen) {
+          this.phase = 'lobby';
+        }
+        return;
+      }
+
+      // Xử lý click trong Lobby
+      if (this.phase === 'lobby') {
+        // Nút TÚI ĐỒ (width - 360, 20, 155, 50)
+        if (sx >= VIEWPORT_WIDTH - 360 && sx <= VIEWPORT_WIDTH - 360 + 155 && sy >= 20 && sy <= 70) {
+          this.phase = 'inventory';
+          return;
+        }
+        // Nút TIỆM RÈN (width - 360 + 175, 20, 155, 50)
+        if (sx >= VIEWPORT_WIDTH - 185 && sx <= VIEWPORT_WIDTH - 30 && sy >= 20 && sy <= 70) {
+          this.phase = 'blacksmith';
+          return;
+        }
+        // Nút VÀO TRẬN CHIẾN
+        const btnW = 340;
+        const btnH = 54;
+        const btnX = VIEWPORT_WIDTH / 2 - btnW / 2;
+        const btnY = 615;
+        if (sx >= btnX && sx <= btnX + btnW && sy >= btnY && sy <= btnY + btnH) {
+          this.initGame();
+          return;
+        }
+        return;
+      }
+
+      // Xử lý click khi Game Over
+      if (this.phase === 'game_over') {
+        this.phase = 'lobby';
+        return;
+      }
+
+      // Kiểm tra click trên Minimap khi đang trong trận
       const mmW = 220;
       const mmH = 110;
       const mmX = VIEWPORT_WIDTH - mmW - 14;
@@ -149,12 +233,23 @@ export class GameEngine {
     if (this.phase === 'lobby') {
       if (e.code === 'Space') {
         this.initGame();
+      } else if (e.code === 'KeyI') {
+        this.phase = 'inventory';
+      } else if (e.code === 'KeyK') {
+        this.phase = 'blacksmith';
+      }
+      return;
+    }
+
+    if (this.phase === 'inventory' || this.phase === 'blacksmith') {
+      if (e.code === 'Escape') {
+        this.phase = 'lobby';
       }
       return;
     }
 
     if (this.phase === 'game_over') {
-      if (e.code === 'KeyR') {
+      if (e.code === 'KeyR' || e.code === 'Space') {
         this.phase = 'lobby';
       }
       return;
@@ -164,7 +259,6 @@ export class GameEngine {
     const isHumanTurn = cur.team === 1 || this.lobbyUI.config.mode === 'pvp_1v1';
 
     if (this.phase === 'aiming' && isHumanTurn) {
-      // Phím tắt Đạo cụ: 1, 2, 3, 4, 5, 6, F, Z, X, C, B
       if (e.code === 'Digit1') this.itemSystem.activateItem(cur, 'plus_two');
       else if (e.code === 'Digit2') this.itemSystem.activateItem(cur, 'plus_one');
       else if (e.code === 'Digit3') this.itemSystem.activateItem(cur, 'three_way');
@@ -179,11 +273,9 @@ export class GameEngine {
         const success = this.itemSystem.activateItem(cur, 'pow');
         if (success) this.soundManager.playPOW();
       } else if (e.code === 'KeyP') {
-        // Bỏ lượt (Pass)
         this.turnManager.nextTurn(this.itemSystem.activeCombo, true);
         this.itemSystem.resetCombo();
       } else if (e.code === 'Space') {
-        // Bắt đầu nạp lực
         this.phase = 'charging';
         this.isCharging = true;
         this.chargingPower = 0;
@@ -207,19 +299,13 @@ export class GameEngine {
     const cur = this.turnManager.getActiveCharacter();
     const finalPower = Math.max(5, Math.min(100, Math.round(this.chargingPower)));
     cur.power = finalPower;
-    cur.lastPower = finalPower; // Lưu lại Last Power Marker
+    cur.lastPower = finalPower;
 
     this.phase = 'firing';
     this.buildProjectileQueue();
     this.dispatchProjectileQueue();
   }
 
-  /**
-   * Xây dựng hàng đợi phát bắn theo combo đạo cụ:
-   * +2: 3 lần bắn, mỗi lần 60% dmg (độ trễ 240ms)
-   * +1: 2 lần bắn, mỗi lần 80% dmg
-   * 3 Tia: 3 viên cùng lúc góc -4°, 0°, +4°
-   */
   private buildProjectileQueue(): void {
     const combo = this.itemSystem.activeCombo;
     this.projectileQueue = [];
@@ -274,7 +360,11 @@ export class GameEngine {
         const finalAngleRad = ((baseAngle + item.angleOffset) * Math.PI) / 180;
         const vel = calculateLaunchVelocity(finalAngleRad, power, facing);
 
-        const isCrit = Math.random() < weaponDef.critChance;
+        // Tính chí mạng theo chỉ số May Mắn (LUK)
+        const luk = cur.stats?.luk ?? 100;
+        const critChance = Math.min(0.6, weaponDef.critChance + luk / 2500);
+        const isCrit = Math.random() < critChance;
+
         const proj = new Projectile(
           cur.id,
           item.type,
@@ -290,7 +380,6 @@ export class GameEngine {
       }, item.delayMs);
     });
 
-    // Sau khi bắn xong toàn bộ đạn trong queue
     const totalDuration = (queue[queue.length - 1]?.delayMs ?? 0) + 150;
     setTimeout(() => {
       this.isProcessingQueue = false;
@@ -311,7 +400,6 @@ export class GameEngine {
   private loop = (curTime: number): void => {
     if (!this.isRunning) return;
 
-    // Fixed timestep 60Hz tách biệt khỏi render loop
     const dt = Math.min(0.04, (curTime - this.lastTime) / 1000);
     this.lastTime = curTime;
 
@@ -324,7 +412,7 @@ export class GameEngine {
   private update(dt: number): void {
     this.camera.update(dt);
 
-    if (this.phase === 'lobby' || this.phase === 'game_over') {
+    if (this.phase === 'lobby' || this.phase === 'inventory' || this.phase === 'blacksmith' || this.phase === 'game_over') {
       return;
     }
 
@@ -336,7 +424,6 @@ export class GameEngine {
       this.camera.setTarget(cur.x, cur.y);
 
       if (!isBot) {
-        // Người chơi điều khiển di chuyển & góc
         if (this.keysDown.has('ArrowLeft') || this.keysDown.has('KeyA')) {
           cur.move(-1, dt, this.terrain);
         } else if (this.keysDown.has('ArrowRight') || this.keysDown.has('KeyD')) {
@@ -349,24 +436,22 @@ export class GameEngine {
           cur.adjustAngle(-35 * dt, this.terrain);
         }
 
-        // Đếm ngược 20s
         const isTimeout = this.turnManager.updateTimer(dt, this.soundManager);
         if (isTimeout) {
           this.turnManager.nextTurn(this.itemSystem.activeCombo, true);
           this.itemSystem.resetCombo();
         }
       } else {
-        // AI Bot tự động ngắm và bắn
         this.handleAITurn(cur, dt);
       }
     }
 
-    // 2. Giai đoạn gồng lực (Spacebar): Tăng lên 100 rồi dội ngược về 0 chuẩn Gunny
+    // 2. Giai đoạn gồng lực
     if (this.phase === 'charging' && this.isCharging) {
       this.chargingPower += this.chargeDirection * 58 * dt;
       if (this.chargingPower >= 100) {
         this.chargingPower = 100;
-        this.chargeDirection = -1; // Dội ngược lại
+        this.chargeDirection = -1;
       } else if (this.chargingPower <= 0) {
         this.chargingPower = 0;
         this.chargeDirection = 1;
@@ -376,7 +461,6 @@ export class GameEngine {
     // 3. Giai đoạn đạn bay & va chạm
     if (this.phase === 'firing') {
       if (this.activeProjectiles.length > 0) {
-        // Camera theo dõi viên đạn đầu tiên
         const leadProj = this.activeProjectiles[0];
         this.camera.setTarget(leadProj.x, leadProj.y);
 
@@ -405,7 +489,6 @@ export class GameEngine {
           }
         }
       } else if (!this.isProcessingQueue) {
-        // Toàn bộ đạn đã nổ xong, chuyển sang bước giải quyết lượt
         this.phase = 'resolving';
         setTimeout(() => {
           this.resolveTurn();
@@ -413,17 +496,21 @@ export class GameEngine {
       }
     }
 
-    // 4. Cập nhật vật lý hạt và rơi tự do của nhân vật
+    // 4. Cập nhật hạt & rơi hố
     this.particleSystem.update(dt);
     for (const char of this.characters) {
       char.updateFalling(this.terrain, dt);
     }
 
-    // 5. Kiểm tra kết thúc trận đấu
+    // 5. Kiểm tra kết thúc trận đấu & Thưởng sau trận
     const winChar = this.turnManager.checkWinner();
     if (winChar) {
       this.winner = winChar;
       this.phase = 'game_over';
+
+      // Thưởng sau trận vào PlayerStore
+      const rewards = this.playerStore.addBattleRewards(winChar.team === 1);
+      this.lobbyUI.lastBattleReward = rewards;
     }
   }
 
@@ -445,7 +532,6 @@ export class GameEngine {
       bot.power = shot.power;
       bot.lastPower = shot.power;
 
-      // Bot Cao Thủ biết kích hoạt POW hoặc +1
       if (this.lobbyUI.config.difficulty === 'hard') {
         if (bot.rage >= 100) {
           this.itemSystem.activateItem(bot, 'pow');
@@ -479,36 +565,38 @@ export class GameEngine {
       return;
     }
 
-    // Bắt đầu Render Camera không gian World
+    if (this.phase === 'inventory') {
+      this.inventoryUI.render(ctx);
+      return;
+    }
+
+    if (this.phase === 'blacksmith') {
+      this.blacksmithUI.render(ctx);
+      return;
+    }
+
+    // Render Camera World
     ctx.save();
     const shake = this.camera.getShakeOffset();
     ctx.translate(-this.camera.x + shake.x, -this.camera.y + shake.y);
 
-    // 1. Nền trời Parallax
     this.renderSky(ctx);
-
-    // 2. Địa hình phá hủy (Terrain)
-    this.terrain.getContext(); // Đảm bảo terrain sẵn sàng
+    this.terrain.getContext();
     ctx.drawImage(this.terrain.getCanvas(), 0, 0);
-
-    // 3. Hiệu ứng hạt nổ & bụi đất
     this.particleSystem.render(ctx);
 
-    // 4. Vẽ các nhân vật
     const cur = this.turnManager.getActiveCharacter();
     for (const c of this.characters) {
       c.render(ctx, c.id === cur.id, true);
     }
 
-    // 5. Vẽ các viên đạn đang bay
     for (const p of this.activeProjectiles) {
       p.render(ctx);
     }
 
     ctx.restore();
-    // Kết thúc Render Camera
 
-    // 6. Vẽ toàn bộ HUD phía trên cùng (Screen Space)
+    // Render HUD
     this.hudRenderer.render(
       ctx,
       cur,
@@ -523,7 +611,6 @@ export class GameEngine {
       this.camera
     );
 
-    // 7. Màn hình chiến thắng khi kết thúc
     if (this.phase === 'game_over' && this.winner) {
       this.lobbyUI.renderGameOver(ctx, VIEWPORT_WIDTH, VIEWPORT_HEIGHT, this.winner);
     }
@@ -537,7 +624,6 @@ export class GameEngine {
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
 
-    // Mây trôi Gunny
     ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
     ctx.beginPath();
     ctx.arc(350, 160, 50, 0, Math.PI * 2);

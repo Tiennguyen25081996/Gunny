@@ -1,4 +1,4 @@
-import { CharacterState, PlayerFacing, WeaponId, BuffState, BuffType } from '../types/game';
+import { CharacterState, PlayerFacing, WeaponId, BuffState, BuffType, PlayerStats } from '../types/game';
 import {
   CHARACTER_RADIUS,
   MAX_STAMINA,
@@ -35,6 +35,8 @@ export class Character implements CharacterState {
   public weaponId: WeaponId;
   public buffs: BuffState[] = [];
   public healUsedCount: number = 0;
+  public enhanceLevel: number = 0;
+  public stats?: PlayerStats;
 
   // Trạng thái hoạt ảnh Chibi
   private blinkTimer: number = 0;
@@ -214,6 +216,41 @@ export class Character implements CharacterState {
     if (!this.isAlive) return;
 
     ctx.save();
+
+    // VÒNG SÁNG CƯỜNG HÓA VŨ KHÍ TRONG TRẬN (+7 đến +12) - Mục 4.4
+    if (this.enhanceLevel >= 12) {
+      // Vòng sáng Kim Hoàng / Đỏ Rực xoay quanh
+      const time = Date.now() / 350;
+      ctx.beginPath();
+      ctx.ellipse(this.x, this.y + 10, 46, 20, time, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.ellipse(this.x, this.y + 10, 40, 16, -time, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    } else if (this.enhanceLevel >= 10) {
+      // Hào quang vàng cam có đốm sáng
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, 38, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.2)';
+      ctx.fill();
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    } else if (this.enhanceLevel >= 7) {
+      // Hào quang xanh lam nhẹ
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, 34, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.15)';
+      ctx.fill();
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
 
     // Nếu đang tàng hình: hiển thị mờ 30% với phe mình, ẩn hoàn toàn với đối thủ
     if (this.isInvisible()) {

@@ -249,6 +249,98 @@ export class SoundManager {
     osc.stop(this.ctx.currentTime + 0.4);
   }
 
+  /**
+   * Âm thanh búa đập lò rèn (Anvil strike) khi cường hóa.
+   */
+  public playHammerStrike(success: boolean): void {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    // Tiếng búa kim loại đập vào đe (Metallic clang)
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(540, this.ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(120, this.ctx.currentTime + 0.2);
+
+    gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.2);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    osc.start();
+    osc.stop(this.ctx.currentTime + 0.2);
+
+    // Tiếng vang sau đó tùy theo thành công hay thất bại
+    if (success) {
+      const chords = [523.25, 659.25, 783.99]; // C - E - G (Keng leng keng)
+      chords.forEach((f, idx) => {
+        const chime = this.ctx!.createOscillator();
+        const chimeGain = this.ctx!.createGain();
+        const startT = this.ctx!.currentTime + 0.15 + idx * 0.08;
+
+        chime.type = 'sine';
+        chime.frequency.setValueAtTime(f, startT);
+        chimeGain.gain.setValueAtTime(0.15, startT);
+        chimeGain.gain.exponentialRampToValueAtTime(0.001, startT + 0.4);
+
+        chime.connect(chimeGain);
+        chimeGain.connect(this.ctx!.destination);
+
+        chime.start(startT);
+        chime.stop(startT + 0.4);
+      });
+    } else {
+      const failOsc = this.ctx.createOscillator();
+      const failGain = this.ctx.createGain();
+      const startT = this.ctx.currentTime + 0.18;
+
+      failOsc.type = 'sawtooth';
+      failOsc.frequency.setValueAtTime(160, startT);
+      failOsc.frequency.linearRampToValueAtTime(70, startT + 0.35);
+
+      failGain.gain.setValueAtTime(0.18, startT);
+      failGain.gain.exponentialRampToValueAtTime(0.01, startT + 0.35);
+
+      failOsc.connect(failGain);
+      failGain.connect(this.ctx.destination);
+
+      failOsc.start(startT);
+      failOsc.stop(startT + 0.35);
+    }
+  }
+
+  /**
+   * Âm thanh kích hoạt ngọc (Gem proc chime) trong trận chiến.
+   */
+  public playGemProc(): void {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    const freqs = [1760, 2637]; // A6 & E7
+    freqs.forEach((freq, idx) => {
+      const osc = this.ctx!.createOscillator();
+      const gain = this.ctx!.createGain();
+      const startTime = this.ctx!.currentTime + idx * 0.04;
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, startTime);
+
+      gain.gain.setValueAtTime(0.2, startTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.28);
+
+      osc.connect(gain);
+      gain.connect(this.ctx!.destination);
+
+      osc.start(startTime);
+      osc.stop(startTime + 0.28);
+    });
+  }
+
   public toggleMute(): boolean {
     this.isMuted = !this.isMuted;
     if (this.isMuted) this.stopCharge();

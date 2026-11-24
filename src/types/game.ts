@@ -6,8 +6,81 @@ export interface Vector2D {
 export type MapId = 'chicken_island' | 'ancient_castle' | 'windy_canyon';
 export type WeaponId = 'brick' | 'thunder' | 'fridge' | 'bazooka' | 'boomerang';
 export type ItemId = 'plus_two' | 'plus_one' | 'three_way' | 'dmg_50' | 'dmg_30' | 'dmg_10' | 'airplane' | 'heal' | 'freeze' | 'invis' | 'pow';
-export type PlayerFacing = -1 | 1; // -1: trái, 1: phải
+export type PlayerFacing = -1 | 1;
 export type BuffType = 'frozen' | 'invisible';
+
+export type ItemQuality = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+export type EquipSlot = 'weapon' | 'hat' | 'cloth' | 'wing' | 'ring1' | 'ring2' | 'bracelet1' | 'bracelet2';
+
+export type GemCategory = 'atk' | 'def' | 'stat';
+export type GemEffectId = 
+  // Ngọc Công (Đỏ)
+  | 'damage' | 'armor_pierce' | 'burn' | 'lifesteal' | 'double_hit'
+  // Ngọc Thủ (Xanh)
+  | 'damage_reduce' | 'absorb' | 'reflect'
+  // Ngọc Thuộc Tính (Tím)
+  | 'atk_stat' | 'def_stat' | 'agi_stat' | 'luk_stat' | 'hp_stat';
+
+export interface GemItem {
+  id: string;
+  name: string;
+  category: GemCategory;
+  effectId: GemEffectId;
+  level: number; // 1 -> 4
+  procChance: number; // Tỉ lệ kích hoạt (0.1 -> 0.35)
+  value: number; // Giá trị hiệu ứng
+  description: string;
+}
+
+export interface SocketSlot {
+  isOpen: boolean;
+  requiredDrillLevel: number; // Cần Mũi Khoan cấp mấy để mở
+  category: GemCategory;
+  gem: GemItem | null;
+}
+
+export interface EquipmentStats {
+  dmg?: number;
+  arm?: number;
+  atk?: number;
+  def?: number;
+  agi?: number;
+  luk?: number;
+  hp?: number;
+}
+
+export interface EquipmentItem {
+  id: string;
+  name: string;
+  slot: EquipSlot;
+  quality: ItemQuality;
+  enhanceLevel: number; // 0 -> 12
+  baseStats: EquipmentStats;
+  sockets: SocketSlot[]; // Tối đa 4 lỗ (2 mở sẵn, 2 cần đục)
+  weaponId?: WeaponId;
+  description: string;
+}
+
+export interface ConsumableItem {
+  id: string;
+  type: 'enhance_stone' | 'lucky_charm' | 'protection_charm' | 'drill';
+  name: string;
+  level?: number;
+  rateBonus?: number; // Ví dụ: +15% hoặc +25% cho bùa may mắn
+  count: number;
+  description: string;
+}
+
+export interface PlayerStats {
+  atk: number;
+  def: number;
+  agi: number;
+  luk: number;
+  dmg: number;
+  arm: number;
+  hp: number;
+  cp: number; // Lực chiến
+}
 
 export interface WeaponDef {
   id: WeaponId;
@@ -36,8 +109,8 @@ export interface ItemDef {
 }
 
 export interface WindState {
-  speed: number;       // 0.0 - 5.0
-  direction: -1 | 1;   // -1: trái, 1: phải
+  speed: number;
+  direction: -1 | 1;
 }
 
 export interface BuffState {
@@ -54,22 +127,24 @@ export interface CharacterState {
   y: number;
   radius: number;
   facing: PlayerFacing;
-  weaponAngle: number;       // Góc súng người chơi ngắm (độ)
-  trueAngle: number;         // Góc thật sau khi cộng trừ góc nghiêng địa hình
-  terrainAngle: number;      // Độ nghiêng mặt đất dưới chân (radian)
+  weaponAngle: number;
+  trueAngle: number;
+  terrainAngle: number;
   power: number;
-  lastPower: number | null;  // Vạch đánh dấu lực bắn trước (Last Power Marker)
+  lastPower: number | null;
   hp: number;
   maxHp: number;
-  stamina: number;           // 0 - 240
-  maxStamina: number;        // 240
-  rage: number;              // 0 - 100
+  stamina: number;
+  maxStamina: number;
+  rage: number;
   delay: number;
   isAlive: boolean;
   isGrounded: boolean;
   weaponId: WeaponId;
   buffs: BuffState[];
-  healUsedCount: number;     // Giới hạn 2 lần / trận
+  healUsedCount: number;
+  enhanceLevel: number;
+  stats?: PlayerStats;
 }
 
 export type ProjectileType = 'normal' | 'airplane' | 'freeze' | 'pow' | 'three_way';
@@ -107,4 +182,4 @@ export interface DamageNumber {
 
 export type GameMode = 'pvp_1v1' | 'ai_1v1' | 'ai_2v2';
 export type AIDifficulty = 'easy' | 'normal' | 'hard';
-export type GamePhase = 'lobby' | 'aiming' | 'charging' | 'firing' | 'resolving' | 'game_over';
+export type GamePhase = 'lobby' | 'inventory' | 'blacksmith' | 'aiming' | 'charging' | 'firing' | 'resolving' | 'game_over';
