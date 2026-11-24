@@ -156,7 +156,6 @@ describe('UI Interaction & Click Handlers', () => {
 
   describe('UI Asset Icon System for Equipment, Charms & Drills', () => {
     it('toàn bộ 55 SVG icons được khai báo hợp lệ', () => {
-      const assetManager = UIAssetManager.getInstance();
       const keys = [
         'equip_hat', 'equip_cloth', 'equip_wing', 'equip_ring', 'equip_bracelet', 'equip_necklace',
         'protection_charm', 'lucky_charm_15', 'lucky_charm_25', 'drill_1', 'drill_2',

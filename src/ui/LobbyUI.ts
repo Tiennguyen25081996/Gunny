@@ -204,24 +204,50 @@ export class LobbyUI {
   }
 
   private renderMenuButtons(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-    // 1. Nút TÚI ĐỒ
-    ctx.fillStyle = '#0284C7';
+    // 1. Nút TÚI ĐỒ (B)
+    ctx.fillStyle = '#2B180A';
+    ctx.beginPath();
+    ctx.roundRect(x - 2, y - 2, 159, 54, 10);
+    ctx.fill();
+
+    const bagGrad = ctx.createLinearGradient(x, y, x, y + 50);
+    bagGrad.addColorStop(0, '#38BDF8');
+    bagGrad.addColorStop(0.4, '#0284C7');
+    bagGrad.addColorStop(1, '#075985');
+    ctx.fillStyle = bagGrad;
     ctx.beginPath();
     ctx.roundRect(x, y, 155, 50, 8);
     ctx.fill();
-    ctx.strokeStyle = '#38BDF8';
+    ctx.strokeStyle = '#7DD3FC';
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    this.assetManager.drawIcon(ctx, 'icon_bag', x + 14, y + 10, 30, 30);
-    ctx.font = 'bold 16px Impact, sans-serif';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.beginPath();
+    ctx.roundRect(x, y, 155, 25, [8, 8, 0, 0]);
+    ctx.fill();
+
+    this.assetManager.drawIcon(ctx, 'icon_bag', x + 12, y + 10, 30, 30);
+    ctx.font = 'bold 16px Impact, "Arial Black", sans-serif';
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'left';
-    ctx.fillText('TÚI ĐỒ', x + 54, y + 33);
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 3;
+    ctx.strokeText('TÚI ĐỒ [B]', x + 50, y + 33);
+    ctx.fillText('TÚI ĐỒ [B]', x + 50, y + 33);
 
-    // 2. Nút TIỆM RÈN
+    // 2. Nút TIỆM RÈN (R)
     const forgeX = x + 175;
-    ctx.fillStyle = '#D97706';
+    ctx.fillStyle = '#2B180A';
+    ctx.beginPath();
+    ctx.roundRect(forgeX - 2, y - 2, 159, 54, 10);
+    ctx.fill();
+
+    const forgeGrad = ctx.createLinearGradient(forgeX, y, forgeX, y + 50);
+    forgeGrad.addColorStop(0, '#F59E0B');
+    forgeGrad.addColorStop(0.4, '#D97706');
+    forgeGrad.addColorStop(1, '#78350F');
+    ctx.fillStyle = forgeGrad;
     ctx.beginPath();
     ctx.roundRect(forgeX, y, 155, 50, 8);
     ctx.fill();
@@ -229,11 +255,19 @@ export class LobbyUI {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    this.assetManager.drawIcon(ctx, 'icon_anvil', forgeX + 14, y + 10, 30, 30);
-    ctx.font = 'bold 16px Impact, sans-serif';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.beginPath();
+    ctx.roundRect(forgeX, y, 155, 25, [8, 8, 0, 0]);
+    ctx.fill();
+
+    this.assetManager.drawIcon(ctx, 'icon_anvil', forgeX + 12, y + 10, 30, 30);
+    ctx.font = 'bold 16px Impact, "Arial Black", sans-serif';
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'left';
-    ctx.fillText('TIỆM RÈN', forgeX + 54, y + 33);
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 3;
+    ctx.strokeText('TIỆM RÈN [R]', forgeX + 48, y + 33);
+    ctx.fillText('TIỆM RÈN [R]', forgeX + 48, y + 33);
   }
 
   private renderSection(

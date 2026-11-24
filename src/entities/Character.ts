@@ -550,17 +550,17 @@ export class Character implements CharacterState {
 
       // Tam giác mũi tên vàng chỉ xuống
       ctx.beginPath();
-      ctx.moveTo(this.x, arrowY + 12);
-      ctx.lineTo(this.x - 9, arrowY);
-      ctx.lineTo(this.x - 4, arrowY);
-      ctx.lineTo(this.x - 4, arrowY - 8);
-      ctx.lineTo(this.x + 4, arrowY - 8);
-      ctx.lineTo(this.x + 4, arrowY);
-      ctx.lineTo(this.x + 9, arrowY);
+      ctx.moveTo(this.x, arrowY + 14);
+      ctx.lineTo(this.x - 10, arrowY);
+      ctx.lineTo(this.x - 5, arrowY);
+      ctx.lineTo(this.x - 5, arrowY - 10);
+      ctx.lineTo(this.x + 5, arrowY - 10);
+      ctx.lineTo(this.x + 5, arrowY);
+      ctx.lineTo(this.x + 10, arrowY);
       ctx.closePath();
 
       // Gradient vàng đồng bóng
-      const arrowGrad = ctx.createLinearGradient(this.x, arrowY - 8, this.x, arrowY + 12);
+      const arrowGrad = ctx.createLinearGradient(this.x, arrowY - 10, this.x, arrowY + 14);
       arrowGrad.addColorStop(0, '#FEF08A');
       arrowGrad.addColorStop(0.4, '#FACC15');
       arrowGrad.addColorStop(1, '#D97706');
@@ -568,31 +568,52 @@ export class Character implements CharacterState {
       ctx.fill();
 
       ctx.strokeStyle = '#2B180A';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.5;
       ctx.stroke();
 
-      // Chữ "LƯỢT" trên đỉnh mũi tên
-      ctx.font = 'bold 10px Impact, sans-serif';
+      // Chữ "BẠN" hoặc "LƯỢT" trên đỉnh mũi tên
+      const turnLabel = (isLocalTeam && this.team === 1) ? 'BẠN' : 'LƯỢT';
+      ctx.font = 'bold 11px Impact, "Arial Black", sans-serif';
       ctx.textAlign = 'center';
       ctx.strokeStyle = '#2B180A';
-      ctx.lineWidth = 2.5;
-      ctx.strokeText('LƯỢT', this.x, arrowY - 11);
+      ctx.lineWidth = 3;
+      ctx.strokeText(turnLabel, this.x, arrowY - 13);
       ctx.fillStyle = '#FEF08A';
-      ctx.fillText('LƯỢT', this.x, arrowY - 11);
+      ctx.fillText(turnLabel, this.x, arrowY - 13);
 
-      // 6. Dải chấm ngắm bắn hoàng kim (Aiming Guide Dots)
+      // 6. Dải chấm ngắm bắn đạn đạo 10 chấm có tâm ngắm (Trajectory Laser Dots)
       const trueRad = (this.trueAngle * Math.PI) / 180;
-      for (let d = 1; d <= 4; d++) {
-        const dist = d * 14;
+      for (let d = 1; d <= 10; d++) {
+        const dist = d * 13;
         const gx = barrel.x + Math.cos(trueRad) * dist * this.facing;
         const gy = barrel.y - Math.sin(trueRad) * dist;
+        const rDot = Math.max(1.8, 4.2 - d * 0.22);
+
         ctx.beginPath();
-        ctx.arc(gx, gy, 3.5 - d * 0.5, 0, Math.PI * 2);
-        ctx.fillStyle = '#FDE047';
+        ctx.arc(gx, gy, rDot, 0, Math.PI * 2);
+        ctx.fillStyle = d % 2 === 0 ? '#4ADE80' : '#FDE047';
         ctx.fill();
         ctx.strokeStyle = '#2B180A';
-        ctx.lineWidth = 1;
+        ctx.lineWidth = 1.2;
         ctx.stroke();
+
+        // Vòng tâm ngắm ở chấm thứ 10
+        if (d === 10) {
+          ctx.beginPath();
+          ctx.arc(gx, gy, 8, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(gx - 11, gy);
+          ctx.lineTo(gx + 11, gy);
+          ctx.moveTo(gx, gy - 11);
+          ctx.lineTo(gx, gy + 11);
+          ctx.strokeStyle = '#FEF08A';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
       }
     }
 
