@@ -217,8 +217,8 @@ export class InventoryUI {
         this.assetManager.drawIcon(ctx, watermark, s.sx + 6, s.sy + 6, 36, 36);
         ctx.restore();
 
-        ctx.font = 'bold 9px sans-serif';
-        ctx.fillStyle = '#64748B';
+        ctx.font = 'bold 10.5px sans-serif';
+        ctx.fillStyle = '#94A3B8';
         ctx.textAlign = 'center';
         ctx.fillText(s.name, s.sx + 24, s.sy + 44);
       }

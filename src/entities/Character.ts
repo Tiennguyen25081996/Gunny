@@ -467,10 +467,10 @@ export class Character implements CharacterState {
     }
 
     // 4. THANH MÁU & THẺ TÊN HIỂN THỊ TRÊN ĐẦU CHUẨN FLASH GUNNY
-    const barW = 74;
-    const barH = 10;
+    const barW = 82;
+    const barH = 12;
     const barX = this.x - barW / 2;
-    const barY = this.y - this.radius - 24;
+    const barY = this.y - this.radius - 26;
 
     // A. Thẻ Huy hiệu Đội & Tên nhân vật
     const teamBadge = this.team === 1 ? 'ĐỎ' : 'XANH';
@@ -479,25 +479,26 @@ export class Character implements CharacterState {
     // Vẽ Badge đội nhỏ bên trái tên
     ctx.fillStyle = teamBg;
     ctx.beginPath();
-    ctx.roundRect(barX, barY - 18, 26, 14, 3);
+    ctx.roundRect(barX, barY - 18, 28, 14, 3);
     ctx.fill();
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.font = 'bold 9px Impact, sans-serif';
+    ctx.font = 'bold 10px Impact, sans-serif';
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
-    ctx.fillText(teamBadge, barX + 13, barY - 7);
+    ctx.fillText(teamBadge, barX + 14, barY - 7);
 
-    // Tên nhân vật viền đen sắc nét
-    ctx.font = 'bold 12px Impact, "Arial Black", sans-serif';
+    // Tên nhân vật + Cấp cường hóa viền đen sắc nét
+    ctx.font = 'bold 13px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'left';
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 3.5;
-    ctx.strokeText(this.name, barX + 30, barY - 6);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(this.name, barX + 30, barY - 6);
+    const nameStr = this.enhanceLevel > 0 ? `${this.name} (+${this.enhanceLevel})` : this.name;
+    ctx.strokeText(nameStr, barX + 32, barY - 6);
+    ctx.fillStyle = this.enhanceLevel > 0 ? '#FEF08A' : '#FFFFFF';
+    ctx.fillText(nameStr, barX + 32, barY - 6);
 
     // B. Khung thanh máu có viền kim loại dập nổi
     ctx.fillStyle = '#2B180A';
@@ -534,14 +535,14 @@ export class Character implements CharacterState {
     ctx.fillRect(barX, barY, barW * hpRatio, barH / 2);
 
     // Số máu hiển thị trực tiếp (HP / MaxHP)
-    ctx.font = 'bold 9px Impact, sans-serif';
+    ctx.font = 'bold 10.5px Impact, sans-serif';
     ctx.textAlign = 'center';
-    ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 3;
     const hpStr = `${Math.ceil(this.hp)} / ${this.maxHp}`;
-    ctx.strokeText(hpStr, this.x, barY + 8);
+    ctx.strokeText(hpStr, this.x, barY + 9.5);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(hpStr, this.x, barY + 8);
+    ctx.fillText(hpStr, this.x, barY + 9.5);
 
     // 5. MŨI TÊN CHỈ LƯỢT HOÀNG KIM (Bouncing Golden Turn Pointer Arrow)
     if (isCurrentTurn) {
@@ -573,7 +574,7 @@ export class Character implements CharacterState {
 
       // Chữ "BẠN" hoặc "LƯỢT" trên đỉnh mũi tên
       const turnLabel = (isLocalTeam && this.team === 1) ? 'BẠN' : 'LƯỢT';
-      ctx.font = 'bold 11px Impact, "Arial Black", sans-serif';
+      ctx.font = 'bold 12px Impact, "Arial Black", sans-serif';
       ctx.textAlign = 'center';
       ctx.strokeStyle = '#2B180A';
       ctx.lineWidth = 3;
@@ -587,7 +588,13 @@ export class Character implements CharacterState {
         const dist = d * 13;
         const gx = barrel.x + Math.cos(trueRad) * dist * this.facing;
         const gy = barrel.y - Math.sin(trueRad) * dist;
-        const rDot = Math.max(1.8, 4.2 - d * 0.22);
+        const rDot = Math.max(2, 4.5 - d * 0.22);
+
+        // Hào quang laser
+        ctx.beginPath();
+        ctx.arc(gx, gy, rDot + 2, 0, Math.PI * 2);
+        ctx.fillStyle = d % 2 === 0 ? 'rgba(74, 222, 128, 0.35)' : 'rgba(253, 224, 71, 0.35)';
+        ctx.fill();
 
         ctx.beginPath();
         ctx.arc(gx, gy, rDot, 0, Math.PI * 2);
@@ -600,18 +607,18 @@ export class Character implements CharacterState {
         // Vòng tâm ngắm ở chấm thứ 10
         if (d === 10) {
           ctx.beginPath();
-          ctx.arc(gx, gy, 8, 0, Math.PI * 2);
+          ctx.arc(gx, gy, 9, 0, Math.PI * 2);
           ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
-          ctx.lineWidth = 1.5;
+          ctx.lineWidth = 1.8;
           ctx.stroke();
 
           ctx.beginPath();
-          ctx.moveTo(gx - 11, gy);
-          ctx.lineTo(gx + 11, gy);
-          ctx.moveTo(gx, gy - 11);
-          ctx.lineTo(gx, gy + 11);
+          ctx.moveTo(gx - 13, gy);
+          ctx.lineTo(gx + 13, gy);
+          ctx.moveTo(gx, gy - 13);
+          ctx.lineTo(gx, gy + 13);
           ctx.strokeStyle = '#FEF08A';
-          ctx.lineWidth = 1.5;
+          ctx.lineWidth = 1.8;
           ctx.stroke();
         }
       }

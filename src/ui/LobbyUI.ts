@@ -399,7 +399,7 @@ export class LobbyUI {
         ctx.roundRect(x + 160, cardY + 11, 56, 16, 3);
         ctx.fill();
         this.assetManager.drawIcon(ctx, 'icon_check', x + 163, cardY + 12, 14, 14);
-        ctx.font = 'bold 9px sans-serif';
+        ctx.font = 'bold 10.5px sans-serif';
         ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'center';
         ctx.fillText('CHỌN', x + 190, cardY + 23);

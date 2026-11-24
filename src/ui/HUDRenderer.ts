@@ -238,8 +238,10 @@ export class HUDRenderer {
     // C. Thẻ Đội Đỏ (Trái) & Đội Xanh (Phải)
     const team1Chars = characters.filter((c) => c.team === 1);
     const team2Chars = characters.filter((c) => c.team === 2);
-    this.renderGlossyTeamCard(ctx, 16, 14, 'ĐỘI ĐỎ', '#EF4444', team1Chars);
-    this.renderGlossyTeamCard(ctx, VIEWPORT_WIDTH - 220 - 240, 14, 'ĐỘI XANH', '#3B82F6', team2Chars);
+    const cardW = 200;
+    this.renderGlossyTeamCard(ctx, 16, 14, cardW, 'ĐỘI ĐỎ', '#EF4444', team1Chars);
+    const team2X = VIEWPORT_WIDTH - 214 - cardW - 12;
+    this.renderGlossyTeamCard(ctx, team2X, 14, cardW, 'ĐỘI XANH', '#3B82F6', team2Chars);
 
     // D. Hàng đợi Delay Queue (Turn Order)
     this.renderTurnQueue(ctx, cx, timerY + 34, turnOrder);
@@ -287,12 +289,13 @@ export class HUDRenderer {
     ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
+    cardW: number,
     title: string,
     teamColor: string,
     teamChars: Character[]
   ): void {
-    const cardW = 180;
-    const cardH = 52;
+    const isMulti = teamChars.length > 1;
+    const cardH = isMulti ? 68 : 54;
 
     // Viền đậm #2B180A
     ctx.fillStyle = '#2B180A';
@@ -321,28 +324,43 @@ export class HUDRenderer {
     ctx.roundRect(x, y, cardW, cardH / 2, [6, 6, 0, 0]);
     ctx.fill();
 
-    // Tên đội
+    // Tên đội + Đốm màu đội
+    ctx.beginPath();
+    ctx.arc(x + 14, y + 14, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = teamColor;
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
     ctx.font = 'bold 12px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'left';
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 3;
-    ctx.strokeText(title, x + 10, y + 17);
+    ctx.strokeText(title, x + 24, y + 18);
     ctx.fillStyle = teamColor;
-    ctx.fillText(title, x + 10, y + 17);
+    ctx.fillText(title, x + 24, y + 18);
 
-    // Thanh máu các nhân vật
+    // Thanh máu các nhân vật kèm số HP cụ thể
     for (let i = 0; i < teamChars.length; i++) {
       const c = teamChars[i];
-      const barY = y + 24 + i * 13;
-      const barW = cardW - 20;
-      const hpRatio = Math.max(0, c.hp / c.maxHp);
+      const barY = isMulti ? y + 26 + i * 19 : y + 26;
+      const barH = isMulti ? 13 : 16;
+      const barW = cardW - 16;
+      const hpRatio = Math.max(0, Math.min(1, c.hp / c.maxHp));
+      const bx = x + 8;
 
       // Khung rãnh máu
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(x + 10, barY, barW, 9);
+      ctx.fillStyle = '#090D16';
+      ctx.beginPath();
+      ctx.roundRect(bx - 1, barY - 1, barW + 2, barH + 2, 3);
+      ctx.fill();
+      ctx.strokeStyle = '#2B180A';
+      ctx.lineWidth = 1;
+      ctx.stroke();
 
       // Dải máu bóng kính
-      const hpGrad = ctx.createLinearGradient(x + 10, barY, x + 10, barY + 9);
+      const hpGrad = ctx.createLinearGradient(bx, barY, bx, barY + barH);
       if (hpRatio > 0.5) {
         hpGrad.addColorStop(0, '#86EFAC');
         hpGrad.addColorStop(0.4, '#22C55E');
@@ -358,11 +376,29 @@ export class HUDRenderer {
       }
 
       ctx.fillStyle = hpGrad;
-      ctx.fillRect(x + 10, barY, barW * hpRatio, 9);
+      ctx.beginPath();
+      ctx.roundRect(bx, barY, barW * hpRatio, barH, 2);
+      ctx.fill();
 
       // Vạch bóng kính trên máu
       ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
-      ctx.fillRect(x + 10, barY, barW * hpRatio, 3);
+      ctx.fillRect(bx, barY, barW * hpRatio, barH / 2);
+
+      // Tên nhân vật & Chỉ số HP hiển thị trực tiếp cực kỳ rõ nét
+      ctx.font = 'bold 10px Impact, "Arial Black", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.strokeStyle = '#2B180A';
+      ctx.lineWidth = 2.5;
+      const nameWithEnhance = c.enhanceLevel > 0 ? `${c.name} (+${c.enhanceLevel})` : c.name;
+      ctx.strokeText(nameWithEnhance, bx + 4, barY + barH - 3);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(nameWithEnhance, bx + 4, barY + barH - 3);
+
+      ctx.textAlign = 'right';
+      const hpText = `${Math.ceil(c.hp)}/${c.maxHp} HP`;
+      ctx.strokeText(hpText, bx + barW - 4, barY + barH - 3);
+      ctx.fillStyle = hpRatio <= 0.25 ? '#FEF08A' : '#FFFFFF';
+      ctx.fillText(hpText, bx + barW - 4, barY + barH - 3);
     }
   }
 
@@ -513,10 +549,10 @@ export class HUDRenderer {
       ctx.stroke();
     }
     // Nhãn 10 KHÚC / MÀN HÌNH góc dưới minimap
-    ctx.font = 'bold 9px Impact, sans-serif';
+    ctx.font = 'bold 10.5px Impact, sans-serif';
     ctx.textAlign = 'right';
     ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.5;
     ctx.strokeText('10 KHÚC / MÀN HÌNH', mmX + mmW - 6, mmY + mmH - 5);
     ctx.fillStyle = '#FEF08A';
     ctx.fillText('10 KHÚC / MÀN HÌNH', mmX + mmW - 6, mmY + mmH - 5);
@@ -763,10 +799,10 @@ export class HUDRenderer {
     ctx.stroke();
 
     // 9. Khung chữ nhật hiển thị số đo góc bên dưới đồng hồ
-    const badgeW = 74;
-    const badgeH = 24;
+    const badgeW = 86;
+    const badgeH = 28;
     const badgeX = cx - badgeW / 2;
-    const badgeY = cy + r - 2;
+    const badgeY = cy + r - 3;
 
     ctx.fillStyle = '#2B180A';
     ctx.beginPath();
@@ -782,20 +818,24 @@ export class HUDRenderer {
     ctx.stroke();
 
     // Số góc lớn
-    ctx.font = 'bold 16px Impact, "Arial Black", sans-serif';
+    ctx.font = 'bold 20px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 3;
-    ctx.strokeText(`${Math.round(char.weaponAngle)}°`, cx, badgeY + 14);
+    ctx.lineWidth = 3.5;
+    ctx.strokeText(`${Math.round(char.weaponAngle)}°`, cx, badgeY + 17);
     ctx.fillStyle = '#FACC15';
-    ctx.fillText(`${Math.round(char.weaponAngle)}°`, cx, badgeY + 14);
+    ctx.fillText(`${Math.round(char.weaponAngle)}°`, cx, badgeY + 17);
 
     // Dòng phụ hiển thị độ dốc & góc thật
     const slopeDeg = Math.round((char.terrainAngle * 180) / Math.PI);
     const trueDeg = Math.round(char.trueAngle);
-    ctx.font = 'bold 7.5px sans-serif';
-    ctx.fillStyle = '#94A3B8';
-    ctx.fillText(`DỐC ${slopeDeg >= 0 ? '+' : ''}${slopeDeg}° | THỰC ${trueDeg}°`, cx, badgeY + 22);
+    ctx.font = 'bold 9.5px sans-serif';
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 2;
+    const subAngleText = `DỐC ${slopeDeg >= 0 ? '+' : ''}${slopeDeg}° • THỰC ${trueDeg}°`;
+    ctx.strokeText(subAngleText, cx, badgeY + 26);
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fillText(subAngleText, cx, badgeY + 26);
   }
 
   /**
@@ -896,8 +936,8 @@ export class HUDRenderer {
     }
 
     // 1. THANH THỂ LỰC (STAMINA 240) PHÍA TRÊN
-    const staminaH = 10;
-    const staminaY = y - 18;
+    const staminaH = 12;
+    const staminaY = y - 20;
     const staminaRatio = Math.max(0, char.stamina / char.maxStamina);
 
     // Khung thể lực
@@ -919,8 +959,19 @@ export class HUDRenderer {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
     ctx.fillRect(x, staminaY, barW * staminaRatio, staminaH / 2);
 
+    // Các vạch mốc thể lực (50, 100, 150, 200)
+    for (let s = 50; s < char.maxStamina; s += 50) {
+      const sx = x + (s / char.maxStamina) * barW;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(sx, staminaY);
+      ctx.lineTo(sx, staminaY + staminaH);
+      ctx.stroke();
+    }
+
     // Nhãn thể lực
-    ctx.font = 'bold 11px Impact, "Arial Black", sans-serif';
+    ctx.font = 'bold 12px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'left';
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 3;
@@ -966,31 +1017,50 @@ export class HUDRenderer {
       // Vạch bóng kính nửa trên thanh lực
       ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
       ctx.fillRect(x, y, fillW, barH / 2);
+
+      // Con trỏ laser sáng ở mép lực đang nạp
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x + fillW, y);
+      ctx.lineTo(x + fillW, y + barH);
+      ctx.stroke();
+
+      // Thông báo đang nạp lực nếu đang giữ Space
+      if (chargingPower > 0) {
+        ctx.font = 'bold 12px Impact, "Arial Black", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#2B180A';
+        ctx.lineWidth = 3;
+        ctx.strokeText('[SPACE] ĐANG NẠP LỰC...', cx, y - 5);
+        ctx.fillStyle = '#FEF08A';
+        ctx.fillText('[SPACE] ĐANG NẠP LỰC...', cx, y - 5);
+      }
     }
 
     // 10 VẠCH CHIA LỰC LỚN & VẠCH CON
-    ctx.font = 'bold 10px Impact, "Arial Black", sans-serif';
+    ctx.font = 'bold 11px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'center';
 
     for (let p = 0; p <= 100; p += 5) {
       const vx = x + (p / 100) * barW;
       const isMajor = p % 10 === 0;
 
-      // Vạch kẻ đứng chia mốc xuyên suốt thanh lực
+      // Vạch kẻ đứng chia mốc xuyên suốt toàn bộ chiều cao thanh lực
       ctx.beginPath();
-      ctx.moveTo(vx, y + barH);
-      ctx.lineTo(vx, y + (isMajor ? 0 : barH - 6));
-      ctx.strokeStyle = isMajor ? 'rgba(255, 255, 255, 0.45)' : 'rgba(255, 255, 255, 0.2)';
-      ctx.lineWidth = isMajor ? 1.5 : 1;
+      ctx.moveTo(vx, y);
+      ctx.lineTo(vx, y + barH);
+      ctx.strokeStyle = isMajor ? 'rgba(255, 255, 255, 0.6)' : 'rgba(255, 255, 255, 0.25)';
+      ctx.lineWidth = isMajor ? 1.8 : 1;
       ctx.stroke();
 
       if (isMajor) {
         ctx.strokeStyle = '#2B180A';
         ctx.lineWidth = 2.5;
         const numText = p === 50 ? '◆50◆' : `${p}`;
-        ctx.strokeText(numText, vx, y - 5);
+        ctx.strokeText(numText, vx, y - 6);
         ctx.fillStyle = p === 50 ? '#EF4444' : (p % 20 === 0 ? '#FEF08A' : '#E2E8F0');
-        ctx.fillText(numText, vx, y - 5);
+        ctx.fillText(numText, vx, y - 6);
       }
     }
 
@@ -1011,7 +1081,7 @@ export class HUDRenderer {
       ctx.stroke();
 
       // Nhãn lực phát bắn cũ
-      ctx.font = 'bold 9px Impact, sans-serif';
+      ctx.font = 'bold 10.5px Impact, sans-serif';
       ctx.textAlign = 'center';
       ctx.strokeStyle = '#2B180A';
       ctx.lineWidth = 2.5;
@@ -1029,7 +1099,7 @@ export class HUDRenderer {
     }
 
     // Số lực hiện tại góc phải
-    ctx.font = 'bold 16px Impact, "Arial Black", sans-serif';
+    ctx.font = 'bold 17px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'right';
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 4;
@@ -1038,7 +1108,7 @@ export class HUDRenderer {
     ctx.fillText(`LỰC: ${Math.round(powerToShow)} / 100`, x + barW, y + barH + 20);
 
     // 4. THANH NỘ KHÍ (RAGE 100%) PHÍA DƯỚI
-    const rageH = 8;
+    const rageH = 9;
     const rageY = y + barH + 8;
     const rageRatio = Math.max(0, char.rage / 100);
     const isPOWReady = char.rage >= 100;
@@ -1064,11 +1134,11 @@ export class HUDRenderer {
     ctx.fillRect(x, rageY, barW * rageRatio, rageH);
 
     // Chữ Nộ khí
-    ctx.font = 'bold 11px Impact, "Arial Black", sans-serif';
+    ctx.font = 'bold 12px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'left';
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 3;
-    const rageText = isPOWReady ? 'NỘ KHÍ: 100% (BẬT POW - PHÍM B)' : `NỘ KHÍ: ${Math.round(char.rage)}%`;
+    const rageText = isPOWReady ? 'NỘ KHÍ ĐẦY! BẬT POW [B]' : `NỘ KHÍ: ${Math.round(char.rage)}%`;
     ctx.strokeText(rageText, x, rageY + rageH + 12);
     ctx.fillStyle = isPOWReady ? '#FDE047' : '#EF4444';
     ctx.fillText(rageText, x, rageY + rageH + 12);
@@ -1149,18 +1219,18 @@ export class HUDRenderer {
       // Phím tắt góc trên bên trái [1], [2], [F]
       ctx.fillStyle = '#2B180A';
       ctx.beginPath();
-      ctx.roundRect(bx + 1, by + 1, 14, 13, 3);
+      ctx.roundRect(bx + 1, by + 1, 15, 14, 3);
       ctx.fill();
-      ctx.font = 'bold 10px Impact, sans-serif';
+      ctx.font = 'bold 11px Impact, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FEF08A';
       ctx.fillText(it.key, bx + 8, by + 11);
 
       // Điểm thể lực góc dưới bên phải
-      ctx.font = 'bold 9px Impact, "Arial Black", sans-serif';
+      ctx.font = 'bold 10.5px Impact, "Arial Black", sans-serif';
       ctx.textAlign = 'right';
       ctx.strokeStyle = '#2B180A';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.5;
       ctx.strokeText(`${it.staminaCost}`, bx + btnW - 2, by + btnH - 3);
       ctx.fillStyle = canAfford ? '#4ADE80' : '#EF4444';
       ctx.fillText(`${it.staminaCost}`, bx + btnW - 2, by + btnH - 3);
@@ -1172,10 +1242,10 @@ export class HUDRenderer {
         ctx.roundRect(bx, by, btnW, btnH, 5);
         ctx.fill();
 
-        ctx.font = 'bold 8px Impact, sans-serif';
+        ctx.font = 'bold 10px Impact, sans-serif';
         ctx.textAlign = 'center';
         ctx.strokeStyle = '#2B180A';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.5;
         ctx.strokeText('HẾT TL', bx + btnW / 2, by + btnH / 2 + 3);
         ctx.fillStyle = '#F87171';
         ctx.fillText('HẾT TL', bx + btnW / 2, by + btnH / 2 + 3);
@@ -1189,6 +1259,14 @@ export class HUDRenderer {
     const powH = 40;
     const isPOWActive = combo.isPOW;
     const isPOWReady = char.rage >= 100;
+
+    // Hào quang rực lửa khi POW sẵn sàng hoặc đang kích hoạt
+    if (isPOWReady || isPOWActive) {
+      const pulse = Math.sin(Date.now() / 150) * 0.3 + 0.7;
+      ctx.save();
+      ctx.shadowColor = '#EF4444';
+      ctx.shadowBlur = 10 * pulse;
+    }
 
     // Viền nút POW
     ctx.fillStyle = '#2B180A';
@@ -1215,17 +1293,21 @@ export class HUDRenderer {
     ctx.lineWidth = 2;
     ctx.stroke();
 
+    if (isPOWReady || isPOWActive) {
+      ctx.restore();
+    }
+
     // Vẽ Icon POW bốc lửa bằng SVG
     this.assetManager.drawIcon(ctx, 'pow', powX + 6, powY + 4, 32, 32);
 
     // Chữ POW! [B] lớn rõ nét
-    ctx.font = 'bold 15px Impact, "Arial Black", sans-serif';
+    ctx.font = 'bold 16px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'left';
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 3.5;
-    ctx.strokeText('POW! [B]', powX + 42, powY + 26);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillText('POW! [B]', powX + 42, powY + 26);
+    ctx.strokeText('POW! [B]', powX + 40, powY + 26);
+    ctx.fillStyle = isPOWReady || isPOWActive ? '#FEF08A' : '#94A3B8';
+    ctx.fillText('POW! [B]', powX + 40, powY + 26);
 
     // NÚT BỎ LƯỢT PASS (P)
     const passX = powX;
@@ -1361,17 +1443,20 @@ export class HUDRenderer {
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    ctx.font = 'bold 15px sans-serif';
+    ctx.font = 'bold 18px sans-serif';
     ctx.fillStyle = '#FEF08A';
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 2.5;
-    ctx.strokeText(icon, x + w / 2, y + 15);
-    ctx.fillText(icon, x + w / 2, y + 15);
+    ctx.lineWidth = 3;
+    ctx.strokeText(icon, x + w / 2, y + 16);
+    ctx.fillText(icon, x + w / 2, y + 16);
 
-    ctx.font = 'bold 9px Impact, sans-serif';
-    ctx.fillStyle = '#94A3B8';
-    ctx.fillText(subText, x + w / 2, y + 26);
+    ctx.font = 'bold 10.5px Impact, sans-serif';
+    ctx.fillStyle = '#FEF08A';
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 2;
+    ctx.strokeText(subText, x + w / 2, y + 27);
+    ctx.fillText(subText, x + w / 2, y + 27);
   }
 
   /**
@@ -1413,7 +1498,7 @@ export class HUDRenderer {
     ctx.roundRect(logX + 2, logY + 2, logW - 4, 20, [5, 5, 0, 0]);
     ctx.fill();
 
-    ctx.font = 'bold 10px Impact, sans-serif';
+    ctx.font = 'bold 11px Impact, sans-serif';
     ctx.fillStyle = '#FEF08A';
     ctx.textAlign = 'left';
     ctx.fillText('NHẬT KÝ CHIẾN TRƯỜNG', logX + 8, logY + 15);
@@ -1429,13 +1514,13 @@ export class HUDRenderer {
       ctx.roundRect(logX + 8, lineY - 10, 42, 13, 3);
       ctx.fill();
 
-      ctx.font = 'bold 8px Impact, sans-serif';
+      ctx.font = 'bold 10px Impact, sans-serif';
       ctx.fillStyle = '#2B180A';
       ctx.textAlign = 'center';
       ctx.fillText(item.tag, logX + 29, lineY);
 
       // Text nội dung
-      ctx.font = '10px sans-serif';
+      ctx.font = '11px sans-serif';
       ctx.fillStyle = '#F8FAFC';
       ctx.textAlign = 'left';
       const truncated = item.text.length > 32 ? item.text.slice(0, 31) + '...' : item.text;
