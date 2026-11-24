@@ -348,4 +348,78 @@ export class LobbyUI {
 
     ctx.restore();
   }
+
+  public handleClick(
+    screenX: number,
+    screenY: number,
+    width: number = 1200
+  ): 'start' | 'inventory' | 'blacksmith' | 'mute' | 'handled' | null {
+    // 1. Nút Túi đồ & Tiệm rèn
+    const btnStartX = width - 360;
+    if (screenX >= btnStartX && screenX <= btnStartX + 155 && screenY >= 20 && screenY <= 70) {
+      return 'inventory';
+    }
+    if (screenX >= btnStartX + 175 && screenX <= btnStartX + 330 && screenY >= 20 && screenY <= 70) {
+      return 'blacksmith';
+    }
+
+    // 2. Nút Bắt đầu trận đấu
+    const startBtnX = width / 2 - 170;
+    if (screenX >= startBtnX && screenX <= startBtnX + 340 && screenY >= 615 && screenY <= 669) {
+      return 'start';
+    }
+
+    // 3. Chọn Chế độ chơi (Mode)
+    const modes: GameMode[] = ['ai_1v1', 'pvp_1v1', 'ai_2v2'];
+    for (let idx = 0; idx < modes.length; idx++) {
+      const my = 195 + idx * 46;
+      if (screenX >= 90 && screenX <= 350 && screenY >= my - 6 && screenY <= my + 30) {
+        this.config.mode = modes[idx];
+        return 'handled';
+      }
+    }
+
+    // 4. Chọn Độ khó AI
+    const diffs: AIDifficulty[] = ['easy', 'normal', 'hard'];
+    for (let idx = 0; idx < diffs.length; idx++) {
+      const dy = 395 + idx * 42;
+      if (screenX >= 90 && screenX <= 350 && screenY >= dy - 6 && screenY <= dy + 30) {
+        this.config.difficulty = diffs[idx];
+        return 'handled';
+      }
+    }
+
+    // 5. Chọn Vũ khí
+    const weapons: WeaponId[] = ['brick', 'thunder', 'fridge', 'bazooka', 'boomerang'];
+    for (let idx = 0; idx < weapons.length; idx++) {
+      const wy = 195 + idx * 70;
+      if (screenX >= 405 && screenX <= 765 && screenY >= wy && screenY <= wy + 62) {
+        this.config.weaponId = weapons[idx];
+
+        // Đồng bộ với PlayerStore trang bị đang mặc
+        const foundInInv = this.store.profile.inventoryEquipment.find((e) => e.weaponId === weapons[idx]);
+        if (foundInInv) {
+          this.store.equipItem(foundInInv);
+        } else if (this.store.profile.equipped.weapon && this.store.profile.equipped.weapon.weaponId !== weapons[idx]) {
+          this.store.profile.equipped.weapon.weaponId = weapons[idx];
+          this.store.profile.equipped.weapon.name = WEAPONS_DATA[weapons[idx]].name;
+          this.store.profile.equipped.weapon.baseStats.dmg = WEAPONS_DATA[weapons[idx]].baseDamage;
+          this.store.save();
+        }
+        return 'handled';
+      }
+    }
+
+    // 6. Chọn Bản đồ
+    const maps: MapId[] = ['chicken_island', 'ancient_castle', 'windy_canyon'];
+    for (let idx = 0; idx < maps.length; idx++) {
+      const my = 195 + idx * 82;
+      if (screenX >= 825 && screenX <= 1105 && screenY >= my && screenY <= my + 70) {
+        this.config.mapId = maps[idx];
+        return 'handled';
+      }
+    }
+
+    return null;
+  }
 }

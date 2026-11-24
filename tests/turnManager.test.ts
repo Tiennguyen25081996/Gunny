@@ -62,4 +62,14 @@ describe('Hệ thống Quản lý Delay Queue chuẩn Gunny (TurnManager)', () =
     // Đến lượt c2 nhưng c2 bị đóng băng -> tự động pass và chuyển ngược lại về c1
     expect(chars[1].buffs[0]?.durationTurns ?? 0).toBeLessThan(2);
   });
+
+  it('Chỉ số Agility (AGI) giúp giảm Base Delay của vũ khí', () => {
+    const chars = createMockCharacters();
+    const tm = new TurnManager(chars);
+
+    chars[0].stats = { agi: 200, atk: 100, def: 100, luk: 100, dmg: 100, arm: 50, hp: 1000, cp: 2000 };
+    // Bazooka baseDelay 125 - floor(200 * 0.15) = 125 - 30 = 95
+    tm.nextTurn(emptyCombo, false);
+    expect(chars[0].delay).toBe(95);
+  });
 });

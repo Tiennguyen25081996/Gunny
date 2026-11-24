@@ -167,24 +167,13 @@ export class GameEngine {
 
       // Xử lý click trong Lobby
       if (this.phase === 'lobby') {
-        // Nút TÚI ĐỒ (width - 360, 20, 155, 50)
-        if (sx >= VIEWPORT_WIDTH - 360 && sx <= VIEWPORT_WIDTH - 360 + 155 && sy >= 20 && sy <= 70) {
-          this.phase = 'inventory';
-          return;
-        }
-        // Nút TIỆM RÈN (width - 360 + 175, 20, 155, 50)
-        if (sx >= VIEWPORT_WIDTH - 185 && sx <= VIEWPORT_WIDTH - 30 && sy >= 20 && sy <= 70) {
-          this.phase = 'blacksmith';
-          return;
-        }
-        // Nút VÀO TRẬN CHIẾN
-        const btnW = 340;
-        const btnH = 54;
-        const btnX = VIEWPORT_WIDTH / 2 - btnW / 2;
-        const btnY = 615;
-        if (sx >= btnX && sx <= btnX + btnW && sy >= btnY && sy <= btnY + btnH) {
+        const action = this.lobbyUI.handleClick(sx, sy, VIEWPORT_WIDTH);
+        if (action === 'start') {
           this.initGame();
-          return;
+        } else if (action === 'inventory') {
+          this.phase = 'inventory';
+        } else if (action === 'blacksmith') {
+          this.phase = 'blacksmith';
         }
         return;
       }
@@ -192,6 +181,50 @@ export class GameEngine {
       // Xử lý click khi Game Over
       if (this.phase === 'game_over') {
         this.phase = 'lobby';
+        return;
+      }
+
+      // Xử lý click HUD khi đang trong trận
+      const cur = this.turnManager.getActiveCharacter();
+      const isHumanTurn = cur && (cur.team === 1 || this.lobbyUI.config.mode === 'pvp_1v1');
+
+      const hudResult = this.hudRenderer.handleClickHUD(sx, sy, cur);
+      if (hudResult) {
+        if (hudResult.action === 'exit_lobby') {
+          this.phase = 'lobby';
+          return;
+        }
+        if (hudResult.action === 'mute') {
+          this.soundManager.toggleMute();
+          return;
+        }
+
+        if (this.phase === 'aiming' && isHumanTurn) {
+          if (hudResult.action === 'item' && hudResult.itemId) {
+            this.itemSystem.activateItem(cur, hudResult.itemId);
+          } else if (hudResult.action === 'pow') {
+            const success = this.itemSystem.activateItem(cur, 'pow');
+            if (success) this.soundManager.playPOW();
+          } else if (hudResult.action === 'pass') {
+            this.turnManager.nextTurn(this.itemSystem.activeCombo, true);
+            this.itemSystem.resetCombo();
+          } else if (hudResult.action === 'move_left') {
+            cur.move(-1, 0.25, this.terrain);
+          } else if (hudResult.action === 'move_right') {
+            cur.move(1, 0.25, this.terrain);
+          } else if (hudResult.action === 'angle_up') {
+            cur.adjustAngle(2, this.terrain);
+          } else if (hudResult.action === 'angle_down') {
+            cur.adjustAngle(-2, this.terrain);
+          } else if (hudResult.action === 'shoot') {
+            if (cur.power <= 0) cur.power = cur.lastPower ?? 50;
+            this.chargingPower = cur.power;
+            this.fireActiveShot();
+          } else if (hudResult.action === 'power_set' && hudResult.powerValue !== undefined) {
+            this.chargingPower = hudResult.powerValue;
+            this.fireActiveShot();
+          }
+        }
         return;
       }
 

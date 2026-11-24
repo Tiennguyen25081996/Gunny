@@ -60,13 +60,15 @@ export class TurnManager {
     if (isPass) {
       current.delay += 100; // Bấm Pass chỉ cộng 100 Delay
     } else {
-      // Delay = BaseDelay_vũ khí + Sum(ItemDelay)
+      // Delay = max(40, BaseDelay - AGI * 0.15) + Sum(ItemDelay) theo Mục 3.3
       const weaponDef = WEAPONS_DATA[current.weaponId];
       let itemDelaySum = 0;
       for (const itemId of combo.usedItems) {
         itemDelaySum += ITEMS_DATA[itemId].delayCost;
       }
-      current.delay += weaponDef.baseDelay + itemDelaySum;
+      const agiBonus = current.stats ? Math.floor(current.stats.agi * 0.15) : 0;
+      const effectiveBaseDelay = Math.max(40, weaponDef.baseDelay - agiBonus);
+      current.delay += effectiveBaseDelay + itemDelaySum;
     }
 
     // Giảm thời gian hiệu lực các Buff của nhân vật hiện tại

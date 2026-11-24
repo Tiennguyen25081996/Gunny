@@ -380,6 +380,21 @@ export class Character implements CharacterState {
       ctx.strokeStyle = '#78350f';
       ctx.lineWidth = 1.5;
       ctx.stroke();
+
+      // 6. Dải chấm ngắm bắn (Aiming Guide Dots)
+      const trueRad = (this.trueAngle * Math.PI) / 180;
+      for (let d = 1; d <= 4; d++) {
+        const dist = d * 14;
+        const gx = barrel.x + Math.cos(trueRad) * dist * this.facing;
+        const gy = barrel.y - Math.sin(trueRad) * dist;
+        ctx.beginPath();
+        ctx.arc(gx, gy, 3.5 - d * 0.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#FDE047';
+        ctx.fill();
+        ctx.strokeStyle = '#2B180A';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
     }
 
     ctx.restore();

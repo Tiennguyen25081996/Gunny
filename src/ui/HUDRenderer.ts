@@ -1,5 +1,5 @@
 import { Character } from '../entities/Character';
-import { WindState, GamePhase } from '../types/game';
+import { WindState, GamePhase, ItemId } from '../types/game';
 import { Terrain } from '../world/Terrain';
 import { Camera } from '../core/Camera';
 import { WEAPONS_DATA } from '../data/weapons';
@@ -184,6 +184,34 @@ export class HUDRenderer {
 
     // D. Hàng đợi Delay Queue (Turn Order)
     this.renderTurnQueue(ctx, cx, timerY + 32, turnOrder);
+
+    // E. Nút Về Sảnh (Exit to Lobby) & Nút Âm Thanh (Sound Toggle)
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.roundRect(16, 72, 96, 26, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillStyle = '#CBD5E1';
+    ctx.textAlign = 'center';
+    ctx.fillText('🚪 VỀ SẢNH', 16 + 48, 72 + 17);
+
+    const muteX = VIEWPORT_WIDTH - 220 - 110;
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.roundRect(muteX, 72, 96, 26, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillStyle = '#38BDF8';
+    ctx.textAlign = 'center';
+    ctx.fillText('🔊 ÂM THANH', muteX + 48, 72 + 17);
   }
 
   private renderGlossyTeamCard(
@@ -423,8 +451,39 @@ export class HUDRenderer {
     // B. VÒNG TRÒN GÓC BẮN FLASH (Bottom Left)
     this.renderFlashAngleDial(ctx, 80, by + 48, char);
 
+    // B1. Các nút điều khiển trên màn hình (Di chuyển & Đổi góc)
+    const ctrlX = 135;
+    this.renderOnScreenButton(ctx, ctrlX, by + 14, 38, 30, '◀', 'Trái');
+    this.renderOnScreenButton(ctx, ctrlX + 44, by + 14, 38, 30, '▶', 'Phải');
+    this.renderOnScreenButton(ctx, ctrlX, by + 50, 38, 30, '▲', 'Góc');
+    this.renderOnScreenButton(ctx, ctrlX + 44, by + 50, 38, 30, '▼', 'Góc');
+
     // C. CỤM TRUNG TÂM: Thanh Thể Lực (240) + Thanh Lực 10 vạch có Last Power Marker + Thanh Nộ (100)
     this.renderCenterPowerSystem(ctx, VIEWPORT_WIDTH / 2, by + 40, char, chargingPower);
+
+    // Nút BẮN lớn cạnh thanh lực
+    const shootBtnX = VIEWPORT_WIDTH / 2 + 210;
+    const shootBtnY = by + 26;
+    ctx.fillStyle = '#DC2626';
+    ctx.beginPath();
+    ctx.roundRect(shootBtnX, shootBtnY, 74, 46, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#FEF08A';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.beginPath();
+    ctx.roundRect(shootBtnX, shootBtnY, 74, 23, [8, 8, 0, 0]);
+    ctx.fill();
+
+    ctx.font = 'bold 16px Impact, sans-serif';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 3;
+    ctx.strokeText('BẮN', shootBtnX + 37, shootBtnY + 28);
+    ctx.fillText('BẮN', shootBtnX + 37, shootBtnY + 28);
 
     // D. CỤM BÊN PHẢI: Lưới Đạo Cụ Chiến Thuật + Nút POW Siêu Đẳng + Nút PASS
     this.renderTacticalItemGrid(ctx, VIEWPORT_WIDTH - 460, by + 12, char, combo);
@@ -907,5 +966,154 @@ export class HUDRenderer {
     ctx.strokeText('(P)', passX + powW / 2, passY + 24);
     ctx.fillStyle = '#FACC15';
     ctx.fillText('(P)', passX + powW / 2, passY + 24);
+  }
+
+  private renderOnScreenButton(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    icon: string,
+    subText: string
+  ): void {
+    ctx.fillStyle = '#2B180A';
+    ctx.beginPath();
+    ctx.roundRect(x - 1, y - 1, w + 2, h + 2, 5);
+    ctx.fill();
+
+    const btnGrad = ctx.createLinearGradient(x, y, x, y + h);
+    btnGrad.addColorStop(0, '#475569');
+    btnGrad.addColorStop(0.5, '#1E293B');
+    btnGrad.addColorStop(1, '#0F172A');
+    ctx.fillStyle = btnGrad;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#64748B';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillStyle = '#FDE047';
+    ctx.textAlign = 'center';
+    ctx.fillText(icon, x + w / 2, y + 14);
+
+    ctx.font = '8px sans-serif';
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillText(subText, x + w / 2, y + 25);
+  }
+
+  public handleClickHUD(
+    screenX: number,
+    screenY: number,
+    _char: Character
+  ): {
+    action:
+      | 'item'
+      | 'pow'
+      | 'pass'
+      | 'move_left'
+      | 'move_right'
+      | 'angle_up'
+      | 'angle_down'
+      | 'shoot'
+      | 'power_set'
+      | 'mute'
+      | 'exit_lobby';
+    itemId?: ItemId;
+    powerValue?: number;
+  } | null {
+    const bottomH = 96;
+    const by = VIEWPORT_HEIGHT - bottomH;
+
+    // 1. Nút Về sảnh (16, 72, 96, 26)
+    if (screenX >= 16 && screenX <= 112 && screenY >= 72 && screenY <= 98) {
+      return { action: 'exit_lobby' };
+    }
+
+    // 2. Nút Âm thanh (muteX, 72, 96, 26)
+    const muteX = VIEWPORT_WIDTH - 220 - 110;
+    if (screenX >= muteX && screenX <= muteX + 96 && screenY >= 72 && screenY <= 98) {
+      return { action: 'mute' };
+    }
+
+    // Nếu click ngoài Bottom HUD thì bỏ qua
+    if (screenY < by) return null;
+
+    // 3. Nút Di chuyển Trái / Phải
+    const ctrlX = 135;
+    if (screenX >= ctrlX && screenX <= ctrlX + 38 && screenY >= by + 14 && screenY <= by + 44) {
+      return { action: 'move_left' };
+    }
+    if (screenX >= ctrlX + 44 && screenX <= ctrlX + 82 && screenY >= by + 14 && screenY <= by + 44) {
+      return { action: 'move_right' };
+    }
+
+    // 4. Nút Tăng / Giảm góc
+    if (screenX >= ctrlX && screenX <= ctrlX + 38 && screenY >= by + 50 && screenY <= by + 80) {
+      return { action: 'angle_up' };
+    }
+    if (screenX >= ctrlX + 44 && screenX <= ctrlX + 82 && screenY >= by + 50 && screenY <= by + 80) {
+      return { action: 'angle_down' };
+    }
+
+    // 5. Nút Bắn lớn
+    const shootBtnX = VIEWPORT_WIDTH / 2 + 210;
+    const shootBtnY = by + 26;
+    if (screenX >= shootBtnX && screenX <= shootBtnX + 74 && screenY >= shootBtnY && screenY <= shootBtnY + 46) {
+      return { action: 'shoot' };
+    }
+
+    // 6. Click trực tiếp lên Thanh Lực (Power Bar) để chọn lực và bắn ngay
+    const barW = 400;
+    const barH = 24;
+    const barX = VIEWPORT_WIDTH / 2 - barW / 2;
+    const barY = by + 40;
+    if (screenX >= barX && screenX <= barX + barW && screenY >= barY && screenY <= barY + barH) {
+      const p = Math.max(5, Math.min(100, Math.round(((screenX - barX) / barW) * 100)));
+      return { action: 'power_set', powerValue: p };
+    }
+
+    // 7. Lưới Đạo Cụ Chiến Thuật (5x2 grid)
+    const items = Object.values(ITEMS_DATA);
+    const startX = VIEWPORT_WIDTH - 460;
+    const startY = by + 12;
+    const btnW = 38;
+    const btnH = 38;
+    const gap = 6;
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (it.id === 'pow') continue;
+
+      const col = i % 5;
+      const row = Math.floor(i / 5);
+      const bx = startX + col * (btnW + gap);
+      const iy = startY + row * (btnH + gap);
+
+      if (screenX >= bx && screenX <= bx + btnW && screenY >= iy && screenY <= iy + btnH) {
+        return { action: 'item', itemId: it.id };
+      }
+    }
+
+    // 8. Nút POW
+    const powX = startX + 5 * (btnW + gap) + 4;
+    const powY = startY;
+    const powW = 48;
+    const powH = 48;
+    if (screenX >= powX && screenX <= powX + powW && screenY >= powY && screenY <= powY + powH) {
+      return { action: 'pow' };
+    }
+
+    // 9. Nút PASS
+    const passX = powX;
+    const passY = powY + powH + 6;
+    const passH = 28;
+    if (screenX >= passX && screenX <= passX + powW && screenY >= passY && screenY <= passY + passH) {
+      return { action: 'pass' };
+    }
+
+    return null;
   }
 }
