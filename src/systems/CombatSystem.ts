@@ -58,7 +58,7 @@ export class CombatSystem {
     // 3. Đạn nổ bình thường hoặc POW
     terrain.crater(hitPos.x, hitPos.y, proj.craterRadiusX, proj.craterRadiusY);
     particles.createExplosion(hitPos.x, hitPos.y, proj.craterRadiusX);
-    sounds.playExplosion(proj.craterRadiusX);
+    sounds.playExplosion(proj.craterRadiusX, proj.type === 'pow');
 
     // Bán kính sát thương nổ lan: R_dmg = R_crater * 1.35
     const dmgRadius = proj.craterRadiusX * 1.35;
@@ -174,14 +174,16 @@ export class CombatSystem {
             particles.addDamageNumber(attacker.x, attacker.y, `HÚT +${healed} HP`, '#22C55E', true);
           }
 
-          // Hiển thị số sát thương
+          // Hiển thị số sát thương & Âm thanh
           if (proj.isCritical) {
+            sounds.playCrit();
             particles.addDamageNumber(char.x, char.y, `CRITICAL! -${finalDamage}`, '#FACC15', true);
           } else if (proj.type === 'pow') {
             particles.addDamageNumber(char.x, char.y, `POW! -${finalDamage}`, '#EF4444', true);
           } else {
             particles.addDamageNumber(char.x, char.y, `-${finalDamage}`, '#F87171', false);
           }
+          sounds.playHurt(!char.isAlive);
         }
 
         // Tích nộ khi bắn trúng (+12 nộ)

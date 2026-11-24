@@ -151,6 +151,8 @@ export class GameEngine {
     this.turnManager = new TurnManager(this.characters);
     this.phase = 'aiming';
     this.camera.setTarget(this.characters[0].x, this.characters[0].y);
+    this.soundManager.startBattleMusic();
+    this.soundManager.playTurnStart(this.characters[0].team === 1);
 
     this.battleLogs = [];
     this.addBattleLog('HỆ THỐNG', 'Trận đấu bắt đầu! Chúc xạ thủ bắn bách phát bách trúng!', '#38BDF8');
@@ -175,18 +177,22 @@ export class GameEngine {
 
       // Xử lý click trong màn hình Túi Đồ
       if (this.phase === 'inventory') {
+        this.soundManager.playClick();
         const stillOpen = this.inventoryUI.handleClick(sx, sy);
         if (!stillOpen) {
           this.phase = 'lobby';
+          this.soundManager.startLobbyMusic();
         }
         return;
       }
 
       // Xử lý click trong màn hình Tiệm Rèn
       if (this.phase === 'blacksmith') {
+        this.soundManager.playClick();
         const stillOpen = this.blacksmithUI.handleClick(sx, sy);
         if (!stillOpen) {
           this.phase = 'lobby';
+          this.soundManager.startLobbyMusic();
         }
         return;
       }
@@ -195,11 +201,16 @@ export class GameEngine {
       if (this.phase === 'lobby') {
         const action = this.lobbyUI.handleClick(sx, sy, VIEWPORT_WIDTH);
         if (action === 'start') {
+          this.soundManager.playClick();
           this.initGame();
         } else if (action === 'inventory') {
+          this.soundManager.playClick();
           this.phase = 'inventory';
         } else if (action === 'blacksmith') {
+          this.soundManager.playClick();
           this.phase = 'blacksmith';
+        } else if (action === 'handled') {
+          this.soundManager.playClick();
         }
         return;
       }
@@ -207,8 +218,12 @@ export class GameEngine {
       // Xử lý click khi Game Over (Lật bài 4 lá & Về sảnh)
       if (this.phase === 'game_over') {
         const goAction = this.lobbyUI.handleClickGameOver(sx, sy, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
-        if (goAction === 'lobby') {
+        if (goAction === 'handled') {
+          this.soundManager.playCardFlip();
+        } else if (goAction === 'lobby') {
+          this.soundManager.playClick();
           this.phase = 'lobby';
+          this.soundManager.startLobbyMusic();
         }
         return;
       }
@@ -219,8 +234,10 @@ export class GameEngine {
 
       const hudResult = this.hudRenderer.handleClickHUD(sx, sy, cur);
       if (hudResult) {
+        this.soundManager.playClick();
         if (hudResult.action === 'exit_lobby') {
           this.phase = 'lobby';
+          this.soundManager.startLobbyMusic();
           return;
         }
         if (hudResult.action === 'mute') {
@@ -230,21 +247,31 @@ export class GameEngine {
 
         if (this.phase === 'aiming' && isHumanTurn) {
           if (hudResult.action === 'item' && hudResult.itemId) {
-            this.itemSystem.activateItem(cur, hudResult.itemId);
+            const ok = this.itemSystem.activateItem(cur, hudResult.itemId);
+            if (ok) {
+              if (hudResult.itemId === 'heal') this.soundManager.playHeal();
+              else this.soundManager.playItemUse(hudResult.itemId);
+            }
           } else if (hudResult.action === 'pow') {
             const success = this.itemSystem.activateItem(cur, 'pow');
             if (success) this.soundManager.playPOW();
           } else if (hudResult.action === 'pass') {
             this.turnManager.nextTurn(this.itemSystem.activeCombo, true);
             this.itemSystem.resetCombo();
+            const nextCur = this.turnManager.getActiveCharacter();
+            this.soundManager.playTurnStart(nextCur.team === 1);
           } else if (hudResult.action === 'move_left') {
             cur.move(-1, 0.25, this.terrain);
+            this.soundManager.playFootstep();
           } else if (hudResult.action === 'move_right') {
             cur.move(1, 0.25, this.terrain);
+            this.soundManager.playFootstep();
           } else if (hudResult.action === 'angle_up') {
             cur.adjustAngle(2, this.terrain);
+            this.soundManager.playAngleTick();
           } else if (hudResult.action === 'angle_down') {
             cur.adjustAngle(-2, this.terrain);
+            this.soundManager.playAngleTick();
           } else if (hudResult.action === 'shoot') {
             if (cur.power <= 0) cur.power = cur.lastPower ?? 50;
             this.chargingPower = cur.power;
@@ -294,10 +321,13 @@ export class GameEngine {
 
     if (this.phase === 'lobby') {
       if (e.code === 'Space') {
+        this.soundManager.playClick();
         this.initGame();
       } else if (e.code === 'KeyI' || e.code === 'KeyB') {
+        this.soundManager.playClick();
         this.phase = 'inventory';
       } else if (e.code === 'KeyK' || e.code === 'KeyR') {
+        this.soundManager.playClick();
         this.phase = 'blacksmith';
       }
       return;
@@ -305,14 +335,18 @@ export class GameEngine {
 
     if (this.phase === 'inventory' || this.phase === 'blacksmith') {
       if (e.code === 'Escape') {
+        this.soundManager.playClick();
         this.phase = 'lobby';
+        this.soundManager.startLobbyMusic();
       }
       return;
     }
 
     if (this.phase === 'game_over') {
       if (e.code === 'KeyR' || e.code === 'Space') {
+        this.soundManager.playClick();
         this.phase = 'lobby';
+        this.soundManager.startLobbyMusic();
       }
       return;
     }
@@ -322,25 +356,55 @@ export class GameEngine {
 
     if (this.phase === 'aiming' && isHumanTurn) {
       if (e.code === 'Digit1') {
-        if (this.itemSystem.activateItem(cur, 'plus_two')) this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt Đạn +2`, '#F59E0B');
+        if (this.itemSystem.activateItem(cur, 'plus_two')) {
+          this.soundManager.playItemUse('plus_two');
+          this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt Đạn +2`, '#F59E0B');
+        }
       } else if (e.code === 'Digit2') {
-        if (this.itemSystem.activateItem(cur, 'plus_one')) this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt Đạn +1`, '#3B82F6');
+        if (this.itemSystem.activateItem(cur, 'plus_one')) {
+          this.soundManager.playItemUse('plus_one');
+          this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt Đạn +1`, '#3B82F6');
+        }
       } else if (e.code === 'Digit3') {
-        if (this.itemSystem.activateItem(cur, 'three_way')) this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt 3 Tia`, '#06B6D4');
+        if (this.itemSystem.activateItem(cur, 'three_way')) {
+          this.soundManager.playItemUse('three_way');
+          this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt 3 Tia`, '#06B6D4');
+        }
       } else if (e.code === 'Digit4') {
-        if (this.itemSystem.activateItem(cur, 'dmg_50')) this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt +50% Sát thương`, '#EF4444');
+        if (this.itemSystem.activateItem(cur, 'dmg_50')) {
+          this.soundManager.playItemUse('dmg_50');
+          this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt +50% Sát thương`, '#EF4444');
+        }
       } else if (e.code === 'Digit5') {
-        if (this.itemSystem.activateItem(cur, 'dmg_30')) this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt +30% Sát thương`, '#F59E0B');
+        if (this.itemSystem.activateItem(cur, 'dmg_30')) {
+          this.soundManager.playItemUse('dmg_30');
+          this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt +30% Sát thương`, '#F59E0B');
+        }
       } else if (e.code === 'Digit6') {
-        if (this.itemSystem.activateItem(cur, 'dmg_10')) this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt +10% Sát thương`, '#10B981');
+        if (this.itemSystem.activateItem(cur, 'dmg_10')) {
+          this.soundManager.playItemUse('dmg_10');
+          this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt +10% Sát thương`, '#10B981');
+        }
       } else if (e.code === 'KeyF') {
-        if (this.itemSystem.activateItem(cur, 'airplane')) this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt Máy bay giấy`, '#3B82F6');
+        if (this.itemSystem.activateItem(cur, 'airplane')) {
+          this.soundManager.playItemUse('airplane');
+          this.addBattleLog('ĐẠO CỤ', `${cur.name} kích hoạt Máy bay giấy`, '#3B82F6');
+        }
       } else if (e.code === 'KeyZ') {
-        if (this.itemSystem.activateItem(cur, 'heal')) this.addBattleLog('ĐẠO CỤ', `${cur.name} hồi 300 HP`, '#22C55E');
+        if (this.itemSystem.activateItem(cur, 'heal')) {
+          this.soundManager.playHeal();
+          this.addBattleLog('ĐẠO CỤ', `${cur.name} hồi 300 HP`, '#22C55E');
+        }
       } else if (e.code === 'KeyX') {
-        if (this.itemSystem.activateItem(cur, 'freeze')) this.addBattleLog('ĐẠO CỤ', `${cur.name} nạp Đạn Băng`, '#06B6D4');
+        if (this.itemSystem.activateItem(cur, 'freeze')) {
+          this.soundManager.playItemUse('freeze');
+          this.addBattleLog('ĐẠO CỤ', `${cur.name} nạp Đạn Băng`, '#06B6D4');
+        }
       } else if (e.code === 'KeyC') {
-        if (this.itemSystem.activateItem(cur, 'invis')) this.addBattleLog('ĐẠO CỤ', `${cur.name} tàng hình 3 lượt`, '#8B5CF6');
+        if (this.itemSystem.activateItem(cur, 'invis')) {
+          this.soundManager.playItemUse('invis');
+          this.addBattleLog('ĐẠO CỤ', `${cur.name} tàng hình 3 lượt`, '#8B5CF6');
+        }
       } else if (e.code === 'KeyB') {
         const success = this.itemSystem.activateItem(cur, 'pow');
         if (success) {
@@ -351,6 +415,8 @@ export class GameEngine {
         this.addBattleLog('BỎ LƯỢT', `${cur.name} chọn bỏ qua lượt bắn`, '#94A3B8');
         this.turnManager.nextTurn(this.itemSystem.activeCombo, true);
         this.itemSystem.resetCombo();
+        const nextCur = this.turnManager.getActiveCharacter();
+        this.soundManager.playTurnStart(nextCur.team === 1);
       } else if (e.code === 'Space') {
         this.phase = 'charging';
         this.isCharging = true;
@@ -453,7 +519,7 @@ export class GameEngine {
         );
 
         this.activeProjectiles.push(proj);
-        this.soundManager.playShoot();
+        this.soundManager.playShoot(cur.weaponId, item.type === 'pow');
       }, item.delayMs);
     });
 
@@ -466,12 +532,16 @@ export class GameEngine {
   public start(): void {
     this.isRunning = true;
     this.lastTime = performance.now();
+    if (this.phase === 'lobby') {
+      this.soundManager.startLobbyMusic();
+    }
     requestAnimationFrame(this.loop);
   }
 
   public stop(): void {
     this.isRunning = false;
     this.soundManager.stopCharge();
+    this.soundManager.stopMusic();
   }
 
   private loop = (curTime: number): void => {
@@ -503,14 +573,18 @@ export class GameEngine {
       if (!isBot) {
         if (this.keysDown.has('ArrowLeft') || this.keysDown.has('KeyA')) {
           cur.move(-1, dt, this.terrain);
+          this.soundManager.playFootstep();
         } else if (this.keysDown.has('ArrowRight') || this.keysDown.has('KeyD')) {
           cur.move(1, dt, this.terrain);
+          this.soundManager.playFootstep();
         }
 
         if (this.keysDown.has('ArrowUp') || this.keysDown.has('KeyW')) {
           cur.adjustAngle(35 * dt, this.terrain);
+          this.soundManager.playAngleTick();
         } else if (this.keysDown.has('ArrowDown') || this.keysDown.has('KeyS')) {
           cur.adjustAngle(-35 * dt, this.terrain);
+          this.soundManager.playAngleTick();
         }
 
         const isTimeout = this.turnManager.updateTimer(dt, this.soundManager);
@@ -533,6 +607,7 @@ export class GameEngine {
         this.chargingPower = 0;
         this.chargeDirection = 1;
       }
+      this.soundManager.updateCharge(this.chargingPower);
     }
 
     // 3. Giai đoạn đạn bay & va chạm
@@ -584,6 +659,12 @@ export class GameEngine {
     if (winChar) {
       this.winner = winChar;
       this.phase = 'game_over';
+      this.soundManager.stopMusic();
+      if (winChar.team === 1) {
+        this.soundManager.playVictory();
+      } else {
+        this.soundManager.playDefeat();
+      }
       this.lobbyUI.initBattleCards();
 
       // Thưởng sau trận vào PlayerStore
@@ -634,6 +715,7 @@ export class GameEngine {
     this.phase = 'aiming';
 
     const cur = this.turnManager.getActiveCharacter();
+    this.soundManager.playTurnStart(cur.team === 1);
     const wind = this.turnManager.wind;
     this.addBattleLog(
       'LƯỢT',

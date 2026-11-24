@@ -215,4 +215,61 @@ describe('UI Interaction & Click Handlers', () => {
       expect(inv.getConsumableIcon({ id: 'c6', type: 'drill', level: 2, count: 5, name: 'Khoan 2', description: '' })).toBe('drill_2');
     });
   });
+
+  describe('SoundManager Procedural Web Audio System', () => {
+    it('khởi tạo SoundManager an toàn và hỗ trợ đầy đủ các phương thức âm thanh Gunny', () => {
+      const sm = new SoundManager();
+      expect(sm.isMuted).toBe(false);
+
+      // Kiểm tra bật/tắt mute
+      expect(sm.toggleMute()).toBe(true);
+      expect(sm.isMuted).toBe(true);
+      expect(sm.toggleMute()).toBe(false);
+      expect(sm.isMuted).toBe(false);
+
+      // Kiểm tra gọi các phương thức âm thanh không ném lỗi dù không có Web Audio môi trường Node
+      expect(() => {
+        sm.startCharge();
+        sm.updateCharge(25);
+        sm.updateCharge(50);
+        sm.updateCharge(100);
+        sm.stopCharge();
+
+        sm.playShoot('bazooka', false);
+        sm.playShoot('brick', false);
+        sm.playShoot('thunder', false);
+        sm.playShoot('fridge', false);
+        sm.playShoot('boomerang', false);
+        sm.playShoot('bazooka', true); // POW shoot
+
+        sm.playExplosion(40, false);
+        sm.playExplosion(60, true);
+
+        sm.playPOW();
+        sm.playPOWReady();
+        sm.playItemUse('plus_two');
+        sm.playItemUse('heal');
+        sm.playItemUse('freeze');
+        sm.playItemUse('airplane');
+
+        sm.playTurnStart(true);
+        sm.playTurnStart(false);
+        sm.playTimerBeep(4);
+        sm.playTimerBeep(1);
+        sm.playFootstep();
+        sm.playAngleTick();
+        sm.playHurt(false);
+        sm.playHurt(true);
+        sm.playCrit();
+        sm.playCardFlip();
+        sm.playClick();
+        sm.playVictory();
+        sm.playDefeat();
+
+        sm.startLobbyMusic();
+        sm.startBattleMusic();
+        sm.stopMusic();
+      }).not.toThrow();
+    });
+  });
 });
