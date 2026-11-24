@@ -122,4 +122,31 @@ describe('UI Interaction & Click Handlers', () => {
       expect(mute?.action).toBe('mute');
     });
   });
+
+  describe('Post-Battle 4-Card Flip System', () => {
+    it('khởi tạo 4 lá bài may mắn chưa lật', () => {
+      lobby.initBattleCards();
+      expect(lobby.battleCards.length).toBe(4);
+      expect(lobby.hasFlippedCard).toBe(false);
+      expect(lobby.battleCards.every((c) => !c.isFlipped)).toBe(true);
+    });
+
+    it('lật lá bài khi click và tự động mở các lá còn lại', () => {
+      lobby.initBattleCards();
+      // startX = 600 - 320 = 280. Lá đầu tiên tại x: 280, y: 175, w: 145, h: 210
+      const flipRes = lobby.handleClickGameOver(300, 200, 1200, 700);
+      expect(flipRes).toBe('handled');
+      expect(lobby.hasFlippedCard).toBe(true);
+      expect(lobby.battleCards[0].isPicked).toBe(true);
+      // Toàn bộ 4 lá bài đã được mở
+      expect(lobby.battleCards.every((c) => c.isFlipped)).toBe(true);
+    });
+
+    it('nhận diện click nút Quay Lại Sảnh Chờ', () => {
+      lobby.initBattleCards();
+      // btnY = 175 + 210 + 35 = 420, btnX = 600 - 170 = 430
+      const lobbyRes = lobby.handleClickGameOver(600, 440, 1200, 700);
+      expect(lobbyRes).toBe('lobby');
+    });
+  });
 });

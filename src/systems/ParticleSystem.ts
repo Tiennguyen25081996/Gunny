@@ -114,7 +114,7 @@ export class ParticleSystem {
   }
 
   public render(ctx: CanvasRenderingContext2D): void {
-    // Vẽ hạt
+    // 1. Vẽ hạt nổ vật lý
     for (const p of this.particles) {
       ctx.save();
       ctx.beginPath();
@@ -125,22 +125,77 @@ export class ParticleSystem {
       ctx.restore();
     }
 
-    // Vẽ chữ số sát thương nổi chuẩn Flash Gunny (Chữ đậm viền đen sắc nét #2B180A)
+    // 2. Vẽ chữ số sát thương và Pop-up Comic Blast chuẩn Flash Gunny (DDTank)
     for (const d of this.damageNumbers) {
       ctx.save();
-      const fontSize = Math.round(22 * d.scale);
-      ctx.font = `bold ${fontSize}px Impact, "Arial Black", sans-serif`;
       ctx.globalAlpha = d.alpha;
+
+      // Hiệu ứng Elastic Pop-in (Nảy văng mạnh khi vừa xuất hiện)
+      const timeSpent = d.maxLife - d.life;
+      let animScale = d.scale;
+      if (timeSpent < 0.2) {
+        // Nảy từ 0.5 lên 1.4 rồi dịu lại 1.0
+        const progress = timeSpent / 0.2;
+        animScale = d.scale * (0.6 + Math.sin(progress * Math.PI * 0.7) * 0.7);
+      }
+
+      // COMIC STARBURST: Vẽ ngôi sao bùng nổ kiểu truyện tranh phía sau nếu là đòn đánh mạnh
+      const isCriticalOrPow = d.scale > 1.2 || d.text.includes('CRITICAL') || d.text.includes('POW');
+      if (isCriticalOrPow) {
+        const starPoints = 14;
+        const outerR = 34 * animScale;
+        const innerR = 18 * animScale;
+
+        ctx.save();
+        ctx.translate(d.x, d.y - 6);
+
+        // Gradient lửa nổ 3D
+        const starGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, outerR);
+        starGrad.addColorStop(0, '#FEF08A');
+        starGrad.addColorStop(0.4, '#F97316');
+        starGrad.addColorStop(1, '#DC2626');
+        ctx.fillStyle = starGrad;
+
+        ctx.beginPath();
+        for (let i = 0; i < starPoints * 2; i++) {
+          const r = i % 2 === 0 ? outerR : innerR;
+          const angle = (i * Math.PI) / starPoints;
+          const sx = Math.cos(angle) * r;
+          const sy = Math.sin(angle) * r;
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = '#2B180A';
+        ctx.lineWidth = 2.5 * animScale;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const fontSize = Math.round(22 * animScale);
+      ctx.font = `bold ${fontSize}px Impact, "Arial Black", sans-serif`;
       ctx.textAlign = 'center';
 
-      // Viền đen dày sắc nét
+      // Viền đen đậm sắc nét chuẩn Flash DDTank
       ctx.strokeStyle = '#2B180A';
-      ctx.lineWidth = 4.5 * d.scale;
+      ctx.lineWidth = 5 * animScale;
       ctx.strokeText(d.text, d.x, d.y);
 
-      // Ruột chữ
-      ctx.fillStyle = d.color;
+      // Ruột chữ 3D (Đổ màu gradient vàng/đỏ cho Critical/Pow)
+      if (isCriticalOrPow) {
+        const textGrad = ctx.createLinearGradient(d.x, d.y - fontSize, d.x, d.y);
+        textGrad.addColorStop(0, '#FFFFFF');
+        textGrad.addColorStop(0.3, '#FEF08A');
+        textGrad.addColorStop(0.8, '#FACC15');
+        textGrad.addColorStop(1, '#F97316');
+        ctx.fillStyle = textGrad;
+      } else {
+        ctx.fillStyle = d.color;
+      }
       ctx.fillText(d.text, d.x, d.y);
+
       ctx.restore();
     }
   }

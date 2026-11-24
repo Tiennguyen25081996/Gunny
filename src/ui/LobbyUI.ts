@@ -1,5 +1,6 @@
 import { GameMode, MapId, WeaponId, AIDifficulty } from '../types/game';
 import { WEAPONS_DATA } from '../data/weapons';
+import { GEMS_CATALOG } from '../data/gemsData';
 import { Character } from '../entities/Character';
 import { PlayerStore } from '../systems/PlayerStore';
 import { UIAssetManager } from './uiAssets';
@@ -9,6 +10,16 @@ export interface LobbyConfig {
   mapId: MapId;
   weaponId: WeaponId;
   difficulty: AIDifficulty;
+}
+
+export interface PostBattleCard {
+  id: number;
+  rewardType: 'gold' | 'stone' | 'gem' | 'charm';
+  title: string;
+  count: number;
+  icon: string;
+  isFlipped: boolean;
+  isPicked: boolean;
 }
 
 export class LobbyUI {
@@ -23,10 +34,31 @@ export class LobbyUI {
   };
 
   public lastBattleReward: { gold: number; bonusItems: string[] } | null = null;
+  public battleCards: PostBattleCard[] = [];
+  public hasFlippedCard: boolean = false;
 
   constructor() {
     this.store = PlayerStore.getInstance();
     this.assetManager = UIAssetManager.getInstance();
+    this.initBattleCards();
+  }
+
+  public initBattleCards(): void {
+    const pool: Omit<PostBattleCard, 'id' | 'isFlipped' | 'isPicked'>[] = [
+      { rewardType: 'gold', title: '+1,500 Vàng', count: 1500, icon: 'gold_coin' },
+      { rewardType: 'stone', title: 'Đá Cường Hóa x3', count: 3, icon: 'enhance_stone' },
+      { rewardType: 'gem', title: 'Ngọc Tấn Công Lv2', count: 1, icon: 'gem_atk' },
+      { rewardType: 'charm', title: 'Bùa May Mắn 25%', count: 1, icon: 'lucky_charm_25' }
+    ];
+
+    const shuffled = pool.sort(() => Math.random() - 0.5);
+    this.battleCards = shuffled.map((c, idx) => ({
+      ...c,
+      id: idx,
+      isFlipped: false,
+      isPicked: false
+    }));
+    this.hasFlippedCard = false;
   }
 
   public renderLobby(
@@ -468,57 +500,269 @@ export class LobbyUI {
     height: number,
     winner: Character
   ): void {
+    if (this.battleCards.length === 0) {
+      this.initBattleCards();
+    }
+
     ctx.save();
-    ctx.fillStyle = 'rgba(10, 15, 26, 0.92)';
+    // Nền tối Gunny
+    ctx.fillStyle = 'rgba(10, 15, 26, 0.94)';
     ctx.fillRect(0, 0, width, height);
 
-    ctx.font = 'bold 46px Impact, sans-serif';
-    ctx.fillStyle = '#FACC15';
+    // Tiêu đề Chiến Thắng Cổ Điển
+    ctx.font = 'bold 44px Impact, "Arial Black", sans-serif';
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#2B180A';
     ctx.lineWidth = 6;
-    ctx.strokeText('CHIẾN THẮNG HUYỀN THOẠI!', width / 2, height / 2 - 110);
-    ctx.fillText('CHIẾN THẮNG HUYỀN THOẠI!', width / 2, height / 2 - 110);
+    ctx.strokeText('CHIẾN THẮNG HUYỀN THOẠI!', width / 2, 75);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillText('CHIẾN THẮNG HUYỀN THOẠI!', width / 2, 75);
 
-    ctx.font = 'bold 24px Impact, sans-serif';
+    ctx.font = 'bold 20px Impact, sans-serif';
     ctx.fillStyle = winner.color;
-    ctx.fillText(`Người chiến thắng: ${winner.name} (Đội ${winner.team === 1 ? 'Đỏ' : 'Xanh'})`, width / 2, height / 2 - 60);
+    ctx.fillText(`Người chiến thắng: ${winner.name} (Đội ${winner.team === 1 ? 'Đỏ' : 'Xanh'})`, width / 2, 110);
 
-    // BẢNG PHẦN THƯỞNG SAU TRẬN ĐẤU (Mục 4.5)
-    if (this.lastBattleReward) {
-      const rwW = 420;
-      const rwH = 130;
-      const rx = width / 2 - rwW / 2;
-      const ry = height / 2 - 25;
+    // Tiêu đề khu vực lật bài
+    ctx.font = 'bold 16px Impact, "Arial Black", sans-serif';
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 3;
+    const bannerText = this.hasFlippedCard
+      ? '★ BẠN ĐÃ LẬT BÀI THÀNH CÔNG! HÃY XEM CÁC PHẦN THƯỞNG BÊN DƯỚI ★'
+      : '🃏 LẬT BÀI MAY MẮN: CHỌN 1 TRONG 4 LÁ BÀI DƯỚI ĐÂY ĐỂ NHẬN QUÀ';
+    ctx.strokeText(bannerText, width / 2, 145);
+    ctx.fillStyle = this.hasFlippedCard ? '#4ADE80' : '#FEF08A';
+    ctx.fillText(bannerText, width / 2, 145);
 
-      ctx.fillStyle = '#1E293B';
+    // 4 LÁ BÀI MAY MẮN (POST-BATTLE 4-CARD FLIP)
+    const cardW = 145;
+    const cardH = 210;
+    const gap = 20;
+    const totalW = 4 * cardW + 3 * gap;
+    const startX = width / 2 - totalW / 2;
+    const cardY = 175;
+
+    this.battleCards.forEach((card, idx) => {
+      const cx = startX + idx * (cardW + gap);
+
+      // Viền bài ngoài #2B180A
+      ctx.fillStyle = '#2B180A';
       ctx.beginPath();
-      ctx.roundRect(rx, ry, rwW, rwH, 10);
+      ctx.roundRect(cx - 3, cardY - 3, cardW + 6, cardH + 6, 12);
       ctx.fill();
-      ctx.strokeStyle = '#FACC15';
-      ctx.lineWidth = 2;
-      ctx.stroke();
 
-      ctx.font = 'bold 15px Impact, sans-serif';
-      ctx.fillStyle = '#FDE047';
-      ctx.fillText('🎁 PHẦN THƯỞNG CHIẾN TRƯỜNG', width / 2, ry + 28);
+      if (!card.isFlipped) {
+        // --- MẶT ÚP CỦA LÁ BÀI (CARD BACK) ---
+        // Khung kim loại vàng đồng beveled
+        const cardGrad = ctx.createLinearGradient(cx, cardY, cx, cardY + cardH);
+        cardGrad.addColorStop(0, '#FEF08A');
+        cardGrad.addColorStop(0.3, '#EAB308');
+        cardGrad.addColorStop(0.7, '#CA8A04');
+        cardGrad.addColorStop(1, '#78350F');
+        ctx.fillStyle = cardGrad;
+        ctx.beginPath();
+        ctx.roundRect(cx, cardY, cardW, cardH, 10);
+        ctx.fill();
 
-      ctx.font = 'bold 18px Impact, sans-serif';
-      ctx.fillStyle = '#22C55E';
-      ctx.fillText(`+${this.lastBattleReward.gold.toLocaleString()} Vàng`, width / 2, ry + 60);
+        // Lòng lá bài: Xanh hoàng gia Gunny
+        const innerGrad = ctx.createLinearGradient(cx + 6, cardY + 6, cx + 6, cardY + cardH - 6);
+        innerGrad.addColorStop(0, '#1E3A8A');
+        innerGrad.addColorStop(0.5, '#0F172A');
+        innerGrad.addColorStop(1, '#1E293B');
+        ctx.fillStyle = innerGrad;
+        ctx.beginPath();
+        ctx.roundRect(cx + 6, cardY + 6, cardW - 12, cardH - 12, 8);
+        ctx.fill();
 
-      if (this.lastBattleReward.bonusItems.length > 0) {
-        ctx.font = '13px sans-serif';
-        ctx.fillStyle = '#38BDF8';
-        ctx.fillText(`Nhặt được: ${this.lastBattleReward.bonusItems.join(', ')}`, width / 2, ry + 92);
+        // Biểu tượng khiên vàng chính giữa
+        this.assetManager.drawIcon(ctx, 'icon_shield', cx + cardW / 2 - 25, cardY + 45, 50, 50);
+
+        ctx.font = 'bold 14px Impact, "Arial Black", sans-serif';
+        ctx.fillStyle = '#FDE047';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#2B180A';
+        ctx.lineWidth = 3;
+        ctx.strokeText('GUNNY', cx + cardW / 2, cardY + 120);
+        ctx.fillText('GUNNY', cx + cardW / 2, cardY + 120);
+        ctx.strokeText('LUCKY', cx + cardW / 2, cardY + 138);
+        ctx.fillText('LUCKY', cx + cardW / 2, cardY + 138);
+
+        // Nhấp nháy "CLICK ĐỂ LẬT"
+        const pulse = (Math.sin(Date.now() / 200) + 1) / 2;
+        ctx.fillStyle = `rgba(34, 197, 94, ${0.7 + 0.3 * pulse})`;
+        ctx.beginPath();
+        ctx.roundRect(cx + 15, cardY + 162, cardW - 30, 26, 6);
+        ctx.fill();
+        ctx.strokeStyle = '#FEF08A';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText('CLICK LẬT BÀI', cx + cardW / 2, cardY + 179);
+      } else {
+        // --- MẶT MỞ CỦA LÁ BÀI (CARD FRONT) ---
+        const isWinnerPick = card.isPicked;
+
+        // Khung sáng rực nếu là lá bài người chơi đã chọn
+        const openGrad = ctx.createLinearGradient(cx, cardY, cx, cardY + cardH);
+        if (isWinnerPick) {
+          openGrad.addColorStop(0, '#FEF08A');
+          openGrad.addColorStop(0.4, '#FACC15');
+          openGrad.addColorStop(1, '#D97706');
+        } else {
+          openGrad.addColorStop(0, '#CBD5E1');
+          openGrad.addColorStop(0.5, '#64748B');
+          openGrad.addColorStop(1, '#334155');
+        }
+        ctx.fillStyle = openGrad;
+        ctx.beginPath();
+        ctx.roundRect(cx, cardY, cardW, cardH, 10);
+        ctx.fill();
+
+        // Nền trong thẻ bài
+        ctx.fillStyle = isWinnerPick ? '#0F172A' : '#18181B';
+        ctx.beginPath();
+        ctx.roundRect(cx + 6, cardY + 6, cardW - 12, cardH - 12, 8);
+        ctx.fill();
+
+        // Vẽ Icon SVG phần thưởng lớn
+        this.assetManager.drawIcon(ctx, card.icon, cx + cardW / 2 - 27, cardY + 32, 54, 54);
+
+        // Tên phần thưởng
+        ctx.font = 'bold 14px Impact, "Arial Black", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#2B180A';
+        ctx.lineWidth = 3;
+        ctx.strokeText(card.title, cx + cardW / 2, cardY + 118);
+        ctx.fillStyle = isWinnerPick ? '#FDE047' : '#E2E8F0';
+        ctx.fillText(card.title, cx + cardW / 2, cardY + 118);
+
+        // Huy hiệu nhận thưởng
+        if (isWinnerPick) {
+          ctx.fillStyle = '#22C55E';
+          ctx.beginPath();
+          ctx.roundRect(cx + 12, cardY + 155, cardW - 24, 28, 6);
+          ctx.fill();
+          ctx.strokeStyle = '#86EFAC';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          ctx.font = 'bold 11px sans-serif';
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillText('✓ BẠN NHẬN ĐƯỢC', cx + cardW / 2, cardY + 173);
+        } else {
+          ctx.fillStyle = '#334155';
+          ctx.beginPath();
+          ctx.roundRect(cx + 15, cardY + 158, cardW - 30, 24, 4);
+          ctx.fill();
+
+          ctx.font = '10px sans-serif';
+          ctx.fillStyle = '#94A3B8';
+          ctx.fillText('LÁ BÀI KHÁC', cx + cardW / 2, cardY + 174);
+        }
+      }
+    });
+
+    // Nút [ QUAY LẠI SẢNH CHỜ (R) ]
+    const btnW = 340;
+    const btnH = 52;
+    const btnX = width / 2 - btnW / 2;
+    const btnY = cardY + cardH + 35;
+
+    ctx.fillStyle = '#2B180A';
+    ctx.beginPath();
+    ctx.roundRect(btnX - 2, btnY - 2, btnW + 4, btnH + 4, 10);
+    ctx.fill();
+
+    const btnGrad = ctx.createLinearGradient(btnX, btnY, btnX, btnY + btnH);
+    btnGrad.addColorStop(0, '#86EFAC');
+    btnGrad.addColorStop(0.4, '#22C55E');
+    btnGrad.addColorStop(1, '#15803D');
+    ctx.fillStyle = btnGrad;
+    ctx.beginPath();
+    ctx.roundRect(btnX, btnY, btnW, btnH, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#FEF08A';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.font = 'bold 20px Impact, sans-serif';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 4;
+    ctx.strokeText('QUAY LẠI SẢNH CHỜ (R)', width / 2, btnY + 34);
+    ctx.fillText('QUAY LẠI SẢNH CHỜ (R)', width / 2, btnY + 34);
+
+    ctx.restore();
+  }
+
+  public handleClickGameOver(
+    screenX: number,
+    screenY: number,
+    width: number = 1200,
+    _height: number = 700
+  ): 'lobby' | 'handled' | null {
+    const cardW = 145;
+    const cardH = 210;
+    const gap = 20;
+    const totalW = 4 * cardW + 3 * gap;
+    const startX = width / 2 - totalW / 2;
+    const cardY = 175;
+
+    // 1. Kiểm tra click vào 4 lá bài
+    if (!this.hasFlippedCard) {
+      for (let idx = 0; idx < this.battleCards.length; idx++) {
+        const cx = startX + idx * (cardW + gap);
+        if (screenX >= cx && screenX <= cx + cardW && screenY >= cardY && screenY <= cardY + cardH) {
+          const card = this.battleCards[idx];
+          card.isFlipped = true;
+          card.isPicked = true;
+          this.hasFlippedCard = true;
+
+          // Trao phần thưởng vào PlayerStore
+          if (card.rewardType === 'gold') {
+            this.store.profile.gold += card.count;
+          } else if (card.rewardType === 'stone') {
+            const stone = this.store.profile.inventoryConsumables.find((c) => c.type === 'enhance_stone');
+            if (stone) stone.count += card.count;
+          } else if (card.rewardType === 'charm') {
+            const charm = this.store.profile.inventoryConsumables.find((c) => c.id === 'cons_lucky_25');
+            if (charm) charm.count += card.count;
+          } else if (card.rewardType === 'gem') {
+            const gemTemplate = GEMS_CATALOG[1];
+            if (gemTemplate) {
+              this.store.profile.inventoryGems.push({
+                ...gemTemplate,
+                id: `gem_${Date.now()}`
+              });
+            }
+          }
+          this.store.save();
+
+          // Tự động lật mở 3 lá bài còn lại để hiển thị
+          this.battleCards.forEach((c) => (c.isFlipped = true));
+          return 'handled';
+        }
       }
     }
 
-    ctx.font = '16px sans-serif';
-    ctx.fillStyle = '#CBD5E1';
-    ctx.fillText('Nhấn phím [ R ] hoặc Click chuột để quay lại Sảnh Chờ (Lobby)', width / 2, height / 2 + 150);
+    // 2. Kiểm tra click vào nút [ QUAY LẠI SẢNH CHỜ (R) ]
+    const btnW = 340;
+    const btnH = 52;
+    const btnX = width / 2 - btnW / 2;
+    const btnY = cardY + cardH + 35;
 
-    ctx.restore();
+    if (screenX >= btnX && screenX <= btnX + btnW && screenY >= btnY && screenY <= btnY + btnH) {
+      return 'lobby';
+    }
+
+    // Nếu đã lật bài rồi và click ra vùng ngoài cũng quay về sảnh
+    if (this.hasFlippedCard && screenY > cardY + cardH) {
+      return 'lobby';
+    }
+
+    return null;
   }
 
   public handleClick(

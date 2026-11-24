@@ -323,17 +323,29 @@ export class Character implements CharacterState {
     const barrel = this.getBarrelPosition();
     const weaponDef = WEAPONS_DATA[this.weaponId];
 
+    // Thân súng kim loại 3D
     ctx.beginPath();
     ctx.moveTo(this.x, this.y);
     ctx.lineTo(barrel.x, barrel.y);
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = weaponDef.color;
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#2B180A';
     ctx.stroke();
 
     ctx.beginPath();
+    ctx.moveTo(this.x, this.y);
+    ctx.lineTo(barrel.x, barrel.y);
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = weaponDef.color;
+    ctx.stroke();
+
+    // Vạch sáng nòng súng
+    ctx.beginPath();
     ctx.arc(barrel.x, barrel.y, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#facc15';
+    ctx.fillStyle = '#FEF08A';
     ctx.fill();
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
 
     // 3. Hiệu ứng Khối Băng (Frozen Ice Block) nếu bị đóng băng
     if (this.isFrozen()) {
@@ -346,42 +358,120 @@ export class Character implements CharacterState {
       ctx.stroke();
     }
 
-    // 4. Thanh máu & Tên hiển thị trên đầu
-    const barW = 50;
-    const barH = 6;
+    // 4. THANH MÁU & THẺ TÊN HIỂN THỊ TRÊN ĐẦU CHUẨN FLASH GUNNY
+    const barW = 60;
+    const barH = 7;
     const barX = this.x - barW / 2;
-    const barY = this.y - this.radius - 20;
+    const barY = this.y - this.radius - 22;
 
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+    // A. Thẻ Huy hiệu Đội & Tên nhân vật
+    const teamBadge = this.team === 1 ? 'ĐỎ' : 'XANH';
+    const teamBg = this.team === 1 ? '#EF4444' : '#3B82F6';
 
-    const hpRatio = this.hp / this.maxHp;
-    ctx.fillStyle = hpRatio > 0.5 ? '#22c55e' : hpRatio > 0.25 ? '#eab308' : '#ef4444';
+    // Vẽ Badge đội nhỏ bên trái tên
+    ctx.fillStyle = teamBg;
+    ctx.beginPath();
+    ctx.roundRect(barX, barY - 18, 22, 13, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    ctx.font = 'bold 9px sans-serif';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.fillText(teamBadge, barX + 11, barY - 8);
+
+    // Tên nhân vật viền đen sắc nét
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 3;
+    ctx.strokeText(this.name, barX + 26, barY - 7);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(this.name, barX + 26, barY - 7);
+
+    // B. Khung thanh máu có viền kim loại dập nổi
+    ctx.fillStyle = '#2B180A';
+    ctx.beginPath();
+    ctx.roundRect(barX - 2, barY - 2, barW + 4, barH + 4, 3);
+    ctx.fill();
+
+    // Rãnh máu đen
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(barX, barY, barW, barH);
+
+    // Dải máu bóng kính (3-stop gradient)
+    const hpRatio = Math.max(0, Math.min(1, this.hp / this.maxHp));
+    const hpGrad = ctx.createLinearGradient(barX, barY, barX, barY + barH);
+    if (hpRatio > 0.5) {
+      hpGrad.addColorStop(0, '#86EFAC');
+      hpGrad.addColorStop(0.5, '#22C55E');
+      hpGrad.addColorStop(1, '#15803D');
+    } else if (hpRatio > 0.25) {
+      hpGrad.addColorStop(0, '#FEF08A');
+      hpGrad.addColorStop(0.5, '#EAB308');
+      hpGrad.addColorStop(1, '#A16207');
+    } else {
+      hpGrad.addColorStop(0, '#FCA5A5');
+      hpGrad.addColorStop(0.5, '#EF4444');
+      hpGrad.addColorStop(1, '#991B1B');
+    }
+
+    ctx.fillStyle = hpGrad;
     ctx.fillRect(barX, barY, barW * hpRatio, barH);
 
-    ctx.font = 'bold 11px sans-serif';
-    ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
-    ctx.shadowColor = 'rgba(0,0,0,0.9)';
-    ctx.shadowBlur = 4;
-    ctx.fillText(`${this.name} (${Math.ceil(this.hp)})`, this.x, barY - 5);
-    ctx.shadowBlur = 0;
+    // Highlight bóng kính nửa trên thanh máu
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.fillRect(barX, barY, barW * hpRatio, barH / 2);
 
-    // 5. Mũi tên chỉ lượt
+    // Số máu hiển thị trực tiếp
+    ctx.font = 'bold 9px Impact, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 2;
+    ctx.strokeText(`${Math.ceil(this.hp)}`, this.x, barY + 6);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(`${Math.ceil(this.hp)}`, this.x, barY + 6);
+
+    // 5. MŨI TÊN CHỈ LƯỢT HOÀNG KIM (Bouncing Golden Turn Pointer Arrow)
     if (isCurrentTurn) {
-      const arrowY = barY - 20 + Math.sin(Date.now() / 140) * 4;
+      const bounceOffset = Math.sin(Date.now() / 130) * 5;
+      const arrowY = barY - 32 + bounceOffset;
+
+      // Tam giác mũi tên vàng chỉ xuống
       ctx.beginPath();
-      ctx.moveTo(this.x, arrowY + 8);
-      ctx.lineTo(this.x - 7, arrowY);
-      ctx.lineTo(this.x + 7, arrowY);
+      ctx.moveTo(this.x, arrowY + 12);
+      ctx.lineTo(this.x - 9, arrowY);
+      ctx.lineTo(this.x - 4, arrowY);
+      ctx.lineTo(this.x - 4, arrowY - 8);
+      ctx.lineTo(this.x + 4, arrowY - 8);
+      ctx.lineTo(this.x + 4, arrowY);
+      ctx.lineTo(this.x + 9, arrowY);
       ctx.closePath();
-      ctx.fillStyle = '#facc15';
+
+      // Gradient vàng đồng bóng
+      const arrowGrad = ctx.createLinearGradient(this.x, arrowY - 8, this.x, arrowY + 12);
+      arrowGrad.addColorStop(0, '#FEF08A');
+      arrowGrad.addColorStop(0.4, '#FACC15');
+      arrowGrad.addColorStop(1, '#D97706');
+      ctx.fillStyle = arrowGrad;
       ctx.fill();
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 1.5;
+
+      ctx.strokeStyle = '#2B180A';
+      ctx.lineWidth = 2;
       ctx.stroke();
 
-      // 6. Dải chấm ngắm bắn (Aiming Guide Dots)
+      // Chữ "LƯỢT" trên đỉnh mũi tên
+      ctx.font = 'bold 10px Impact, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = '#2B180A';
+      ctx.lineWidth = 2.5;
+      ctx.strokeText('LƯỢT', this.x, arrowY - 11);
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillText('LƯỢT', this.x, arrowY - 11);
+
+      // 6. Dải chấm ngắm bắn hoàng kim (Aiming Guide Dots)
       const trueRad = (this.trueAngle * Math.PI) / 180;
       for (let d = 1; d <= 4; d++) {
         const dist = d * 14;

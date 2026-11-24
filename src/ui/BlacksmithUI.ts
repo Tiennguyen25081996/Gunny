@@ -416,13 +416,22 @@ export class BlacksmithUI {
 
       if (sock.isOpen) {
         if (sock.gem) {
+          // Khung ngọc phát sáng viền kim hoàn
+          ctx.beginPath();
+          ctx.arc(sx + 32, socketBoxY + 52, 22, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.15)';
+          ctx.fill();
+          ctx.strokeStyle = '#FACC15';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
           this.assetManager.drawIcon(ctx, `gem_${sock.gem.category}`, sx + 12, socketBoxY + 32, 40, 40);
           ctx.font = 'bold 11px sans-serif';
           ctx.fillStyle = '#FFFFFF';
-          ctx.fillText(sock.gem.name, sx + 58, socketBoxY + 46);
+          ctx.fillText(sock.gem.name, sx + 58, socketBoxY + 44);
           ctx.font = '10px sans-serif';
           ctx.fillStyle = '#22C55E';
-          ctx.fillText('Đã khảm', sx + 58, socketBoxY + 62);
+          ctx.fillText(`+${sock.gem.value} ${sock.gem.effectId}`, sx + 58, socketBoxY + 60);
 
           // Nút THÁO NGỌC
           const rbx = sx + 12;
@@ -440,21 +449,37 @@ export class BlacksmithUI {
           ctx.fillText('THÁO NGỌC', rbx + 42, rby + 16);
           ctx.textAlign = 'left';
         } else {
+          // Lỗ rỗng: Vẽ rãnh khảm phát sáng
+          ctx.beginPath();
+          ctx.arc(sx + 32, socketBoxY + 52, 18, 0, Math.PI * 2);
+          ctx.fillStyle = '#090D16';
+          ctx.fill();
+          ctx.strokeStyle = sock.category === 'atk' ? '#F43F5E' : sock.category === 'def' ? '#38BDF8' : '#C084FC';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([3, 3]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
           ctx.font = '12px sans-serif';
-          ctx.fillStyle = '#A1A1AA';
-          ctx.fillText('Lỗ rỗng (Chọn ngọc khảm)', sx + 12, socketBoxY + 54);
+          ctx.fillStyle = '#CBD5E1';
+          ctx.fillText('Lỗ rỗng', sx + 58, socketBoxY + 46);
           ctx.font = '11px sans-serif';
-          ctx.fillStyle = '#60A5FA';
-          ctx.fillText('Click ngọc bên dưới ➔ Khảm', sx + 12, socketBoxY + 76);
+          ctx.fillStyle = '#38BDF8';
+          ctx.fillText('Chọn ngọc ➔ Khảm', sx + 58, socketBoxY + 62);
         }
       } else {
         ctx.font = '12px sans-serif';
         ctx.fillStyle = '#EF4444';
         ctx.fillText(`🔒 Khóa (Cần Mũi khoan Lv${sock.requiredDrillLevel})`, sx + 12, socketBoxY + 50);
 
-        // Nút Đục Lỗ
+        // Nút Đục Lỗ kèm icon Mũi Khoan SVG
         const dbx = sx + 12;
         const dby = socketBoxY + 74;
+
+        // Vẽ icon Mũi khoan tương ứng
+        const drillKey = sock.requiredDrillLevel >= 2 ? 'drill_2' : 'drill_1';
+        this.assetManager.drawIcon(ctx, drillKey, dbx + 96, dby - 2, 28, 28);
+
         ctx.fillStyle = '#D97706';
         ctx.beginPath();
         ctx.roundRect(dbx, dby, 90, 26, 4);

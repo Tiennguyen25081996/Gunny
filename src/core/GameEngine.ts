@@ -178,9 +178,12 @@ export class GameEngine {
         return;
       }
 
-      // Xử lý click khi Game Over
+      // Xử lý click khi Game Over (Lật bài 4 lá & Về sảnh)
       if (this.phase === 'game_over') {
-        this.phase = 'lobby';
+        const goAction = this.lobbyUI.handleClickGameOver(sx, sy, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+        if (goAction === 'lobby') {
+          this.phase = 'lobby';
+        }
         return;
       }
 
@@ -540,6 +543,7 @@ export class GameEngine {
     if (winChar) {
       this.winner = winChar;
       this.phase = 'game_over';
+      this.lobbyUI.initBattleCards();
 
       // Thưởng sau trận vào PlayerStore
       const rewards = this.playerStore.addBattleRewards(winChar.team === 1);
