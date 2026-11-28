@@ -675,6 +675,18 @@ export class AuthStore {
     return acc.gold;
   }
 
+  applyFarmGoldDelta(accountId, delta) {
+    const acc = this.accountsById.get(accountId);
+    if (!acc || !Number.isFinite(delta)) return null;
+    const bounded = Math.max(-250000, Math.min(250000, Math.round(delta)));
+    if (bounded < 0 && acc.gold < Math.abs(bounded)) {
+      return { ok: false, message: 'Không đủ Vàng!', gold: acc.gold };
+    }
+    acc.gold = Math.max(0, Math.round(acc.gold + bounded));
+    this.persistToDisk();
+    return { ok: true, gold: acc.gold };
+  }
+
   grantExp(accountId, amount) {
     const acc = this.accountsById.get(accountId);
     if (!acc || !Number.isFinite(amount) || amount <= 0) return null;

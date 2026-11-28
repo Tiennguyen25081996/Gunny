@@ -76,6 +76,7 @@ export class AuthStore {
   redeemWsTicket(ticket: string): Record<string, unknown> | null;
   getAccountById(accountId: string): Record<string, unknown> | null;
   adjustGold(accountId: string, delta: number): number | null;
+  applyFarmGoldDelta(accountId: string, delta: number): { ok: boolean; message?: string; gold: number } | null;
   grantExp(accountId: string, amount: number): {
     user: PublicAuthUser;
     oldLevel: number;

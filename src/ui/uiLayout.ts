@@ -16,6 +16,7 @@ export const LOBBY_HITBOX = {
   ONLINE_ROOM_BTN: { x: 294, y: 94, w: 196, h: 38 },
   TREASURE_BTN: { x: 498, y: 94, w: 170, h: 38 },
   CARD_GAME_BTN: { x: 676, y: 94, w: 158, h: 38 },
+  FARM_BTN: { x: 946, y: 94, w: 178, h: 38 },
   RENAME_BTN: { x: 88, y: 22, w: 148, h: 24 },
   MUTE_BTN: { x: 384, y: 24, w: 40, h: 40 }
 } as const;

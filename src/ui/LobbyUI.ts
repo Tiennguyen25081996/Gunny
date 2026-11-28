@@ -90,6 +90,7 @@ export class LobbyUI {
     if (isPointInRect(x, y, LOBBY_HITBOX.ONLINE_ROOM_BTN.x, LOBBY_HITBOX.ONLINE_ROOM_BTN.y, LOBBY_HITBOX.ONLINE_ROOM_BTN.w, LOBBY_HITBOX.ONLINE_ROOM_BTN.h)) return true;
     if (isPointInRect(x, y, LOBBY_HITBOX.TREASURE_BTN.x, LOBBY_HITBOX.TREASURE_BTN.y, LOBBY_HITBOX.TREASURE_BTN.w, LOBBY_HITBOX.TREASURE_BTN.h)) return true;
     if (isPointInRect(x, y, LOBBY_HITBOX.CARD_GAME_BTN.x, LOBBY_HITBOX.CARD_GAME_BTN.y, LOBBY_HITBOX.CARD_GAME_BTN.w, LOBBY_HITBOX.CARD_GAME_BTN.h)) return true;
+    if (isPointInRect(x, y, LOBBY_HITBOX.FARM_BTN.x, LOBBY_HITBOX.FARM_BTN.y, LOBBY_HITBOX.FARM_BTN.w, LOBBY_HITBOX.FARM_BTN.h)) return true;
     if (isPointInRect(x, y, 842, 94, 96, 38)) return true; // Nút ĐỔI TK
     if (this.config.mode === 'pvp_1v1' && isPointInRect(x, y, 948, 534, 136, 26)) return true; // Đổi vũ khí P2
     if (isPointInRect(x, y, LOBBY_HITBOX.RENAME_BTN.x, LOBBY_HITBOX.RENAME_BTN.y, LOBBY_HITBOX.RENAME_BTN.w, LOBBY_HITBOX.RENAME_BTN.h)) return true;
@@ -213,6 +214,27 @@ export class LobbyUI {
       label: 'ĐỔI TK',
       hovered: this.isHover(842, 94, 96, 38),
       fontSize: 12,
+      radius: 8
+    });
+
+    // Nút Nông Trại Vua Gà [F]
+    const farmState = this.store.getFarmState();
+    const nowTs = Date.now();
+    const hasFarmReady =
+      farmState.plots.some((p) => p.unlocked && p.seedId && p.durationMs > 0 && nowTs - p.plantedAt >= p.durationMs) ||
+      Object.values(farmState.animals ?? {}).some(
+        (z) => z.unlocked && z.fedAt > 0 && z.durationMs > 0 && nowTs - z.fedAt >= z.durationMs
+      );
+    drawGlossyButton(ctx, LOBBY_HITBOX.FARM_BTN.x, LOBBY_HITBOX.FARM_BTN.y, LOBBY_HITBOX.FARM_BTN.w, LOBBY_HITBOX.FARM_BTN.h, {
+      theme: 'green',
+      label: hasFarmReady ? 'NÔNG TRẠI [F] (!)' : 'NÔNG TRẠI [F]',
+      hovered: this.isHover(
+        LOBBY_HITBOX.FARM_BTN.x,
+        LOBBY_HITBOX.FARM_BTN.y,
+        LOBBY_HITBOX.FARM_BTN.w,
+        LOBBY_HITBOX.FARM_BTN.h
+      ),
+      fontSize: 12.5,
       radius: 8
     });
 
@@ -1438,7 +1460,7 @@ export class LobbyUI {
     screenX: number,
     screenY: number,
     width: number = 1200
-  ): 'start' | 'inventory' | 'blacksmith' | 'shop' | 'settings' | 'treasure' | 'card_game' | 'online_room' | 'rename' | 'logout' | 'mute' | 'handled' | null {
+  ): 'start' | 'inventory' | 'blacksmith' | 'shop' | 'settings' | 'treasure' | 'card_game' | 'farm' | 'online_room' | 'rename' | 'logout' | 'mute' | 'handled' | null {
     // 0. Nút Đổi Tên, Âm thanh, Cài đặt, Kho Báu, Chơi Bài, Đổi TK & Phòng Chơi Chung trên Lobby
     if (isPointInRect(screenX, screenY, 88, 22, 148, 24)) {
       return 'rename';
@@ -1460,6 +1482,9 @@ export class LobbyUI {
     }
     if (isPointInRect(screenX, screenY, 842, 94, 96, 38)) {
       return 'logout';
+    }
+    if (isPointInRect(screenX, screenY, LOBBY_HITBOX.FARM_BTN.x, LOBBY_HITBOX.FARM_BTN.y, LOBBY_HITBOX.FARM_BTN.w, LOBBY_HITBOX.FARM_BTN.h)) {
+      return 'farm';
     }
     if (this.config.mode === 'pvp_1v1' && isPointInRect(screenX, screenY, 948, 534, 136, 26)) {
       const weapons: WeaponId[] = ['brick', 'thunder', 'fridge', 'bazooka', 'boomerang'];

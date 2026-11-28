@@ -472,6 +472,33 @@ export async function handleAuthHttpRequest(req, res, authStore, opts = {}) {
     return true;
   }
 
+  if (method === 'POST' && pathname === '/api/auth/farm-delta') {
+    const verified = verifyHttpSession(req, authStore);
+    if (!verified) {
+      sendJson(res, 401, { ok: false, message: 'Chưa đăng nhập hợp lệ!' });
+      return true;
+    }
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch {
+      sendJson(res, 400, { ok: false, message: 'Dữ liệu nông trại không hợp lệ!' });
+      return true;
+    }
+    const delta = Math.round(Number(body.delta) || 0);
+    if (delta === 0) {
+      sendJson(res, 200, { ok: true, gold: verified.account.gold });
+      return true;
+    }
+    const farmRes = authStore.applyFarmGoldDelta(verified.account.accountId, delta);
+    if (!farmRes || !farmRes.ok) {
+      sendJson(res, 400, { ok: false, message: farmRes?.message || 'Không thể cập nhật Vàng!' });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, gold: farmRes.gold });
+    return true;
+  }
+
   sendJson(res, 404, { ok: false, message: 'Không tìm thấy endpoint auth!' });
   return true;
 }

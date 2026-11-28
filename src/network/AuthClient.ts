@@ -187,6 +187,26 @@ export class AuthClient {
     }
   }
 
+  public static async syncFarmGoldDelta(delta: number): Promise<void> {
+    const store = PlayerStore.getInstance();
+    if (!store.getSessionToken() || delta === 0) return;
+    try {
+      const res = await fetch('/api/auth/farm-delta', {
+        method: 'POST',
+        headers: this.getHeaders(true),
+        body: JSON.stringify({ delta: Math.round(delta) })
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { ok?: boolean; gold?: number };
+      if (data.ok && typeof data.gold === 'number') {
+        store.profile.gold = data.gold;
+        store.save();
+      }
+    } catch {
+      // Bỏ qua khi chạy offline/unit test
+    }
+  }
+
   public static async logout(): Promise<void> {
     try {
       await fetch('/api/auth/logout', {

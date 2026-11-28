@@ -196,12 +196,47 @@ export type GamePhase =
   | 'settings'
   | 'treasure'
   | 'card_game'
+  | 'farm'
   | 'online_room'
   | 'aiming'
   | 'charging'
   | 'firing'
   | 'resolving'
   | 'game_over';
+
+export type FarmSeedId =
+  | 'seed_clover'
+  | 'seed_wheat'
+  | 'seed_carrot'
+  | 'seed_tomato'
+  | 'seed_corn'
+  | 'seed_pumpkin'
+  | 'seed_golden';
+export type FarmAnimalZoneId = 'chicken' | 'cow' | 'fish';
+
+export interface FarmPlot {
+  index: number;
+  unlocked: boolean;
+  seedId: FarmSeedId | null;
+  plantedAt: number;
+  durationMs: number;
+  watered: boolean;
+}
+
+export interface FarmAnimalZoneState {
+  id: FarmAnimalZoneId;
+  unlocked: boolean;
+  count: number; // Số lượng vật nuôi / cấp hồ (1..3)
+  fedAt: number;
+  durationMs: number;
+}
+
+export interface FarmState {
+  plots: FarmPlot[];
+  animals?: Record<FarmAnimalZoneId, FarmAnimalZoneState>;
+  totalHarvests: number;
+  totalGoldEarned: number;
+}
 
 export interface GameSettings {
   masterVolume: number; // 0..1
