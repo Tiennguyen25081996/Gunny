@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "server": "node server/roomServer.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run"
@@ -19,5 +20,10 @@
     "turn-based"
   ],
   "author": "Tien Nguyen <Tiennguyen25081996>",
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  }
 }
