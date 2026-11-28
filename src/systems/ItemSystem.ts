@@ -33,6 +33,37 @@ export class ItemSystem {
     this.activeCombo = this.getEmptyCombo();
   }
 
+  public getActivateFailureReason(char: Character, itemId: ItemId): string | null {
+    const item = ITEMS_DATA[itemId];
+    if (!item) return 'Đạo cụ không hợp lệ!';
+    if (char.stamina < item.staminaCost) {
+      return `Không đủ Thể lực! (Cần ${item.staminaCost} TL)`;
+    }
+    if (itemId === 'pow') {
+      if (char.rage < 100) return `Chưa đủ 100% Nộ khí! (Hiện có ${Math.round(char.rage)}%)`;
+      if (this.activeCombo.isPOW) return 'Đã kích hoạt POW trong lượt này!';
+      if (this.activeCombo.isAirplane || this.activeCombo.isFreeze) {
+        return 'Không thể dùng POW chung với Bay hoặc Đạn Băng!';
+      }
+    }
+    if (itemId === 'heal' && char.healUsedCount >= 2) {
+      return 'Đã hết lượt Hồi Máu (tối đa 2 lần/trận)!';
+    }
+    if (itemId === 'airplane' && (this.activeCombo.isPOW || this.activeCombo.isThreeWay || this.activeCombo.isFreeze)) {
+      return 'Không thể dùng Máy Bay chung với POW / 3 Tia / Băng!';
+    }
+    if (itemId === 'freeze' && (this.activeCombo.isPOW || this.activeCombo.isThreeWay || this.activeCombo.isAirplane)) {
+      return 'Không thể dùng Đạn Băng chung với POW / 3 Tia / Bay!';
+    }
+    if ((itemId === 'plus_two' || itemId === 'plus_one') && (this.activeCombo.isPlusOne || this.activeCombo.isPlusTwo)) {
+      return 'Chỉ được dùng 1 đạo cụ +1 hoặc +2 mỗi lượt!';
+    }
+    if (itemId === 'three_way' && (this.activeCombo.isThreeWay || this.activeCombo.isAirplane || this.activeCombo.isFreeze)) {
+      return 'Không thể dùng 3 Tia chung với Bay hoặc Đạn Băng!';
+    }
+    return null;
+  }
+
   /**
    * Kích hoạt đạo cụ chiến đấu và kiểm tra điều kiện kết hợp (Combo Stacking) Section 3.5:
    * Tổng Stamina <= 240.

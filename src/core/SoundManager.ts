@@ -29,6 +29,9 @@ export class SoundManager {
   private nextNoteTime: number = 0;
 
   public isMuted: boolean = false;
+  public masterVolume: number = 1.0;
+  public bgmVolume: number = 0.32;
+  public sfxVolume: number = 0.75;
 
   constructor() {
     // Tự động unlock AudioContext khi người dùng tương tác lần đầu
@@ -58,17 +61,17 @@ export class SoundManager {
 
       // Master Gain
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : 1, this.ctx.currentTime);
+      this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : this.masterVolume, this.ctx.currentTime);
       this.masterGain.connect(this.ctx.destination);
 
-      // SFX Gain (0.75)
+      // SFX Gain
       this.sfxGain = this.ctx.createGain();
-      this.sfxGain.gain.setValueAtTime(0.75, this.ctx.currentTime);
+      this.sfxGain.gain.setValueAtTime(this.sfxVolume, this.ctx.currentTime);
       this.sfxGain.connect(this.masterGain);
 
-      // BGM Gain (0.32)
+      // BGM Gain
       this.bgmGain = this.ctx.createGain();
-      this.bgmGain.gain.setValueAtTime(0.32, this.ctx.currentTime);
+      this.bgmGain.gain.setValueAtTime(this.bgmVolume, this.ctx.currentTime);
       this.bgmGain.connect(this.masterGain);
     }
 
@@ -1100,10 +1103,44 @@ export class SoundManager {
     noise.stop(t + duration);
   }
 
+  public setMasterVolume(vol: number): void {
+    this.masterVolume = Math.max(0, Math.min(1, vol));
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : this.masterVolume, this.ctx.currentTime);
+    }
+  }
+
+  public setBgmVolume(vol: number): void {
+    this.bgmVolume = Math.max(0, Math.min(1, vol));
+    if (this.bgmGain && this.ctx) {
+      this.bgmGain.gain.setValueAtTime(this.bgmVolume, this.ctx.currentTime);
+    }
+  }
+
+  public setSfxVolume(vol: number): void {
+    this.sfxVolume = Math.max(0, Math.min(1, vol));
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setValueAtTime(this.sfxVolume, this.ctx.currentTime);
+    }
+  }
+
+  public playTerrainImpact(surface: 'dirt' | 'stone' | 'ice'): void {
+    if (this.isMuted) return;
+    if (surface === 'ice') {
+      this.playBeepTone(1240, 0.08, 0.14, 'triangle');
+      this.playNoiseBurst(0.08, 2800, 0.14, 'highpass');
+    } else if (surface === 'stone') {
+      this.playBeepTone(190, 0.1, 0.18, 'square');
+      this.playNoiseBurst(0.09, 1400, 0.18, 'bandpass');
+    } else {
+      this.playNoiseBurst(0.11, 520, 0.2, 'lowpass');
+    }
+  }
+
   public toggleMute(): boolean {
     this.isMuted = !this.isMuted;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : 1, this.ctx.currentTime);
+      this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : this.masterVolume, this.ctx.currentTime);
     }
     if (this.isMuted) {
       this.stopCharge();

@@ -166,17 +166,23 @@ export class Projectile implements ProjectileState {
 
     ctx.save();
 
-    // 1. Vẽ vệt khói đạn
+    // 1. Vẽ vệt khói / vệt lửa sao băng đạn POW
     if (this.trail.length > 1) {
       for (let i = 0; i < this.trail.length - 1; i++) {
         const p1 = this.trail[i];
         const p2 = this.trail[i + 1];
-        const alpha = (i / this.trail.length) * 0.45;
+        const ratio = i / this.trail.length;
+        const alpha = this.type === 'pow' ? ratio * 0.8 : ratio * 0.45;
         ctx.beginPath();
         ctx.moveTo(p1.x, p1.y);
         ctx.lineTo(p2.x, p2.y);
-        ctx.strokeStyle = this.type === 'freeze' ? `rgba(56, 189, 248, ${alpha})` : `rgba(226, 232, 240, ${alpha})`;
-        ctx.lineWidth = 2 + (i / this.trail.length) * 3;
+        if (this.type === 'pow') {
+          ctx.strokeStyle = i % 2 === 0 ? `rgba(249, 115, 22, ${alpha})` : `rgba(254, 240, 138, ${alpha})`;
+          ctx.lineWidth = 4 + ratio * 7;
+        } else {
+          ctx.strokeStyle = this.type === 'freeze' ? `rgba(56, 189, 248, ${alpha})` : `rgba(226, 232, 240, ${alpha})`;
+          ctx.lineWidth = 2 + ratio * 3;
+        }
         ctx.stroke();
       }
     }
@@ -185,16 +191,18 @@ export class Projectile implements ProjectileState {
     ctx.save();
     ctx.translate(this.x, this.y);
 
-    // Nếu là Đạn POW: Bọc quanh ngọn lửa rực sáng
+    // Nếu là Đạn POW: Phóng to đạn & bọc quanh ngọn lửa rực sáng
     if (this.type === 'pow') {
-      const flamePulse = Math.sin(Date.now() / 60) * 4;
+      const flamePulse = Math.sin(Date.now() / 55) * 4;
+      const powAura = ctx.createRadialGradient(0, 0, 2, 0, 0, this.radius + 14 + flamePulse);
+      powAura.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+      powAura.addColorStop(0.5, 'rgba(239, 68, 68, 0.55)');
+      powAura.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = powAura;
       ctx.beginPath();
-      ctx.arc(0, 0, this.radius + 6 + flamePulse, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.4)';
+      ctx.arc(0, 0, this.radius + 14 + flamePulse, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#FEF08A';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
+      ctx.scale(1.55, 1.55);
     }
 
     if (this.type === 'airplane') {

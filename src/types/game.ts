@@ -49,6 +49,8 @@ export interface EquipmentStats {
   hp?: number;
 }
 
+export type EquipmentCosmeticStyle = 'knight' | 'dragon' | 'demon' | 'royal' | 'mage' | 'angel';
+
 export interface EquipmentItem {
   id: string;
   name: string;
@@ -58,12 +60,14 @@ export interface EquipmentItem {
   baseStats: EquipmentStats;
   sockets: SocketSlot[]; // Tối đa 4 lỗ (2 mở sẵn, 2 cần đục)
   weaponId?: WeaponId;
+  cosmeticStyle?: EquipmentCosmeticStyle;
+  locked?: boolean;
   description: string;
 }
 
 export interface ConsumableItem {
   id: string;
-  type: 'enhance_stone' | 'lucky_charm' | 'protection_charm' | 'drill';
+  type: 'enhance_stone' | 'lucky_charm' | 'protection_charm' | 'drill' | 'treasure_key';
   name: string;
   level?: number;
   rateBonus?: number; // Ví dụ: +15% hoặc +25% cho bùa may mắn
@@ -180,6 +184,52 @@ export interface DamageNumber {
   maxLife: number;
 }
 
-export type GameMode = 'pvp_1v1' | 'ai_1v1' | 'ai_2v2';
+export type GameMode = 'pvp_1v1' | 'ai_1v1' | 'ai_2v2' | 'pve_boss' | 'online_pvp';
 export type AIDifficulty = 'easy' | 'normal' | 'hard';
-export type GamePhase = 'lobby' | 'inventory' | 'blacksmith' | 'aiming' | 'charging' | 'firing' | 'resolving' | 'game_over';
+export type CharacterAnimState = 'idle' | 'walk' | 'charge' | 'shoot' | 'hurt' | 'fall' | 'victory' | 'defeat';
+export type GamePhase =
+  | 'login'
+  | 'lobby'
+  | 'inventory'
+  | 'blacksmith'
+  | 'shop'
+  | 'settings'
+  | 'treasure'
+  | 'card_game'
+  | 'online_room'
+  | 'aiming'
+  | 'charging'
+  | 'firing'
+  | 'resolving'
+  | 'game_over';
+
+export interface GameSettings {
+  masterVolume: number; // 0..1
+  bgmVolume: number; // 0..1
+  sfxVolume: number; // 0..1
+  reducedMotion: boolean;
+  trajectoryPreview: boolean;
+  ambientWind: boolean;
+  screenShake: boolean;
+  touchControls: 'auto' | 'on' | 'off';
+  uiMode?: 'auto' | 'desktop' | 'mobile';
+  highContrast: boolean;
+}
+
+export interface DailyQuest {
+  id: 'hit_5' | 'win_1' | 'enhance_1';
+  title: string;
+  progress: number;
+  target: number;
+  rewardGold: number;
+  claimed: boolean;
+}
+
+export interface PlayerAchievements {
+  totalWins: number;
+  winStreak: number;
+  bestWinStreak: number;
+  maxCritDamage: number;
+  totalHits: number;
+  totalEnhances: number;
+}

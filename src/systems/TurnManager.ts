@@ -118,6 +118,28 @@ export class TurnManager {
     return [...alive].sort((a, b) => a.delay - b.delay);
   }
 
+  public applySyncedTurn(nextActorId: string, wind: WindState): Character | null {
+    const idx = this.characters.findIndex((c) => c.id === nextActorId);
+    if (idx < 0) return null;
+
+    this.activeCharIndex = idx;
+    this.wind = wind;
+    this.turnTimer = TURN_TIME_LIMIT;
+    this.lastBeepSecond = -1;
+    this.turnCount++;
+    this.turnBannerTimer = 2.0;
+
+    const nextChar = this.characters[idx];
+    for (let i = nextChar.buffs.length - 1; i >= 0; i--) {
+      nextChar.buffs[i].durationTurns--;
+      if (nextChar.buffs[i].durationTurns <= 0) {
+        nextChar.buffs.splice(i, 1);
+      }
+    }
+    nextChar.resetTurn();
+    return nextChar;
+  }
+
   public checkWinner(): Character | null {
     const alive = this.characters.filter((c) => c.isAlive);
     const aliveTeams = new Set(alive.map((c) => c.team));

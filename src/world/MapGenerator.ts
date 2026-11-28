@@ -103,13 +103,24 @@ export class MapGenerator {
       ctx.fill();
     });
 
-    // Viền rêu trên cầu đá
+    // Viền rêu trên cầu đá & Dây thừng treo dưới gầm cầu Đảo Gà
     ctx.lineWidth = 6;
     ctx.strokeStyle = '#84cc16';
     ctx.beginPath();
     ctx.moveTo(w * 0.35, h * 0.65);
     ctx.quadraticCurveTo(w * 0.5, h * 0.69, w * 0.65, h * 0.65);
     ctx.stroke();
+
+    // Thanh trụ gỗ cầu treo
+    ctx.fillStyle = '#78350F';
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 1.5;
+    for (let bx = w * 0.37; bx <= w * 0.63; bx += 48) {
+      const t = (bx - w * 0.35) / (w * 0.3);
+      const by = (1 - t) * (1 - t) * h * 0.65 + 2 * (1 - t) * t * h * 0.69 + t * t * h * 0.65;
+      ctx.fillRect(bx - 3, by - 4, 6, 18);
+      ctx.strokeRect(bx - 3, by - 4, 6, 18);
+    }
 
     ctx.restore();
   }
@@ -164,10 +175,35 @@ export class MapGenerator {
       }
     }
 
-    // Viền đá hoa cương trên đỉnh bệ bắn
+    // Viền đá hoa cương trên đỉnh bệ bắn + Lỗ châu mai & Cờ phướn Lâu Đài
     ctx.lineWidth = 8;
     ctx.strokeStyle = '#d6d3d1';
     ctx.stroke();
+
+    // Lỗ châu mai trên 2 tháp pháo (trái: 0.2..0.35, phải: 0.65..0.8)
+    ctx.fillStyle = '#78716c';
+    ctx.strokeStyle = '#292524';
+    ctx.lineWidth = 2;
+    for (const [startR, endR] of [[0.21, 0.34], [0.66, 0.79]]) {
+      for (let mx = w * startR; mx < w * endR; mx += 36) {
+        ctx.fillRect(mx, h * 0.46 - 14, 20, 14);
+        ctx.strokeRect(mx, h * 0.46 - 14, 20, 14);
+      }
+    }
+
+    // Đuốc lửa vàng ấm trên mặt thành trung tâm
+    for (const tx of [w * 0.42, w * 0.58]) {
+      ctx.fillStyle = '#78350F';
+      ctx.fillRect(tx - 3, h * 0.62 - 22, 6, 22);
+      ctx.beginPath();
+      ctx.arc(tx, h * 0.62 - 26, 7, 0, Math.PI * 2);
+      ctx.fillStyle = '#F97316';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(tx, h * 0.62 - 27, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#FEF08A';
+      ctx.fill();
+    }
 
     ctx.restore();
   }
@@ -229,6 +265,22 @@ export class MapGenerator {
     ctx.lineWidth = 4;
     ctx.strokeStyle = '#4ade80';
     ctx.stroke();
+
+    // Đá cuội & xương rồng sa mạc trang trí trên bề mặt đồi
+    for (let i = 4; i < points.length - 4; i += 14) {
+      const pt = points[i];
+      ctx.fillStyle = '#15803d';
+      ctx.strokeStyle = '#14532d';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(pt.x - 4, pt.y - 24, 8, 22, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.roundRect(pt.x - 10, pt.y - 18, 6, 9, 3);
+      ctx.roundRect(pt.x + 4, pt.y - 16, 6, 8, 3);
+      ctx.fill();
+    }
 
     ctx.restore();
   }

@@ -14,6 +14,15 @@ import { PlayerStore } from './PlayerStore';
  * - Proc Ngọc Công (Xuyên giáp, Hút máu, Phỏng, Tăng dame, Liên kích).
  * - Proc Ngọc Thủ (Giảm thương, Hấp thụ, Phản đòn).
  */
+export interface HitLogEvent {
+  attackerId: string;
+  targetName: string;
+  damage: number;
+  isCrit: boolean;
+  isPow?: boolean;
+  isFreeze?: boolean;
+}
+
 export class CombatSystem {
   public static handleExplosion(
     proj: Projectile,
@@ -21,16 +30,21 @@ export class CombatSystem {
     characters: Character[],
     terrain: Terrain,
     particles: ParticleSystem,
-    sounds: SoundManager
+    sounds: SoundManager,
+    onHitEvent?: (ev: HitLogEvent) => void
   ): void {
     const store = PlayerStore.getInstance();
     const attacker = characters.find((c) => c.id === proj.ownerId);
 
-    // 1. Máy bay giấy: Dịch chuyển nhân vật đến điểm rơi
+    // 1. Máy bay giấy: Dịch chuyển nhân vật đến điểm rơi (kẹp an toàn trong biên bản đồ)
     if (proj.type === 'airplane') {
       if (attacker && attacker.isAlive) {
-        attacker.x = hitPos.x;
-        attacker.y = terrain.getSurfaceY(hitPos.x, Math.max(0, hitPos.y - 20)) - attacker.radius;
+        const clampedX = Math.max(attacker.radius + 8, Math.min(terrain.width - attacker.radius - 8, hitPos.x));
+        const surfaceY = terrain.getSurfaceY(clampedX, Math.max(0, hitPos.y - 20));
+        attacker.x = clampedX;
+        attacker.y = Math.min(terrain.height - attacker.radius - 4, surfaceY - attacker.radius);
+        attacker.updateAngles(terrain);
+        particles.createTeleportEffect(attacker.x, attacker.y);
         particles.addDamageNumber(attacker.x, attacker.y, 'DỊCH CHUYỂN!', '#38BDF8', true);
         sounds.playPaperPlane();
       }
@@ -50,21 +64,37 @@ export class CombatSystem {
           char.addBuff('frozen', 2);
           char.takeDamage(proj.damage, true);
           particles.addDamageNumber(char.x, char.y, 'ĐÓNG BĂNG!', '#38BDF8', true);
+          onHitEvent?.({
+            attackerId: proj.ownerId,
+            targetName: char.name,
+            damage: proj.damage,
+            isCrit: false,
+            isFreeze: true
+          });
         }
       }
       return;
     }
 
-    // 3. Đạn nổ bình thường hoặc POW
-    terrain.crater(hitPos.x, hitPos.y, proj.craterRadiusX, proj.craterRadiusY);
-    particles.createExplosion(hitPos.x, hitPos.y, proj.craterRadiusX);
+    // 3. Đạn nổ bình thường hoặc POW (Lu Gạch POW đào sâu vượt trội)
+    const craterRx = proj.type === 'pow' && proj.weaponId === 'brick' ? Math.round(proj.craterRadiusX * 1.15) : proj.craterRadiusX;
+    const craterRy = proj.type === 'pow' && proj.weaponId === 'brick' ? Math.round(proj.craterRadiusY * 1.25) : proj.craterRadiusY;
+    terrain.crater(hitPos.x, hitPos.y, craterRx, craterRy);
+    particles.createExplosion(hitPos.x, hitPos.y, craterRx, {
+      weaponId: proj.weaponId,
+      isPow: proj.type === 'pow',
+      isCrit: proj.isCritical
+    });
     sounds.playExplosion(proj.craterRadiusX, proj.type === 'pow');
 
     // Bán kính sát thương nổ lan: R_dmg = R_crater * 1.35
     const dmgRadius = proj.craterRadiusX * 1.35;
 
-    // Lấy chỉ số RPG của người bắn
-    const atkStats = attacker?.stats ?? store.calculateStats();
+    // Lấy chỉ số RPG của người bắn (Bot/Boss không lấy nhầm chỉ số trang bị của người chơi)
+    const defaultNpcStats = { def: 100, arm: 25, atk: 120, agi: 110, luk: 100, dmg: 0, hp: 1000, cp: 1200 };
+    let atkStats = defaultNpcStats;
+    if (attacker?.stats) atkStats = attacker.stats;
+    else if (!attacker || attacker.team === 1) atkStats = store.calculateStats();
     const mAtk = 1 + atkStats.atk / 400;
 
     for (const char of characters) {
@@ -150,6 +180,9 @@ export class CombatSystem {
         if (dmgReducePercent > 0) {
           baseCalc *= (1 - dmgReducePercent / 100);
         }
+        if (char.isBoss && char.hp / char.maxHp < 0.5) {
+          baseCalc *= 0.8;
+        }
 
         const finalDamage = Math.max(10, Math.round(baseCalc));
 
@@ -183,7 +216,18 @@ export class CombatSystem {
           } else {
             particles.addDamageNumber(char.x, char.y, `-${finalDamage}`, '#F87171', false);
           }
+          // Knockback nhẹ đẩy lùi khỏi tâm vụ nổ
+          const pushForce = Math.round((proj.type === 'pow' ? 22 : 12) * falloff);
+          char.applyKnockback(hitPos.x, pushForce, terrain);
+
           sounds.playHurt(!char.isAlive);
+          onHitEvent?.({
+            attackerId: proj.ownerId,
+            targetName: char.name,
+            damage: finalDamage,
+            isCrit: proj.isCritical,
+            isPow: proj.type === 'pow'
+          });
         }
 
         // Tích nộ khi bắn trúng (+12 nộ)

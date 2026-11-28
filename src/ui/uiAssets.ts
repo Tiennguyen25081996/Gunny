@@ -1196,6 +1196,40 @@ export const SVG_ICONS: Record<string, string> = {
   <!-- Lõi tia laser xanh bộc phá tại đầu mũi khoan -->
   <circle cx="32" cy="60" r="4" fill="#FDE047" stroke="#2B180A" stroke-width="1.5"/>
 </svg>
+`,
+  treasure_key: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="keyGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FEF9C3"/>
+      <stop offset="45%" stop-color="#FACC15"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+  </defs>
+  <circle cx="20" cy="24" r="13" fill="url(#keyGold)" stroke="#2B180A" stroke-width="3"/>
+  <circle cx="20" cy="24" r="5" fill="#EF4444" stroke="#2B180A" stroke-width="2"/>
+  <path d="M30 28 L54 48 L48 54 L43 49 L38 54 L33 49 L27 33 Z" fill="url(#keyGold)" stroke="#2B180A" stroke-width="2.6" stroke-linejoin="round"/>
+</svg>
+`,
+  treasure_chest: `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="chestWood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#B45309"/>
+      <stop offset="100%" stop-color="#451A03"/>
+    </linearGradient>
+    <linearGradient id="chestGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+  </defs>
+  <path d="M8 26 Q32 10 56 26 L54 54 L10 54 Z" fill="url(#chestWood)" stroke="#2B180A" stroke-width="3"/>
+  <rect x="8" y="26" width="48" height="7" fill="url(#chestGold)" stroke="#2B180A" stroke-width="2.2"/>
+  <rect x="16" y="20" width="6" height="34" fill="url(#chestGold)" stroke="#2B180A" stroke-width="1.8"/>
+  <rect x="42" y="20" width="6" height="34" fill="url(#chestGold)" stroke="#2B180A" stroke-width="1.8"/>
+  <rect x="26" y="28" width="12" height="12" rx="3" fill="#EF4444" stroke="#2B180A" stroke-width="2.2"/>
+  <circle cx="32" cy="34" r="2.5" fill="#FEF08A"/>
+</svg>
 `
 };
 
@@ -1242,6 +1276,7 @@ export class UIAssetManager {
     if (key === 'necklace') return 'equip_necklace';
     if (key === 'cons_enhance_stone') return 'enhance_stone';
     if (key === 'cons_lucky_15') return 'lucky_charm_15';
+    if (key === 'cons_treasure_key') return 'treasure_key';
     if (key === 'cons_lucky_25') return 'lucky_charm_25';
     if (key === 'cons_protect') return 'protection_charm';
     if (key === 'cons_drill_1') return 'drill_1';

@@ -1,0 +1,164 @@
+import type { PublicAuthUser } from '../../server/authCore.mjs';
+import { WeaponId } from '../types/game';
+import { PlayerStore } from '../systems/PlayerStore';
+
+export interface CaptchaChallenge {
+  captchaToken: string;
+  question: string;
+}
+
+export interface AuthResponse {
+  ok: boolean;
+  message?: string;
+  retryAfterSec?: number;
+  user?: PublicAuthUser;
+  sessionToken?: string;
+}
+
+export class AuthClient {
+  private static getHeaders(withJson: boolean = true): Record<string, string> {
+    const headers: Record<string, string> = {};
+    if (withJson) headers['Content-Type'] = 'application/json';
+    const token = PlayerStore.getInstance().getSessionToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return headers;
+  }
+
+  public static async fetchCaptcha(): Promise<CaptchaChallenge | null> {
+    try {
+      const res = await fetch('/api/auth/captcha', { method: 'GET', cache: 'no-store' });
+      if (!res.ok) return null;
+      const data = (await res.json()) as { ok?: boolean; captchaToken?: string; question?: string };
+      if (!data.ok || !data.captchaToken || !data.question) return null;
+      return { captchaToken: data.captchaToken, question: data.question };
+    } catch {
+      return null;
+    }
+  }
+
+  public static async register(params: {
+    username: string;
+    displayName: string;
+    password: string;
+    preferredTeam: 1 | 2;
+    starterWeaponId: WeaponId;
+    captchaToken: string;
+    captchaAnswer: string;
+  }): Promise<AuthResponse> {
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: this.getHeaders(true),
+        body: JSON.stringify(params)
+      });
+      const data = (await res.json()) as AuthResponse;
+      if (res.ok && data.ok && data.user && data.sessionToken) {
+        const store = PlayerStore.getInstance();
+        store.setSessionToken(data.sessionToken);
+        store.applyAuthenticatedUser(data.user, true);
+      }
+      return data;
+    } catch {
+      return { ok: false, message: 'Không kết nối được máy chủ xác thực!' };
+    }
+  }
+
+  public static async login(params: {
+    username: string;
+    password: string;
+    preferredTeam: 1 | 2;
+  }): Promise<AuthResponse> {
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: this.getHeaders(true),
+        body: JSON.stringify(params)
+      });
+      const data = (await res.json()) as AuthResponse;
+      if (res.ok && data.ok && data.user && data.sessionToken) {
+        const store = PlayerStore.getInstance();
+        store.setSessionToken(data.sessionToken);
+        store.applyAuthenticatedUser(data.user, false);
+      }
+      return data;
+    } catch {
+      return { ok: false, message: 'Không kết nối được máy chủ xác thực!' };
+    }
+  }
+
+  public static async restoreSession(): Promise<PublicAuthUser | null> {
+    const store = PlayerStore.getInstance();
+    if (!store.getSessionToken()) return null;
+    try {
+      const res = await fetch('/api/auth/me', {
+        method: 'GET',
+        headers: this.getHeaders(false),
+        cache: 'no-store'
+      });
+      if (!res.ok) {
+        if (res.status === 401) store.logoutSession();
+        return null;
+      }
+      const data = (await res.json()) as { ok?: boolean; user?: PublicAuthUser };
+      if (!data.ok || !data.user) return null;
+      store.applyAuthenticatedUser(data.user, false);
+      return data.user;
+    } catch {
+      return null;
+    }
+  }
+
+  public static async requestWsTicket(): Promise<{ ok: boolean; ticket?: string; unauthorized?: boolean }> {
+    try {
+      const res = await fetch('/api/auth/ws-ticket', {
+        method: 'POST',
+        headers: this.getHeaders(true),
+        body: '{}'
+      });
+      if (res.status === 401) {
+        return { ok: false, unauthorized: true };
+      }
+      if (!res.ok) return { ok: false };
+      const data = (await res.json()) as { ok?: boolean; ticket?: string };
+      if (!data.ok || !data.ticket) return { ok: false };
+      return { ok: true, ticket: data.ticket };
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  public static async addExp(amount: number): Promise<void> {
+    const store = PlayerStore.getInstance();
+    if (!store.getSessionToken() || amount <= 0) return;
+    try {
+      const res = await fetch('/api/auth/add-exp', {
+        method: 'POST',
+        headers: this.getHeaders(true),
+        body: JSON.stringify({ amount: Math.min(250, Math.round(amount)) })
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { ok?: boolean; user?: PublicAuthUser };
+      if (data.ok && data.user) {
+        store.profile.level = data.user.level;
+        store.profile.exp = data.user.exp;
+        store.save();
+      }
+    } catch {
+      // Bỏ qua nếu offline hoặc đang test cục bộ
+    }
+  }
+
+  public static async logout(): Promise<void> {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: this.getHeaders(true),
+        body: '{}'
+      });
+    } catch {
+      // Bỏ qua lỗi mạng khi đăng xuất
+    } finally {
+      PlayerStore.getInstance().logoutSession();
+    }
+  }
+}

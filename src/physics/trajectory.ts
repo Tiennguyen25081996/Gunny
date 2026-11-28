@@ -79,3 +79,121 @@ export function simulateTrajectory(
 
   return points;
 }
+
+export interface TrajectoryPreviewResult {
+  points: Vector2D[];
+  landingPoint: Vector2D;
+  hitCharacterId: string | null;
+  flightTimeSec: number;
+  distanceScreens: number;
+  status: 'safe' | 'near' | 'hit' | 'self_danger';
+}
+
+export interface PreviewTargetCircle {
+  id: string;
+  team: 1 | 2;
+  x: number;
+  y: number;
+  radius: number;
+  isAlive: boolean;
+}
+
+/**
+ * Mô phỏng quỹ đạo ngắm cho UI:
+ * - Dừng chính xác khi chạm terrain hoặc nhân vật mục tiêu.
+ * - Tính thời gian bay, số khúc (10 khúc = 1200px) và phân loại mức độ trúng/nguy hiểm.
+ */
+export function computeTrajectoryPreview(
+  startPos: Vector2D,
+  shooter: { id: string; team: 1 | 2; x: number; y: number },
+  trueAngleRad: number,
+  power: number,
+  facing: PlayerFacing,
+  wind: WindState,
+  windMultiplier: number,
+  blastRadius: number,
+  isSolidAt: (x: number, y: number) => boolean,
+  targets: PreviewTargetCircle[],
+  bounds: { width: number; height: number } = { width: 2000, height: 1000 }
+): TrajectoryPreviewResult {
+  const dt = 0.03;
+  const maxSteps = 140;
+  let pos = { ...startPos };
+  let vel = calculateLaunchVelocity(trueAngleRad, power, facing);
+  const points: Vector2D[] = [{ ...pos }];
+  let hitCharacterId: string | null = null;
+  let elapsed = 0;
+
+  for (let i = 0; i < maxSteps; i++) {
+    const next = stepPhysics(pos, vel, wind, windMultiplier, dt);
+    const segDx = next.pos.x - pos.x;
+    const segDy = next.pos.y - pos.y;
+    const subSteps = Math.max(1, Math.ceil(Math.hypot(segDx, segDy) / 4));
+    let collided = false;
+
+    for (let s = 1; s <= subSteps; s++) {
+      const ratio = s / subSteps;
+      const sx = pos.x + segDx * ratio;
+      const sy = pos.y + segDy * ratio;
+
+      if (sx < 0 || sx > bounds.width || sy > bounds.height) {
+        points.push({ x: Math.max(0, Math.min(bounds.width, sx)), y: Math.min(bounds.height, sy) });
+        collided = true;
+        break;
+      }
+
+      for (const t of targets) {
+        if (!t.isAlive) continue;
+        if (t.id === shooter.id && elapsed < 0.09) continue;
+        if (Math.hypot(sx - t.x, sy - t.y) <= t.radius + 4) {
+          hitCharacterId = t.id;
+          points.push({ x: sx, y: sy });
+          collided = true;
+          break;
+        }
+      }
+      if (collided) break;
+
+      if (sy >= 0 && isSolidAt(sx, sy)) {
+        points.push({ x: sx, y: sy });
+        collided = true;
+        break;
+      }
+    }
+
+    elapsed += dt;
+    pos = next.pos;
+    vel = next.vel;
+
+    if (collided) break;
+    points.push({ ...pos });
+  }
+
+  const landingPoint = points[points.length - 1];
+  const distanceScreens = Number(((Math.abs(landingPoint.x - shooter.x) / 1200) * 10).toFixed(1));
+
+  let status: TrajectoryPreviewResult['status'] = 'safe';
+  const selfDist = Math.hypot(landingPoint.x - shooter.x, landingPoint.y - shooter.y);
+  if (selfDist <= blastRadius * 1.15 || hitCharacterId === shooter.id) {
+    status = 'self_danger';
+  } else if (hitCharacterId) {
+    status = 'hit';
+  } else {
+    for (const t of targets) {
+      if (!t.isAlive || t.team === shooter.team) continue;
+      if (Math.hypot(landingPoint.x - t.x, landingPoint.y - t.y) <= blastRadius * 1.35 + t.radius) {
+        status = 'near';
+        break;
+      }
+    }
+  }
+
+  return {
+    points,
+    landingPoint,
+    hitCharacterId,
+    flightTimeSec: Number(elapsed.toFixed(2)),
+    distanceScreens,
+    status
+  };
+}

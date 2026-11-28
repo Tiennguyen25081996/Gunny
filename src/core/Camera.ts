@@ -31,6 +31,15 @@ export class Camera {
     this.targetY = worldY - VIEWPORT_HEIGHT / 2;
   }
 
+  public centerImmediately(worldX: number, worldY: number): void {
+    this.isDragging = false;
+    this.targetX = worldX - VIEWPORT_WIDTH / 2;
+    this.targetY = worldY - VIEWPORT_HEIGHT / 2;
+    this.x = this.targetX;
+    this.y = this.targetY;
+    this.clampToBounds();
+  }
+
   public triggerShake(intensity: number): void {
     this.shakeIntensity = Math.min(25, this.shakeIntensity + intensity);
   }

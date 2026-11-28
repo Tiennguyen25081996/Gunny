@@ -1,31 +1,405 @@
 import { PlayerStore } from '../systems/PlayerStore';
-import { EquipmentItem, GemItem, ConsumableItem, EquipSlot } from '../types/game';
+import { EquipmentItem, GemItem, ConsumableItem, EquipSlot, ItemQuality } from '../types/game';
 import { UIAssetManager } from './uiAssets';
 import { VIEWPORT_WIDTH, VIEWPORT_HEIGHT } from '../physics/constants';
+import {
+  GUNNY_FONT,
+  GUNNY_NUM_FONT,
+  isPointInRect,
+  drawBeveledPanel,
+  drawRibbonBanner,
+  drawGlossyButton,
+  drawOutlinedText,
+  drawChibiGunner,
+  drawTooltip
+} from './GunnyTheme';
 
 /**
- * InventoryUI.ts - Popup Túi Đồ 2 Cột chuẩn Gunny Cổ Điển (Mục 4.2):
- * - Cột Trái: Nhân vật Chibi Live Preview + Lực Chiến + 8 Ô Trang Bị + Bảng 7 Chỉ Số.
- * - Cột Phải: Kho đồ 7x7 (49 ô) chia 3 Tab: Trang Bị | Châu Báu | Đạo Cụ.
- * - Tương tác click để xem chi tiết, mặc / tháo trang bị nhanh.
+ * InventoryUI.ts - Popup Túi Đồ 2 Cột chuẩn Gunny PC Cổ Điển:
+ * - Khung gỗ đồng chạm nổi có đinh tán & ruy-băng đỏ vàng.
+ * - Cột Trái: Nhân vật Chibi Live Preview + Lực Chiến + 8 Ô Trang Bị + Bảng 7 Chỉ Số nền giấy da ấm.
+ * - Cột Phải: Kho đồ 7x7 (49 ô) chia 3 Tab: Trang Bị | Châu Báu | Đạo Cụ + Hover Tooltip.
  */
+const CELLS_PER_PAGE = 49;
+
+export interface StageGlowProfile {
+  tier: ItemQuality;
+  tierLabel: string;
+  coreRgb: string;
+  rayRgb: string;
+  rayCount: number;
+  particleCount: number;
+  wingRgb: string | null;
+  ringCount: number;
+  ringRgb: string | null;
+  braceletOrbs: number;
+  braceletRgb: string | null;
+  armorShieldRgb: string | null;
+  summaryLabel: string;
+}
+
+const QUALITY_RANK: Record<ItemQuality, number> = {
+  common: 1,
+  uncommon: 2,
+  rare: 3,
+  epic: 4,
+  legendary: 5
+};
+
+function qualityToRgb(q: ItemQuality): string {
+  if (q === 'legendary') return '250, 204, 21';
+  if (q === 'epic') return '192, 132, 252';
+  if (q === 'rare') return '56, 189, 248';
+  if (q === 'uncommon') return '74, 222, 128';
+  return '203, 213, 225';
+}
+
+export function computeStageGlowProfile(
+  equipped: Partial<Record<EquipSlot, EquipmentItem>>,
+  focusedEquip?: EquipmentItem | null
+): StageGlowProfile {
+  const allEquipped = Object.values(equipped).filter((e): e is EquipmentItem => Boolean(e));
+  let maxRank = 1;
+
+  for (const eq of allEquipped) {
+    let r = QUALITY_RANK[eq.quality];
+    if (eq.enhanceLevel >= 12) r = 5;
+    else if (eq.enhanceLevel >= 9 && r < 4) r = 4;
+    if (r > maxRank) maxRank = r;
+  }
+
+  // Nếu người chơi đang chọn riêng một món phụ kiện trong Túi Đồ, ưu tiên xem trước cấp bậc của món đó
+  if (focusedEquip) {
+    let fr = QUALITY_RANK[focusedEquip.quality];
+    if (focusedEquip.enhanceLevel >= 12) fr = 5;
+    maxRank = fr;
+  }
+
+  let tier: ItemQuality = 'common';
+  let tierLabel = 'PHỔ THÔNG';
+  let coreRgb = '203, 213, 225';
+  let rayRgb = '226, 232, 240';
+  let rayCount = 8;
+  let particleCount = 6;
+
+  if (maxRank === 5) {
+    tier = 'legendary';
+    tierLabel = 'HUYỀN THOẠI';
+    coreRgb = '250, 204, 21';
+    rayRgb = '251, 146, 60';
+    rayCount = 16;
+    particleCount = 18;
+  } else if (maxRank === 4) {
+    tier = 'epic';
+    tierLabel = 'SỬ THI';
+    coreRgb = '168, 85, 247';
+    rayRgb = '216, 180, 254';
+    rayCount = 14;
+    particleCount = 14;
+  } else if (maxRank === 3) {
+    tier = 'rare';
+    tierLabel = 'TINH ANH';
+    coreRgb = '56, 189, 248';
+    rayRgb = '186, 230, 253';
+    rayCount = 12;
+    particleCount = 10;
+  } else if (maxRank === 2) {
+    tier = 'uncommon';
+    tierLabel = 'ƯU TÚ';
+    coreRgb = '74, 222, 128';
+    rayRgb = '187, 247, 208';
+    rayCount = 10;
+    particleCount = 8;
+  }
+
+  const wingItem = focusedEquip?.slot === 'wing' ? focusedEquip : equipped.wing;
+  const ring1 = focusedEquip?.slot === 'ring1' ? focusedEquip : equipped.ring1;
+  const ring2 = focusedEquip?.slot === 'ring2' ? focusedEquip : equipped.ring2;
+  const br1 = focusedEquip?.slot === 'bracelet1' ? focusedEquip : equipped.bracelet1;
+  const br2 = focusedEquip?.slot === 'bracelet2' ? focusedEquip : equipped.bracelet2;
+  const hatItem = focusedEquip?.slot === 'hat' ? focusedEquip : equipped.hat;
+  const clothItem = focusedEquip?.slot === 'cloth' ? focusedEquip : equipped.cloth;
+
+  const rings = [ring1, ring2].filter((r): r is EquipmentItem => Boolean(r));
+  let ringRgb: string | null = null;
+  if (rings.length > 0) {
+    const bestRing = rings.reduce((a, b) => (QUALITY_RANK[b.quality] > QUALITY_RANK[a.quality] ? b : a));
+    ringRgb = qualityToRgb(bestRing.quality);
+  }
+
+  const bracelets = [br1, br2].filter((b): b is EquipmentItem => Boolean(b));
+  let braceletRgb: string | null = null;
+  if (bracelets.length > 0) {
+    const bestBr = bracelets.reduce((a, b) => (QUALITY_RANK[b.quality] > QUALITY_RANK[a.quality] ? b : a));
+    braceletRgb = qualityToRgb(bestBr.quality);
+  }
+
+  const armors = [hatItem, clothItem].filter((a): a is EquipmentItem => Boolean(a));
+  let armorShieldRgb: string | null = null;
+  if (armors.length > 0) {
+    const bestArmor = armors.reduce((a, b) => (QUALITY_RANK[b.quality] > QUALITY_RANK[a.quality] ? b : a));
+    armorShieldRgb = qualityToRgb(bestArmor.quality);
+  }
+
+  const tags: string[] = [tierLabel];
+  if (wingItem) tags.push('CÁNH');
+  if (rings.length > 0) tags.push(rings.length > 1 ? 'NHẪN x2' : 'NHẪN');
+  if (bracelets.length > 0) tags.push(bracelets.length > 1 ? 'VÒNG x2' : 'VÒNG');
+  if (armors.length > 0) tags.push('GIÁP');
+
+  return {
+    tier,
+    tierLabel,
+    coreRgb,
+    rayRgb,
+    rayCount,
+    particleCount,
+    wingRgb: wingItem ? qualityToRgb(wingItem.quality) : null,
+    ringCount: rings.length,
+    ringRgb,
+    braceletOrbs: bracelets.length * 2,
+    braceletRgb,
+    armorShieldRgb,
+    summaryLabel: tags.join(' • ')
+  };
+}
+
 export class InventoryUI {
   private store: PlayerStore;
   private assetManager: UIAssetManager;
   public activeTab: 'equip' | 'gems' | 'consumables' = 'equip';
+  public equipFilter: 'all' | 'weapon' | 'armor' | 'accessory' = 'all';
   public selectedItem: EquipmentItem | GemItem | ConsumableItem | null = null;
   public selectedSlot: EquipSlot | null = null;
+  public gridPage: number = 0;
   private lastClickTime: number = 0;
+  private cpDeltaValue: number = 0;
+  private cpDeltaAt: number = 0;
+  private feedbackText: string = '';
+  private feedbackUntil: number = 0;
+  public hoverX: number = -1;
+  public hoverY: number = -1;
 
   constructor() {
     this.store = PlayerStore.getInstance();
     this.assetManager = UIAssetManager.getInstance();
   }
 
-  public getEquipmentIcon(item: EquipmentItem): string {
-    if (item.slot === 'weapon' && item.weaponId) {
-      return `weapon_${item.weaponId}`;
+  private runWithCpDelta(fn: () => void): void {
+    const beforeCp = this.store.calculateStats().cp;
+    fn();
+    const afterCp = this.store.calculateStats().cp;
+    const diff = afterCp - beforeCp;
+    if (diff !== 0) {
+      this.cpDeltaValue = diff;
+      this.cpDeltaAt = Date.now();
     }
+  }
+
+  public setHover(x: number, y: number): void {
+    this.hoverX = x;
+    this.hoverY = y;
+  }
+
+  private isHover(x: number, y: number, w: number, h: number): boolean {
+    return isPointInRect(this.hoverX, this.hoverY, x, y, w, h);
+  }
+
+  public isPointInteractive(x: number, y: number): boolean {
+    const pw = 960;
+    const ph = 580;
+    const px = (VIEWPORT_WIDTH - pw) / 2;
+    const py = (VIEWPORT_HEIGHT - ph) / 2;
+    if (isPointInRect(x, y, px + pw - 42, py + 12, 30, 30)) return true;
+    const tabStartX = px + 440;
+    for (let i = 0; i < 3; i++) {
+      if (isPointInRect(x, y, tabStartX + i * 115, py + 52, 110, 32)) return true;
+    }
+    const gridStartX = px + 440 + 16;
+    const gridStartY = py + 52 + 36 + 16;
+    if (isPointInRect(x, y, gridStartX, gridStartY, 7 * 47, 7 * 47)) return true;
+    const gridBottomY = py + 52 + 36 + 340 - 28;
+    if (isPointInRect(x, y, px + 440 + 360, gridBottomY, 84, 20)) return true;
+    for (const s of this.getEquipSlotsLayout(px + 20, py + 52, 390)) {
+      if (isPointInRect(x, y, s.sx, s.sy, 48, 48)) return true;
+    }
+    if (this.selectedItem) {
+      const detailY = py + 52 + 36 + 340 + 12;
+      const bx = px + 440 + 480 - 100 - 14;
+      const by = detailY + 14;
+      if (isPointInRect(x, y, bx, by, 100, 96)) return true;
+    }
+    return false;
+  }
+
+  private renderStageBackdropGlow(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    boxW: number,
+    boxH: number,
+    charX: number,
+    charY: number,
+    glow: StageGlowProfile
+  ): void {
+    const reduced = this.store.getSettings().reducedMotion;
+    const now = reduced ? 0 : Date.now();
+    const centerY = charY - 4;
+    const { coreRgb, rayRgb, rayCount, particleCount } = glow;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x + 5, y + 5, boxW - 10, boxH - 10, 7);
+    ctx.clip();
+
+    // 1. Quầng sáng trung tâm theo cấp bậc cao nhất / phụ kiện đang chọn
+    const pulse = reduced ? 0.5 : (Math.sin(now / 480) + 1) / 2;
+    const glowRadius = (glow.tier === 'legendary' ? 148 : 130) + pulse * 14;
+    const radial = ctx.createRadialGradient(charX, centerY, 8, charX, centerY, glowRadius);
+    radial.addColorStop(0, `rgba(255, 255, 255, ${0.42 + pulse * 0.12})`);
+    radial.addColorStop(0.28, `rgba(${coreRgb}, ${0.42 + pulse * 0.14})`);
+    radial.addColorStop(0.68, `rgba(${rayRgb}, 0.15)`);
+    radial.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = radial;
+    ctx.fillRect(x + 5, y + 5, boxW - 10, boxH - 10);
+
+    // 2. Các tia sáng sân khấu xoay chậm theo cấp bậc
+    const baseAngle = now / 4200;
+    for (let i = 0; i < rayCount; i++) {
+      const a0 = baseAngle + (i * Math.PI * 2) / rayCount;
+      const halfSpread = glow.tier === 'legendary' ? 0.12 : 0.1;
+      const len = 178;
+      const rayGrad = ctx.createRadialGradient(charX, centerY, 10, charX, centerY, len);
+      rayGrad.addColorStop(0, `rgba(${rayRgb}, ${i % 2 === 0 ? 0.3 : 0.15})`);
+      rayGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = rayGrad;
+      ctx.beginPath();
+      ctx.moveTo(charX, centerY);
+      ctx.lineTo(charX + Math.cos(a0 - halfSpread) * len, centerY + Math.sin(a0 - halfSpread) * len);
+      ctx.lineTo(charX + Math.cos(a0 + halfSpread) * len, centerY + Math.sin(a0 + halfSpread) * len);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 3. Cột ánh sáng dọc chiếu xuống bệ đứng
+    const pillar = ctx.createLinearGradient(charX - 60, y + 5, charX + 60, y + 5);
+    pillar.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    pillar.addColorStop(0.5, `rgba(${rayRgb}, 0.16)`);
+    pillar.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = pillar;
+    ctx.fillRect(charX - 60, y + 5, 120, charY + 34 - (y + 5));
+
+    // 4. Hiệu ứng phụ kiện Mũ/Áo: Khiên lục giác hộ thể mờ sau lưng
+    if (glow.armorShieldRgb) {
+      ctx.save();
+      ctx.translate(charX, centerY);
+      ctx.beginPath();
+      for (let s = 0; s < 6; s++) {
+        const ang = (s * Math.PI) / 3 - Math.PI / 6;
+        const rHex = 62 + pulse * 3;
+        const hx = Math.cos(ang) * rHex;
+        const hy = Math.sin(ang) * rHex;
+        if (s === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = `rgba(${glow.armorShieldRgb}, 0.34)`;
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 5. Hiệu ứng phụ kiện Cánh: Vệt quang ảnh đôi cánh tỏa rộng sau lưng
+    if (glow.wingRgb) {
+      const flap = reduced ? 0 : Math.sin(now / 260) * 6;
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(charX + side * 12, centerY + 6);
+        ctx.quadraticCurveTo(charX + side * 86, centerY - 46 + flap, charX + side * 98, centerY + 4 + flap);
+        ctx.quadraticCurveTo(charX + side * 66, centerY + 26, charX + side * 12, centerY + 14);
+        ctx.closePath();
+        ctx.fillStyle = `rgba(${glow.wingRgb}, 0.22)`;
+        ctx.fill();
+        ctx.strokeStyle = `rgba(${glow.wingRgb}, 0.48)`;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 6. Hiệu ứng phụ kiện Nhẫn (1 hoặc 2 vòng quỹ đạo nghiêng)
+    if (glow.ringCount > 0 && glow.ringRgb) {
+      for (let rIdx = 0; rIdx < glow.ringCount; rIdx++) {
+        ctx.save();
+        ctx.translate(charX, centerY);
+        const tilt = rIdx === 0 ? 0.32 : -0.32;
+        ctx.rotate(tilt + (reduced ? 0 : (now / 3800) * (rIdx === 0 ? 1 : -1)));
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 68, 22, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(${glow.ringRgb}, 0.55)`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 7. Hiệu ứng phụ kiện Vòng Tay (tinh cầu quỹ đạo quay quanh vòng hào quang)
+    if (glow.braceletOrbs > 0 && glow.braceletRgb) {
+      const orbSpin = now / 900;
+      for (let o = 0; o < glow.braceletOrbs; o++) {
+        const oa = orbSpin + (o * Math.PI * 2) / glow.braceletOrbs;
+        const ox = charX + Math.cos(oa) * 58;
+        const oy = centerY + Math.sin(oa) * 44;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${glow.braceletRgb}, 0.9)`;
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+
+    // 8. Hạt lấp lánh bay lên theo bậc
+    for (let p = 0; p < particleCount; p++) {
+      const t = (now / 2400 + p * 0.13) % 1;
+      const px = charX - 72 + ((p * 29) % 144) + Math.sin(t * Math.PI * 2 + p) * 6;
+      const py = charY + 32 - t * 124;
+      const alpha = Math.sin(t * Math.PI) * 0.8;
+      ctx.fillStyle = p % 2 === 0 ? `rgba(254, 240, 138, ${alpha})` : `rgba(${rayRgb}, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(px, py, 1.4 + (p % 2) * 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Nhãn cấp bậc hiệu ứng phụ kiện dưới đáy khung sân khấu
+    drawOutlinedText(ctx, glow.summaryLabel, charX, y + boxH - 12, {
+      font: `800 9.5px ${GUNNY_FONT}`,
+      fill: `rgb(${coreRgb})`,
+      stroke: '#0F172A',
+      lineWidth: 2.2,
+      align: 'center'
+    });
+
+    ctx.restore();
+  }
+
+  private getEquipSlotsLayout(x: number, y: number, boxW: number): { slot: EquipSlot; name: string; sx: number; sy: number }[] {
+    return [
+      { slot: 'hat', name: 'Nón', sx: x + 16, sy: y + 60 },
+      { slot: 'cloth', name: 'Áo', sx: x + 16, sy: y + 120 },
+      { slot: 'wing', name: 'Cánh', sx: x + 16, sy: y + 180 },
+      { slot: 'ring1', name: 'Nhẫn 1', sx: x + 76, sy: y + 195 },
+      { slot: 'weapon', name: 'Vũ khí', sx: x + boxW - 64, sy: y + 60 },
+      { slot: 'bracelet1', name: 'Vòng 1', sx: x + boxW - 64, sy: y + 120 },
+      { slot: 'bracelet2', name: 'Vòng 2', sx: x + boxW - 64, sy: y + 180 },
+      { slot: 'ring2', name: 'Nhẫn 2', sx: x + boxW - 124, sy: y + 195 }
+    ];
+  }
+
+  public getEquipmentIcon(item: EquipmentItem): string {
+    if (item.slot === 'weapon' && item.weaponId) return `weapon_${item.weaponId}`;
     if (item.slot === 'hat') return 'equip_hat';
     if (item.slot === 'cloth') return 'equip_cloth';
     if (item.slot === 'wing') return 'equip_wing';
@@ -37,177 +411,237 @@ export class InventoryUI {
 
   public getConsumableIcon(item: ConsumableItem): string {
     if (item.type === 'enhance_stone') return 'enhance_stone';
-    if (item.type === 'lucky_charm') {
-      return item.rateBonus === 25 ? 'lucky_charm_25' : 'lucky_charm_15';
-    }
+    if (item.type === 'lucky_charm') return item.rateBonus === 25 ? 'lucky_charm_25' : 'lucky_charm_15';
     if (item.type === 'protection_charm') return 'protection_charm';
-    if (item.type === 'drill') {
-      return item.level === 2 ? 'drill_2' : 'drill_1';
-    }
+    if (item.type === 'drill') return item.level === 2 ? 'drill_2' : 'drill_1';
+    if (item.type === 'treasure_key') return 'treasure_key';
     return item.type;
   }
 
   public render(ctx: CanvasRenderingContext2D): void {
     ctx.save();
 
-    // Lớp phủ mờ nền
-    ctx.fillStyle = 'rgba(10, 15, 26, 0.85)';
+    // Lớp phủ mờ nền ấm
+    ctx.fillStyle = 'rgba(12, 8, 4, 0.78)';
     ctx.fillRect(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
 
-    // Kích thước Popup Túi đồ: 960 x 580 px
     const pw = 960;
     const ph = 580;
     const px = (VIEWPORT_WIDTH - pw) / 2;
     const py = (VIEWPORT_HEIGHT - ph) / 2;
 
-    // Viền đậm #2B180A
-    ctx.fillStyle = '#2B180A';
-    ctx.beginPath();
-    ctx.roundRect(px - 4, py - 4, pw + 8, ph + 8, 14);
-    ctx.fill();
+    drawBeveledPanel(ctx, px, py, pw, ph, { theme: 'wood', radius: 14, rivets: true, borderWidth: 7 });
 
-    // Khung kim loại vàng đồng beveled
-    const goldGrad = ctx.createLinearGradient(px, py, px, py + ph);
-    goldGrad.addColorStop(0, '#FEF08A');
-    goldGrad.addColorStop(0.2, '#EAB308');
-    goldGrad.addColorStop(0.6, '#B45309');
-    goldGrad.addColorStop(1, '#78350F');
-    ctx.fillStyle = goldGrad;
-    ctx.beginPath();
-    ctx.roundRect(px, py, pw, ph, 12);
-    ctx.fill();
-
-    // Lòng Popup nền giấy da cổ ấm áp Gunny
-    const innerW = pw - 12;
-    const innerH = ph - 12;
-    ctx.fillStyle = '#1E293B';
-    ctx.beginPath();
-    ctx.roundRect(px + 6, py + 6, innerW, innerH, 10);
-    ctx.fill();
-
-    // Tiêu đề Popup
-    this.assetManager.drawIcon(ctx, 'icon_bag', px + 20, py + 14, 28, 28);
-    ctx.font = 'bold 22px Impact, "Arial Black", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 4;
-    ctx.strokeText('TÚI ĐỒ TRANG BỊ & CHÂU BÁU', px + 56, py + 36);
-    ctx.fillStyle = '#FACC15';
-    ctx.fillText('TÚI ĐỒ TRANG BỊ & CHÂU BÁU', px + 56, py + 36);
+    // Ruy-băng tiêu đề trên đỉnh Popup
+    drawRibbonBanner(ctx, px + pw / 2, py - 14, 380, 42, 'TÚI ĐỒ & TRANG BỊ', 'red');
 
     // Nút đóng (X) góc trên phải
     const closeX = px + pw - 42;
-    const closeY = py + 14;
-    this.assetManager.drawIcon(ctx, 'icon_close', closeX, closeY, 28, 28);
+    const closeY = py + 12;
+    drawGlossyButton(ctx, closeX, closeY, 30, 30, {
+      theme: 'red',
+      iconKey: 'icon_close',
+      assetManager: this.assetManager,
+      hovered: this.isHover(closeX, closeY, 30, 30),
+      radius: 8,
+      goldBorder: true
+    });
 
     // VẼ 2 CỘT CHÍNH
     this.renderLeftColumn(ctx, px + 20, py + 52);
     this.renderRightColumn(ctx, px + 440, py + 52);
 
+    // Tooltip khi hover ô trang bị hoặc kho đồ
+    this.renderHoverTooltip(ctx, px, py);
+
     ctx.restore();
   }
 
-  /**
-   * CỘT TRÁI:
-   * - Nhân vật Live Preview + Lực Chiến (CP)
-   * - 8 Ô trang bị bao quanh
-   * - Bảng 7 chỉ số RPG
-   */
   private renderLeftColumn(ctx: CanvasRenderingContext2D, x: number, y: number): void {
     const stats = this.store.calculateStats();
     const prof = this.store.profile;
-
-    // 1. Khung xem nhân vật Chibi
     const boxW = 390;
     const boxH = 260;
 
-    ctx.fillStyle = '#0F172A';
+    // 1. Sân khấu Nhân vật Live Preview (Royal Blue Stage)
+    drawBeveledPanel(ctx, x, y, boxW, boxH, { theme: 'royal', radius: 10, borderWidth: 4 });
+
+    const charX = x + boxW / 2;
+    const charY = y + 148;
+    const focusedEq =
+      this.selectedItem && 'enhanceLevel' in this.selectedItem ? (this.selectedItem as EquipmentItem) : null;
+    const glowProfile = computeStageGlowProfile(prof.equipped, focusedEq);
+    this.renderStageBackdropGlow(ctx, x, y, boxW, boxH, charX, charY, glowProfile);
+
+    drawOutlinedText(ctx, `LỰC CHIẾN: ${stats.cp.toLocaleString()}`, x + boxW / 2, y + 30, {
+      font: `800 22px ${GUNNY_NUM_FONT}`,
+      fill: '#FDE047',
+      stroke: '#2B180A',
+      lineWidth: 4,
+      align: 'center'
+    });
+
+    // Số nhảy Lực Chiến (+CP / -CP) khi mặc/tháo đồ
+    const deltaAge = Date.now() - this.cpDeltaAt;
+    if (this.cpDeltaValue !== 0 && deltaAge < 1300) {
+      const ratio = deltaAge / 1300;
+      const isUp = this.cpDeltaValue > 0;
+      ctx.save();
+      ctx.globalAlpha = 1 - ratio * 0.8;
+      drawOutlinedText(
+        ctx,
+        `${isUp ? '+' : ''}${this.cpDeltaValue.toLocaleString()} LC!`,
+        x + boxW / 2 + 118,
+        y + 26 - ratio * 16,
+        {
+          font: `800 15px ${GUNNY_NUM_FONT}`,
+          fill: isUp ? '#4ADE80' : '#F87171',
+          stroke: '#2B180A',
+          lineWidth: 3,
+          align: 'center'
+        }
+      );
+      ctx.restore();
+    }
+
+    const expProg = this.store.getExpProgress();
+    const expLabel = expProg.expToNext > 0 ? `${expProg.exp}/${expProg.expToNext}` : 'MAX';
+    drawOutlinedText(ctx, `${prof.name} (Lv.${prof.level} • EXP ${expLabel})`, x + boxW / 2, y + 50, {
+      font: `700 12px ${GUNNY_FONT}`,
+      fill: '#BAE6FD',
+      stroke: '#2B180A',
+      lineWidth: 2.5,
+      align: 'center'
+    });
+
+    // Bệ đứng hoàng gia phát sáng
+    const pedGrad = ctx.createLinearGradient(charX - 48, charY + 26, charX - 48, charY + 46);
+    pedGrad.addColorStop(0, '#FEF08A');
+    pedGrad.addColorStop(0.5, '#D97706');
+    pedGrad.addColorStop(1, '#78350F');
+    ctx.fillStyle = pedGrad;
     ctx.beginPath();
-    ctx.roundRect(x, y, boxW, boxH, 8);
+    ctx.ellipse(charX, charY + 34, 48, 12, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#2B180A';
+    ctx.lineWidth = 2;
     ctx.stroke();
 
-    // LỰC CHIẾN (CP) TO RÕ NỔI BẬT CHUẨN FLASH
-    ctx.font = 'bold 24px Impact, "Arial Black", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 4;
-    ctx.strokeText(`LỰC CHIẾN: ${stats.cp.toLocaleString()}`, x + boxW / 2, y + 32);
-    ctx.fillStyle = '#FDE047';
-    ctx.fillText(`LỰC CHIẾN: ${stats.cp.toLocaleString()}`, x + boxW / 2, y + 32);
+    // Vòng hào quang trên mặt bệ
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(charX, charY + 33, 56, 15, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
 
-    // Tên và Level
-    ctx.font = 'bold 13px sans-serif';
-    ctx.fillStyle = '#94A3B8';
-    ctx.fillText(`${prof.name} (Lv.${prof.level})`, x + boxW / 2, y + 52);
-
-    // Vẽ Chibi Avatar trung tâm kèm VÒNG SÁNG CƯỜNG HÓA
-    const charX = x + boxW / 2;
-    const charY = y + 145;
-    this.renderChibiPreview(ctx, charX, charY, prof.equipped.weapon?.enhanceLevel ?? 0);
+    const breath = Math.sin(Date.now() / 320) * 2;
+    drawChibiGunner(ctx, {
+      x: charX,
+      y: charY + breath,
+      scale: 1.32,
+      facing: 1,
+      team: 1,
+      weaponId: prof.equipped.weapon?.weaponId ?? 'bazooka',
+      enhanceLevel: prof.equipped.weapon?.enhanceLevel ?? 0,
+      hasHat: Boolean(prof.equipped.hat),
+      hasCloth: Boolean(prof.equipped.cloth),
+      hasWing: Boolean(prof.equipped.wing),
+      hatStyle: prof.equipped.hat?.cosmeticStyle,
+      clothStyle: prof.equipped.cloth?.cosmeticStyle,
+      wingStyle: prof.equipped.wing?.cosmeticStyle,
+      expression: 'happy',
+      assetManager: this.assetManager
+    });
 
     // 2. TÁM Ô TRANG BỊ BAO QUANH NHÂN VẬT
-    const slots: { slot: EquipSlot; name: string; sx: number; sy: number }[] = [
-      { slot: 'hat', name: 'Nón', sx: x + 16, sy: y + 60 },
-      { slot: 'cloth', name: 'Áo', sx: x + 16, sy: y + 120 },
-      { slot: 'wing', name: 'Cánh', sx: x + 16, sy: y + 180 },
-      { slot: 'ring1', name: 'Nhẫn 1', sx: x + 76, sy: y + 195 },
-      { slot: 'weapon', name: 'Vũ khí', sx: x + boxW - 66, sy: y + 60 },
-      { slot: 'bracelet1', name: 'Vòng 1', sx: x + boxW - 66, sy: y + 120 },
-      { slot: 'bracelet2', name: 'Vòng 2', sx: x + boxW - 66, sy: y + 180 },
-      { slot: 'ring2', name: 'Nhẫn 2', sx: x + boxW - 126, sy: y + 195 }
-    ];
-
+    const slots = this.getEquipSlotsLayout(x, y, boxW);
     for (const s of slots) {
       const eq = prof.equipped[s.slot];
       const isSel = this.selectedSlot === s.slot;
+      const hovered = this.isHover(s.sx, s.sy, 48, 48);
 
-      ctx.fillStyle = isSel ? 'rgba(56, 189, 248, 0.3)' : '#1E293B';
+      let slotBg = '#261207';
+      if (isSel) slotBg = 'rgba(56, 189, 248, 0.35)';
+      else if (hovered) slotBg = '#4A2511';
+      ctx.fillStyle = slotBg;
       ctx.beginPath();
-      ctx.roundRect(s.sx, s.sy, 48, 48, 6);
+      ctx.roundRect(s.sx, s.sy, 48, 48, 7);
       ctx.fill();
 
-      // Hào quang phẩm chất quanh ô trang bị
       if (eq) {
         const qColor = this.getQualityColor(eq.quality);
-        ctx.strokeStyle = isSel ? '#38BDF8' : qColor;
-        ctx.lineWidth = isSel ? 2.5 : 1.5;
+        let strokeColor = qColor;
+        if (isSel) strokeColor = '#38BDF8';
+        else if (hovered) strokeColor = '#FEF08A';
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = isSel || hovered ? 2.5 : 1.8;
         ctx.stroke();
 
         if (eq.quality === 'legendary') {
-          // Hào quang vàng cam nhấp nháy cho đồ Hoàng Kim
           const pulse = (Math.sin(Date.now() / 300) + 1) / 2;
-          ctx.strokeStyle = `rgba(245, 158, 11, ${0.3 + 0.4 * pulse})`;
+          ctx.strokeStyle = `rgba(245, 158, 11, ${0.35 + 0.4 * pulse})`;
           ctx.lineWidth = 3;
           ctx.stroke();
-        }
-      } else {
-        ctx.strokeStyle = isSel ? '#38BDF8' : '#475569';
-        ctx.lineWidth = isSel ? 2 : 1;
-        ctx.stroke();
-      }
 
-      if (eq) {
-        // Vẽ icon Trang bị SVG thực tế bóng kính
+          // Tia sáng quét chéo lấp lánh trên ô đồ Huyền Thoại
+          const shim = ((Date.now() / 18) % 88) - 20;
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(s.sx + 2, s.sy + 2, 44, 44, 6);
+          ctx.clip();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(s.sx + shim, s.sy);
+          ctx.lineTo(s.sx + shim - 24, s.sy + 48);
+          ctx.stroke();
+          ctx.restore();
+        }
+
         const iconKey = this.getEquipmentIcon(eq);
         this.assetManager.drawIcon(ctx, iconKey, s.sx + 4, s.sy + 4, 40, 40);
 
-        // Cấp cường hóa +X góc trên phải viền đen sắc nét
         if (eq.enhanceLevel > 0) {
-          ctx.font = 'bold 12px Impact, "Arial Black", sans-serif';
-          ctx.textAlign = 'right';
-          ctx.strokeStyle = '#2B180A';
-          ctx.lineWidth = 2.5;
-          ctx.strokeText(`+${eq.enhanceLevel}`, s.sx + 46, s.sy + 13);
-          ctx.fillStyle = '#FACC15';
-          ctx.fillText(`+${eq.enhanceLevel}`, s.sx + 46, s.sy + 13);
+          drawOutlinedText(ctx, `+${eq.enhanceLevel}`, s.sx + 45, s.sy + 13, {
+            font: `800 12px ${GUNNY_NUM_FONT}`,
+            fill: '#FACC15',
+            stroke: '#2B180A',
+            lineWidth: 2.5,
+            align: 'right'
+          });
+        }
+
+        // Chấm nhỏ hiển thị các lỗ khảm ngọc ở góc dưới trái ô trang bị
+        if (eq.sockets && eq.sockets.length > 0) {
+          eq.sockets.forEach((sk, sIdx) => {
+            const dotX = s.sx + 7 + sIdx * 8;
+            const dotY = s.sy + 42;
+            ctx.beginPath();
+            ctx.arc(dotX, dotY, 2.5, 0, Math.PI * 2);
+            if (!sk.isOpen) {
+              ctx.fillStyle = '#334155';
+            } else if (sk.gem) {
+              if (sk.gem.category === 'atk') ctx.fillStyle = '#F43F5E';
+              else if (sk.gem.category === 'def') ctx.fillStyle = '#38BDF8';
+              else ctx.fillStyle = '#C084FC';
+            } else {
+              ctx.fillStyle = '#090D16';
+            }
+            ctx.fill();
+            ctx.strokeStyle = '#FEF08A';
+            ctx.lineWidth = 0.8;
+            ctx.stroke();
+          });
         }
       } else {
-        // Ô rỗng: vẽ watermark icon mờ biểu tượng cho loại trang bị
+        ctx.strokeStyle = isSel ? '#38BDF8' : '#78350F';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
         ctx.save();
-        ctx.globalAlpha = 0.22;
+        ctx.globalAlpha = 0.28;
         let watermark = 'equip_hat';
         if (s.slot === 'weapon') watermark = 'weapon_bazooka';
         else if (s.slot === 'cloth') watermark = 'equip_cloth';
@@ -217,271 +651,335 @@ export class InventoryUI {
         this.assetManager.drawIcon(ctx, watermark, s.sx + 6, s.sy + 6, 36, 36);
         ctx.restore();
 
-        ctx.font = 'bold 10.5px sans-serif';
-        ctx.fillStyle = '#94A3B8';
+        ctx.font = `700 10px ${GUNNY_FONT}`;
+        ctx.fillStyle = '#FDE68A';
         ctx.textAlign = 'center';
         ctx.fillText(s.name, s.sx + 24, s.sy + 44);
       }
     }
 
-    // 3. BẢNG 7 CHỈ SỐ RPG CHUẨN GUNNY (Mục 4.1)
+    // 3. BẢNG 7 CHỈ SỐ RPG NỀN GIẤY DA KEM ẤM GUNNY
     const statBoxY = y + boxH + 12;
-    const statBoxH = 220;
+    const statBoxH = 224;
+    drawBeveledPanel(ctx, x, statBoxY, boxW, statBoxH, { theme: 'parchment', radius: 10, borderWidth: 4 });
 
-    ctx.fillStyle = '#0F172A';
-    ctx.beginPath();
-    ctx.roundRect(x, statBoxY, boxW, statBoxH, 8);
-    ctx.fill();
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    ctx.font = 'bold 13px Impact, sans-serif';
-    ctx.fillStyle = '#FACC15';
-    ctx.textAlign = 'left';
-    ctx.fillText('THUỘC TÍNH NHÂN VẬT (7 CHỈ SỐ RPG)', x + 16, statBoxY + 22);
+    drawOutlinedText(ctx, 'THUỘC TÍNH NHÂN VẬT (7 CHỈ SỐ)', x + boxW / 2, statBoxY + 23, {
+      font: `800 13.5px ${GUNNY_FONT}`,
+      fill: '#FEF08A',
+      stroke: '#7C2D12',
+      lineWidth: 3,
+      align: 'center'
+    });
 
     const statRows = [
-      { key: 'icon_sword', label: 'Tấn Công (ATK):', val: stats.atk, color: '#EF4444' },
-      { key: 'icon_shield', label: 'Phòng Thủ (DEF):', val: stats.def, color: '#38BDF8' },
-      { key: 'icon_boot', label: 'Nhanh Nhẹn (AGI):', val: stats.agi, color: '#4ADE80' },
-      { key: 'icon_clover', label: 'May Mắn (LUK):', val: stats.luk, color: '#FACC15' },
-      { key: 'icon_fire_dmg', label: 'Sát Thương (DMG):', val: stats.dmg, color: '#F97316' },
-      { key: 'icon_armor', label: 'Hộ Giáp (ARM):', val: stats.arm, color: '#A855F7' },
-      { key: 'icon_heart', label: 'Máu Tối Đa (HP):', val: stats.hp, color: '#22C55E' }
+      { key: 'icon_sword', label: 'Tấn Công (ATK)', val: stats.atk, max: 600, color: '#DC2626' },
+      { key: 'icon_shield', label: 'Phòng Thủ (DEF)', val: stats.def, max: 600, color: '#0284C7' },
+      { key: 'icon_boot', label: 'Nhanh Nhẹn (AGI)', val: stats.agi, max: 600, color: '#16A34A' },
+      { key: 'icon_clover', label: 'May Mắn (LUK)', val: stats.luk, max: 600, color: '#CA8A04' },
+      { key: 'icon_fire_dmg', label: 'Sát Thương (DMG)', val: stats.dmg, max: 700, color: '#EA580C' },
+      { key: 'icon_armor', label: 'Hộ Giáp (ARM)', val: stats.arm, max: 400, color: '#7E22CE' },
+      { key: 'icon_heart', label: 'Máu Tối Đa (HP)', val: stats.hp, max: 4000, color: '#15803D' }
     ];
 
     statRows.forEach((r, idx) => {
       const sy = statBoxY + 46 + idx * 24;
 
-      // Nền sọc xen kẽ nhẹ
       if (idx % 2 === 0) {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
-        ctx.fillRect(x + 10, sy - 14, boxW - 20, 22);
+        ctx.fillStyle = 'rgba(180, 83, 9, 0.09)';
+        ctx.beginPath();
+        ctx.roundRect(x + 12, sy - 14, boxW - 24, 21, 4);
+        ctx.fill();
       }
 
-      // Vẽ Icon SVG chỉ số RPG
-      this.assetManager.drawIcon(ctx, r.key, x + 14, sy - 13, 18, 18);
+      this.assetManager.drawIcon(ctx, r.key, x + 16, sy - 13, 18, 18);
 
-      ctx.font = '12px sans-serif';
-      ctx.fillStyle = '#CBD5E1';
+      ctx.font = `700 12.5px ${GUNNY_FONT}`;
+      ctx.fillStyle = '#451A03';
       ctx.textAlign = 'left';
-      ctx.fillText(r.label, x + 38, sy);
+      ctx.fillText(r.label, x + 40, sy);
 
-      ctx.font = 'bold 13px Impact, sans-serif';
+      // Mini stat bar trực quan
+      const sBarX = x + 195;
+      const sBarW = 105;
+      const sRatio = Math.min(1, r.val / r.max);
+      ctx.fillStyle = 'rgba(120, 53, 15, 0.2)';
+      ctx.beginPath();
+      ctx.roundRect(sBarX, sy - 9, sBarW, 8, 4);
+      ctx.fill();
+      ctx.fillStyle = r.color;
+      ctx.beginPath();
+      ctx.roundRect(sBarX, sy - 9, Math.max(4, sBarW * sRatio), 8, 4);
+      ctx.fill();
+
+      ctx.font = `800 14px ${GUNNY_NUM_FONT}`;
       ctx.fillStyle = r.color;
       ctx.textAlign = 'right';
-      ctx.fillText(r.val.toLocaleString(), x + boxW - 20, sy);
+      ctx.fillText(r.val.toLocaleString(), x + boxW - 18, sy);
     });
   }
 
-  /**
-   * CỘT PHẢI:
-   * - 3 Tab: Trang Bị | Châu Báu | Đạo Cụ
-   * - Lưới 7x7 (49 ô)
-   * - Vàng hiện có & Tooltip chi tiết
-   */
+  private getFilteredEquipment(): EquipmentItem[] {
+    const all = this.store.profile.inventoryEquipment;
+    if (this.equipFilter === 'all') return all;
+    if (this.equipFilter === 'weapon') return all.filter((e) => e.slot === 'weapon');
+    if (this.equipFilter === 'armor') return all.filter((e) => e.slot === 'hat' || e.slot === 'cloth' || e.slot === 'wing');
+    return all.filter((e) => e.slot === 'ring1' || e.slot === 'ring2' || e.slot === 'bracelet1' || e.slot === 'bracelet2');
+  }
+
   private renderRightColumn(ctx: CanvasRenderingContext2D, x: number, y: number): void {
     const prof = this.store.profile;
     const colW = 480;
 
-    // 1. THANH CHUYỂN TAB (3 Tab)
+    // 1. THANH CHUYỂN TAB NỔI 3D
     const tabs: { id: 'equip' | 'gems' | 'consumables'; label: string }[] = [
       { id: 'equip', label: 'Trang Bị' },
-      { id: 'gems', label: 'Châu Báu (Ngọc)' },
+      { id: 'gems', label: 'Châu Báu' },
       { id: 'consumables', label: 'Đạo Cụ Rèn' }
     ];
 
     tabs.forEach((t, idx) => {
       const tx = x + idx * 115;
       const isAct = this.activeTab === t.id;
+      const hovered = this.isHover(tx, y, 110, 32);
 
-      ctx.fillStyle = isAct ? '#38BDF8' : '#1E293B';
+      const tGrad = ctx.createLinearGradient(tx, y, tx, y + 32);
+      if (isAct) {
+        tGrad.addColorStop(0, '#FEF08A');
+        tGrad.addColorStop(0.5, '#F59E0B');
+        tGrad.addColorStop(1, '#B45309');
+      } else {
+        tGrad.addColorStop(0, hovered ? '#6B3819' : '#4A2511');
+        tGrad.addColorStop(1, '#261207');
+      }
+      ctx.fillStyle = tGrad;
       ctx.beginPath();
-      ctx.roundRect(tx, y, 110, 32, [6, 6, 0, 0]);
+      ctx.roundRect(tx, y, 110, 32, [8, 8, 0, 0]);
       ctx.fill();
-      ctx.strokeStyle = isAct ? '#E0F2FE' : '#475569';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = isAct ? '#FEF9C3' : '#78350F';
+      ctx.lineWidth = isAct ? 2 : 1.4;
       ctx.stroke();
 
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillStyle = isAct ? '#0F172A' : '#CBD5E1';
-      ctx.textAlign = 'center';
-      ctx.fillText(t.label, tx + 55, y + 21);
+      drawOutlinedText(ctx, t.label, tx + 55, y + 18, {
+        font: `800 12.5px ${GUNNY_FONT}`,
+        fill: isAct ? '#FFFFFF' : '#FDE68A',
+        stroke: '#2B180A',
+        lineWidth: 2.5,
+        align: 'center',
+        baseline: 'middle'
+      });
     });
 
     // VÀNG HIỆN CÓ GÓC PHẢI
-    this.assetManager.drawIcon(ctx, 'gold_coin', x + colW - 130, y + 4, 24, 24);
-    ctx.font = 'bold 15px Impact, sans-serif';
-    ctx.fillStyle = '#FDE047';
-    ctx.textAlign = 'left';
-    ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 3;
-    ctx.strokeText(`${prof.gold.toLocaleString()} Vàng`, x + colW - 100, y + 22);
-    ctx.fillText(`${prof.gold.toLocaleString()} Vàng`, x + colW - 100, y + 22);
+    this.assetManager.drawIcon(ctx, 'gold_coin', x + colW - 134, y + 3, 24, 24);
+    drawOutlinedText(ctx, `${prof.gold.toLocaleString()} Vàng`, x + colW - 104, y + 21, {
+      font: `800 15px ${GUNNY_NUM_FONT}`,
+      fill: '#FDE047',
+      stroke: '#2B180A',
+      lineWidth: 3
+    });
 
-    // 2. KHUNG KHO ĐỒ LƯỚI 7x7 (49 Ô)
+    // 2. KHUNG KHO ĐỒ LƯỚI 7x7 (49 Ô / Trang)
     const gridY = y + 36;
     const gridH = 340;
-    ctx.fillStyle = '#0F172A';
-    ctx.beginPath();
-    ctx.roundRect(x, gridY, colW, gridH, 8);
-    ctx.fill();
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    drawBeveledPanel(ctx, x, gridY, colW, gridH, { theme: 'dark_wood', radius: 10, borderWidth: 4 });
 
     const cellSize = 42;
     const gap = 5;
     const gridStartX = x + 16;
-    const gridStartY = gridY + 16;
+    const gridStartY = gridY + 14;
 
-    // Lấy danh sách item tương ứng tab
     let itemsToRender: (EquipmentItem | GemItem | ConsumableItem)[] = [];
-    if (this.activeTab === 'equip') itemsToRender = prof.inventoryEquipment;
+    if (this.activeTab === 'equip') itemsToRender = this.getFilteredEquipment();
     else if (this.activeTab === 'gems') itemsToRender = prof.inventoryGems;
     else itemsToRender = prof.inventoryConsumables;
 
+    const totalPages = Math.max(1, Math.ceil(itemsToRender.length / CELLS_PER_PAGE));
+    this.gridPage = Math.max(0, Math.min(totalPages - 1, this.gridPage));
+
     for (let row = 0; row < 7; row++) {
       for (let col = 0; col < 7; col++) {
-        const slotIdx = row * 7 + col;
+        const slotIdx = this.gridPage * CELLS_PER_PAGE + row * 7 + col;
         const cx = gridStartX + col * (cellSize + gap);
         const cy = gridStartY + row * (cellSize + gap);
         const item = itemsToRender[slotIdx];
+        const hovered = this.isHover(cx, cy, cellSize, cellSize);
 
-        // Ô rỗng
-        ctx.fillStyle = '#1E293B';
+        // Rãnh ô đồ gỗ sẫm
+        ctx.fillStyle = hovered ? '#3B1E0E' : '#1E0F07';
         ctx.beginPath();
-        ctx.roundRect(cx, cy, cellSize, cellSize, 5);
+        ctx.roundRect(cx, cy, cellSize, cellSize, 6);
         ctx.fill();
-        ctx.strokeStyle = '#334155';
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = hovered ? '#FACC15' : '#5C2E14';
+        ctx.lineWidth = hovered ? 1.8 : 1.2;
         ctx.stroke();
 
         if (item) {
-          const isSelected = this.selectedItem && 'id' in item && item.id === (this.selectedItem as any).id;
+          const isSelected = this.selectedItem?.id === item.id;
           if (isSelected) {
-            ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+            ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
             ctx.fill();
-            ctx.strokeStyle = '#38BDF8';
-            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#FEF08A';
+            ctx.lineWidth = 2.5;
             ctx.stroke();
           }
 
           if ('category' in item) {
-            // Là Ngọc: vẽ icon theo category (atk, def, stat)
             this.assetManager.drawIcon(ctx, `gem_${item.category}`, cx + 4, cy + 4, cellSize - 8, cellSize - 8);
-            // Cấp ngọc
-            ctx.font = 'bold 10px Impact, sans-serif';
-            ctx.fillStyle = '#FFFFFF';
-            ctx.textAlign = 'right';
-            ctx.strokeStyle = '#2B180A';
-            ctx.lineWidth = 2;
-            ctx.strokeText(`Lv${item.level}`, cx + cellSize - 2, cy + cellSize - 2);
-            ctx.fillText(`Lv${item.level}`, cx + cellSize - 2, cy + cellSize - 2);
+            drawOutlinedText(ctx, `Lv${item.level}`, cx + cellSize - 3, cy + cellSize - 3, {
+              font: `800 10px ${GUNNY_NUM_FONT}`,
+              fill: '#FFFFFF',
+              stroke: '#2B180A',
+              lineWidth: 2,
+              align: 'right'
+            });
           } else if ('enhanceLevel' in item) {
-            // Là Trang bị: vẽ icon SVG trang bị thực tế bóng kính
             const iconKey = this.getEquipmentIcon(item);
             this.assetManager.drawIcon(ctx, iconKey, cx + 4, cy + 4, cellSize - 8, cellSize - 8);
 
-            // Viền phẩm chất trang bị
-            ctx.strokeStyle = this.getQualityColor(item.quality);
+            ctx.strokeStyle = isSelected ? '#FEF08A' : this.getQualityColor(item.quality);
             ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.roundRect(cx, cy, cellSize, cellSize, 5);
+            ctx.roundRect(cx, cy, cellSize, cellSize, 6);
             ctx.stroke();
 
-            // Cấp cường hóa +X góc trên phải viền đen sắc nét
             if (item.enhanceLevel > 0) {
-              ctx.font = 'bold 11px Impact, "Arial Black", sans-serif';
-              ctx.textAlign = 'right';
-              ctx.strokeStyle = '#2B180A';
-              ctx.lineWidth = 2.5;
-              ctx.strokeText(`+${item.enhanceLevel}`, cx + cellSize - 2, cy + 11);
-              ctx.fillStyle = '#FACC15';
-              ctx.fillText(`+${item.enhanceLevel}`, cx + cellSize - 2, cy + 11);
+              drawOutlinedText(ctx, `+${item.enhanceLevel}`, cx + cellSize - 2, cy + 12, {
+                font: `800 11px ${GUNNY_NUM_FONT}`,
+                fill: '#FACC15',
+                stroke: '#2B180A',
+                lineWidth: 2.5,
+                align: 'right'
+              });
+            }
+            if (item.locked) {
+              drawOutlinedText(ctx, 'K', cx + 4, cy + 12, {
+                font: `800 9.5px ${GUNNY_NUM_FONT}`,
+                fill: '#FCA5A5',
+                stroke: '#2B180A',
+                lineWidth: 2
+              });
             }
           } else if ('count' in item) {
-            // Đạo cụ rèn: vẽ icon chuẩn xác theo phân loại
             const iconKey = this.getConsumableIcon(item);
             this.assetManager.drawIcon(ctx, iconKey, cx + 4, cy + 4, cellSize - 8, cellSize - 8);
-            // Số lượng
-            ctx.font = 'bold 11px Impact, "Arial Black", sans-serif';
-            ctx.fillStyle = '#FFFFFF';
-            ctx.textAlign = 'right';
-            ctx.strokeStyle = '#2B180A';
-            ctx.lineWidth = 2.5;
-            ctx.strokeText(`x${item.count}`, cx + cellSize - 2, cy + cellSize - 2);
-            ctx.fillText(`x${item.count}`, cx + cellSize - 2, cy + cellSize - 2);
+            drawOutlinedText(ctx, `x${item.count}`, cx + cellSize - 2, cy + cellSize - 3, {
+              font: `800 11px ${GUNNY_NUM_FONT}`,
+              fill: '#FFFFFF',
+              stroke: '#2B180A',
+              lineWidth: 2.5,
+              align: 'right'
+            });
           }
         }
       }
     }
 
+    // Bộ lọc nhanh cho Tab Trang Bị + Phân trang & Số lượng ở đáy khung lưới
+    const pgY = gridY + gridH - 28;
+    if (this.activeTab === 'equip') {
+      const filters: { id: 'all' | 'weapon' | 'armor' | 'accessory'; label: string }[] = [
+        { id: 'all', label: 'Tất cả' },
+        { id: 'weapon', label: 'Vũ khí' },
+        { id: 'armor', label: 'Giáp' },
+        { id: 'accessory', label: 'Trang sức' }
+      ];
+      filters.forEach((f, idx) => {
+        const fx = x + 14 + idx * 56;
+        const active = this.equipFilter === f.id;
+        drawGlossyButton(ctx, fx, pgY, 52, 20, {
+          theme: active ? 'orange' : 'slate',
+          label: f.label,
+          hovered: this.isHover(fx, pgY, 52, 20),
+          fontSize: 9.5,
+          radius: 4
+        });
+      });
+    }
+
+    drawGlossyButton(ctx, x + 360, pgY, 26, 20, {
+      theme: this.gridPage > 0 ? 'orange' : 'disabled',
+      label: '◀',
+      hovered: this.gridPage > 0 && this.isHover(x + 360, pgY, 26, 20),
+      fontSize: 10,
+      radius: 4
+    });
+    drawOutlinedText(ctx, `${this.gridPage + 1}/${totalPages}`, x + 402, pgY + 11, {
+      font: `800 11px ${GUNNY_NUM_FONT}`,
+      fill: '#FEF08A',
+      stroke: '#2B180A',
+      lineWidth: 2,
+      align: 'center',
+      baseline: 'middle'
+    });
+    drawGlossyButton(ctx, x + 418, pgY, 26, 20, {
+      theme: this.gridPage < totalPages - 1 ? 'orange' : 'disabled',
+      label: '▶',
+      hovered: this.gridPage < totalPages - 1 && this.isHover(x + 418, pgY, 26, 20),
+      fontSize: 10,
+      radius: 4
+    });
+
+    drawOutlinedText(ctx, `Kho: ${itemsToRender.length} vật phẩm`, x + 350, pgY + 14, {
+      font: `700 11px ${GUNNY_FONT}`,
+      fill: '#FDE68A',
+      stroke: '#2B180A',
+      lineWidth: 2,
+      align: 'right'
+    });
+
     // 3. KHUNG CHI TIẾT ITEM & NÚT THAO TÁC BÊN DƯỚI
     const detailY = gridY + gridH + 12;
-    const detailH = 120;
-    ctx.fillStyle = '#0F172A';
-    ctx.beginPath();
-    ctx.roundRect(x, detailY, colW, detailH, 8);
-    ctx.fill();
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    const detailH = 124;
+    drawBeveledPanel(ctx, x, detailY, colW, detailH, { theme: 'parchment', radius: 10, borderWidth: 4 });
 
     if (this.selectedItem) {
       const it = this.selectedItem;
-
-      // Khung icon preview lớn 64x64 bóng kính bên trái
-      const prevX = x + 12;
-      const prevY = detailY + 12;
+      const prevX = x + 14;
+      const prevY = detailY + 14;
       const prevSize = 64;
 
-      ctx.fillStyle = '#1E293B';
+      const itemQualityColor = 'quality' in it ? this.getQualityColor(it.quality) : null;
+
+      ctx.fillStyle = '#2B180A';
       ctx.beginPath();
       ctx.roundRect(prevX, prevY, prevSize, prevSize, 8);
       ctx.fill();
-      ctx.strokeStyle = 'quality' in it ? this.getQualityColor((it as any).quality) : '#F59E0B';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = itemQualityColor ?? '#D97706';
+      ctx.lineWidth = 2.2;
       ctx.stroke();
 
-      // Vẽ Icon tương ứng vào ô preview lớn
       let iconKey = '';
-      if ('category' in it) {
-        iconKey = `gem_${it.category}`;
-      } else if ('enhanceLevel' in it) {
-        iconKey = this.getEquipmentIcon(it as EquipmentItem);
-      } else if ('count' in it) {
-        iconKey = this.getConsumableIcon(it as ConsumableItem);
-      }
+      if ('category' in it) iconKey = `gem_${it.category}`;
+      else if ('enhanceLevel' in it) iconKey = this.getEquipmentIcon(it as EquipmentItem);
+      else if ('count' in it) iconKey = this.getConsumableIcon(it as ConsumableItem);
       if (iconKey) {
         this.assetManager.drawIcon(ctx, iconKey, prevX + 6, prevY + 6, prevSize - 12, prevSize - 12);
       }
 
-      // Cấp cường hóa trên ô preview nếu có
       if ('enhanceLevel' in it && (it as EquipmentItem).enhanceLevel > 0) {
-        ctx.font = 'bold 13px Impact, "Arial Black", sans-serif';
-        ctx.textAlign = 'right';
-        ctx.strokeStyle = '#2B180A';
-        ctx.lineWidth = 3;
-        ctx.strokeText(`+${(it as EquipmentItem).enhanceLevel}`, prevX + prevSize - 4, prevY + 14);
-        ctx.fillStyle = '#FACC15';
-        ctx.fillText(`+${(it as EquipmentItem).enhanceLevel}`, prevX + prevSize - 4, prevY + 14);
+        drawOutlinedText(ctx, `+${(it as EquipmentItem).enhanceLevel}`, prevX + prevSize - 4, prevY + 15, {
+          font: `800 13px ${GUNNY_NUM_FONT}`,
+          fill: '#FACC15',
+          stroke: '#2B180A',
+          lineWidth: 3,
+          align: 'right'
+        });
       }
 
-      // Tên vật phẩm & cấp
       const textX = prevX + prevSize + 14;
-      ctx.font = 'bold 15px Impact, "Arial Black", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillStyle = 'quality' in it ? this.getQualityColor((it as any).quality) : '#FACC15';
       let title = it.name;
       if ('enhanceLevel' in it && (it as EquipmentItem).enhanceLevel > 0) {
         title += ` (+${(it as EquipmentItem).enhanceLevel})`;
       }
-      ctx.fillText(title, textX, detailY + 26);
+      drawOutlinedText(ctx, title, textX, detailY + 28, {
+        font: `800 15px ${GUNNY_FONT}`,
+        fill: itemQualityColor ?? '#B45309',
+        stroke: '#2B180A',
+        lineWidth: 2.5
+      });
 
-      // Chỉ số trang bị / hiệu ứng ngọc / số lượng đạo cụ
-      ctx.font = '12px sans-serif';
+      ctx.font = `700 12px ${GUNNY_FONT}`;
+      ctx.textAlign = 'left';
       if ('baseStats' in it) {
         const eq = it as EquipmentItem;
         const statParts: string[] = [];
@@ -492,165 +990,161 @@ export class InventoryUI {
         if (eq.baseStats.def) statParts.push(`Thủ: +${eq.baseStats.def}`);
         if (eq.baseStats.agi) statParts.push(`Nhanh: +${eq.baseStats.agi}`);
         if (eq.baseStats.luk) statParts.push(`May: +${eq.baseStats.luk}`);
-        ctx.fillStyle = '#38BDF8';
-        ctx.fillText(statParts.slice(0, 3).join('  |  '), textX, detailY + 46);
+        ctx.fillStyle = '#0369A1';
+        ctx.fillText(statParts.slice(0, 3).join('  |  '), textX, detailY + 48);
         if (statParts.length > 3) {
-          ctx.fillStyle = '#818CF8';
-          ctx.fillText(statParts.slice(3).join('  |  '), textX, detailY + 64);
+          ctx.fillStyle = '#7E22CE';
+          ctx.fillText(statParts.slice(3).join('  |  '), textX, detailY + 66);
+        }
+
+        // So sánh với trang bị đang mặc cùng slot (Compare side-by-side)
+        if (!this.selectedSlot) {
+          const equippedSame = this.store.profile.equipped[eq.slot];
+          if (equippedSame) {
+            const multNew = 1 + eq.enhanceLevel * 0.1;
+            const multOld = 1 + equippedSame.enhanceLevel * 0.1;
+            const dDmg = Math.round((eq.baseStats.dmg ?? 0) * multNew) - Math.round((equippedSame.baseStats.dmg ?? 0) * multOld);
+            const dArm = Math.round((eq.baseStats.arm ?? 0) * multNew) - Math.round((equippedSame.baseStats.arm ?? 0) * multOld);
+            const dHp = Math.round((eq.baseStats.hp ?? 0) * multNew) - Math.round((equippedSame.baseStats.hp ?? 0) * multOld);
+            const diffs: string[] = [];
+            if (dDmg !== 0) diffs.push(`${dDmg > 0 ? '+' : ''}${dDmg} DMG`);
+            if (dArm !== 0) diffs.push(`${dArm > 0 ? '+' : ''}${dArm} ARM`);
+            if (dHp !== 0) diffs.push(`${dHp > 0 ? '+' : ''}${dHp} HP`);
+            if (diffs.length > 0) {
+              ctx.font = `800 11px ${GUNNY_FONT}`;
+              ctx.fillStyle = dDmg + dArm + dHp >= 0 ? '#15803D' : '#DC2626';
+              ctx.fillText(`So sánh: ${diffs.join('  ')}`, textX, detailY + 80);
+            }
+          }
         }
       } else if ('procChance' in it) {
         const gem = it as GemItem;
-        ctx.fillStyle = '#38BDF8';
-        ctx.fillText(`Cấp: Lv${gem.level}  |  Tỉ lệ: ${Math.round(gem.procChance * 100)}%  |  Giá trị: +${gem.value}`, textX, detailY + 46);
+        ctx.fillStyle = '#0369A1';
+        ctx.fillText(`Cấp: Lv${gem.level}  |  Tỉ lệ: ${Math.round(gem.procChance * 100)}%  |  Giá trị: +${gem.value}`, textX, detailY + 48);
       } else if ('count' in it) {
         const cons = it as ConsumableItem;
-        ctx.fillStyle = '#38BDF8';
-        ctx.fillText(`Số lượng sở hữu: x${cons.count}`, textX, detailY + 46);
+        ctx.fillStyle = '#0369A1';
+        ctx.fillText(`Số lượng sở hữu: x${cons.count}`, textX, detailY + 48);
       }
 
-      // Mô tả vật phẩm
-      ctx.font = '11px sans-serif';
-      ctx.fillStyle = '#94A3B8';
-      ctx.fillText(it.description, textX, detailY + 88);
+      ctx.font = `600 11px ${GUNNY_FONT}`;
+      ctx.fillStyle = '#78350F';
+      ctx.fillText(it.description, textX, detailY + 92);
 
-      // Nếu là trang bị trong kho: có nút "MẶC"
+      // Nút MẶC ĐỒ / THÁO ĐỒ + KHÓA ĐỒ + PHÂN RÃ
+      const bx = x + colW - 100 - 14;
+      const by = detailY + 14;
       if ('enhanceLevel' in it && !this.selectedSlot) {
-        const btnW = 100;
-        const btnH = 34;
-        const bx = x + colW - btnW - 14;
-        const by = detailY + 18;
-
-        const mackGrad = ctx.createLinearGradient(bx, by, bx, by + btnH);
-        mackGrad.addColorStop(0, '#4ADE80');
-        mackGrad.addColorStop(0.5, '#22C55E');
-        mackGrad.addColorStop(1, '#15803D');
-        ctx.fillStyle = mackGrad;
-        ctx.beginPath();
-        ctx.roundRect(bx, by, btnW, btnH, 6);
-        ctx.fill();
-        ctx.strokeStyle = '#2B180A';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        ctx.font = 'bold 13px Impact, "Arial Black", sans-serif';
-        ctx.fillStyle = '#FFFFFF';
-        ctx.textAlign = 'center';
-        ctx.strokeStyle = '#14532D';
-        ctx.lineWidth = 2;
-        ctx.strokeText('MẶC ĐỒ', bx + btnW / 2, by + 22);
-        ctx.fillText('MẶC ĐỒ', bx + btnW / 2, by + 22);
+        drawGlossyButton(ctx, bx, by, 100, 32, {
+          theme: 'green',
+          label: 'MẶC ĐỒ',
+          hovered: this.isHover(bx, by, 100, 32),
+          fontSize: 12.5,
+          radius: 7
+        });
       } else if (this.selectedSlot) {
-        // Nếu là trang bị đang mặc trên người: có nút "THÁO ĐỒ"
-        const btnW = 100;
-        const btnH = 34;
-        const bx = x + colW - btnW - 14;
-        const by = detailY + 18;
-
-        const thaoGrad = ctx.createLinearGradient(bx, by, bx, by + btnH);
-        thaoGrad.addColorStop(0, '#F87171');
-        thaoGrad.addColorStop(0.5, '#EF4444');
-        thaoGrad.addColorStop(1, '#B91C1C');
-        ctx.fillStyle = thaoGrad;
-        ctx.beginPath();
-        ctx.roundRect(bx, by, btnW, btnH, 6);
-        ctx.fill();
-        ctx.strokeStyle = '#2B180A';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        ctx.font = 'bold 13px Impact, "Arial Black", sans-serif';
-        ctx.fillStyle = '#FFFFFF';
-        ctx.textAlign = 'center';
-        ctx.strokeStyle = '#7F1D1D';
-        ctx.lineWidth = 2;
-        ctx.strokeText('THÁO ĐỒ', bx + btnW / 2, by + 22);
-        ctx.fillText('THÁO ĐỒ', bx + btnW / 2, by + 22);
+        drawGlossyButton(ctx, bx, by, 100, 32, {
+          theme: 'red',
+          label: 'THÁO ĐỒ',
+          hovered: this.isHover(bx, by, 100, 32),
+          fontSize: 12.5,
+          radius: 7
+        });
+      }
+      if ('enhanceLevel' in it) {
+        const eq = it as EquipmentItem;
+        drawGlossyButton(ctx, bx, by + 36, 100, 24, {
+          theme: eq.locked ? 'orange' : 'slate',
+          label: eq.locked ? 'MỞ KHÓA' : 'KHÓA ĐỒ',
+          hovered: this.isHover(bx, by + 36, 100, 24),
+          fontSize: 10.5,
+          radius: 6
+        });
+        if (!this.selectedSlot) {
+          drawGlossyButton(ctx, bx, by + 64, 100, 24, {
+            theme: eq.locked ? 'disabled' : 'red',
+            label: 'PHÂN RÃ',
+            hovered: !eq.locked && this.isHover(bx, by + 64, 100, 24),
+            fontSize: 10.5,
+            radius: 6
+          });
+        }
       }
     } else {
-      ctx.font = '13px sans-serif';
-      ctx.fillStyle = '#64748B';
+      ctx.font = `700 13px ${GUNNY_FONT}`;
+      ctx.fillStyle = '#92400E';
       ctx.textAlign = 'center';
-      ctx.fillText('Chọn một vật phẩm bất kỳ để xem thông tin chi tiết', x + colW / 2, detailY + 65);
+      ctx.fillText('Chọn hoặc nhấp đúp một vật phẩm để mặc / tháo / phân rã', x + colW / 2, detailY + 66);
+    }
+
+    if (this.feedbackText && Date.now() < this.feedbackUntil) {
+      drawOutlinedText(ctx, this.feedbackText, x + colW / 2, detailY + detailH - 8, {
+        font: `800 11.5px ${GUNNY_FONT}`,
+        fill: '#16A34A',
+        stroke: '#FFFBEB',
+        lineWidth: 2,
+        align: 'center'
+      });
     }
   }
 
-  /**
-   * Vẽ nhân vật Chibi live preview có VÒNG SÁNG CƯỜNG HÓA (+7 đến +12)
-   */
-  private renderChibiPreview(ctx: CanvasRenderingContext2D, x: number, y: number, enhanceLevel: number): void {
-    ctx.save();
-
-    // VÒNG SÁNG CƯỜNG HÓA CHUẨN GUNNY (Visual Aura)
-    if (enhanceLevel >= 12) {
-      // Vòng sáng Kim Hoàng / Đỏ Rực xoay quanh
-      const time = Date.now() / 400;
-      ctx.beginPath();
-      ctx.ellipse(x, y + 10, 48, 22, time, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.ellipse(x, y + 10, 42, 18, -time, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    } else if (enhanceLevel >= 10) {
-      // Hào quang vàng cam có hạt sáng
-      ctx.beginPath();
-      ctx.arc(x, y, 40, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.2)';
-      ctx.fill();
-      ctx.strokeStyle = '#F59E0B';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    } else if (enhanceLevel >= 7) {
-      // Hào quang xanh lam nhẹ
-      ctx.beginPath();
-      ctx.arc(x, y, 36, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.15)';
-      ctx.fill();
-      ctx.strokeStyle = '#38BDF8';
-      ctx.lineWidth = 2;
-      ctx.stroke();
+  private renderHoverTooltip(ctx: CanvasRenderingContext2D, px: number, py: number): void {
+    const prof = this.store.profile;
+    // Check 8 slots
+    for (const s of this.getEquipSlotsLayout(px + 20, py + 52, 390)) {
+      if (this.isHover(s.sx, s.sy, 48, 48)) {
+        const eq = prof.equipped[s.slot];
+        if (eq) {
+          const openSocks = eq.sockets.filter((sk) => sk.isOpen).length;
+          drawTooltip(
+            ctx,
+            this.hoverX,
+            this.hoverY,
+            `${eq.name}${eq.enhanceLevel > 0 ? ` (+${eq.enhanceLevel})` : ''}`,
+            [eq.description, `Lỗ khảm: ${openSocks}/${eq.sockets.length} mở • Click đúp để tháo`],
+            VIEWPORT_WIDTH,
+            VIEWPORT_HEIGHT
+          );
+          return;
+        }
+      }
     }
 
-    // Vẽ Chibi
-    ctx.beginPath();
-    ctx.arc(x, y, 22, 0, Math.PI * 2);
-    ctx.fillStyle = '#FED7AA';
-    ctx.fill();
-    ctx.strokeStyle = '#7C2D12';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
+    // Check 7x7 grid
+    let list: (EquipmentItem | GemItem | ConsumableItem)[] = [];
+    if (this.activeTab === 'equip') list = this.getFilteredEquipment();
+    else if (this.activeTab === 'gems') list = prof.inventoryGems;
+    else list = prof.inventoryConsumables;
 
-    // Mũ Chibi màu đỏ
-    ctx.beginPath();
-    ctx.arc(x, y - 5, 22, Math.PI, 0, false);
-    ctx.fillStyle = '#EF4444';
-    ctx.fill();
-    ctx.stroke();
-
-    // Mắt to tròn đen
-    ctx.beginPath();
-    ctx.arc(x + 5, y, 4, 0, Math.PI * 2);
-    ctx.fillStyle = '#0F172A';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(x + 6, y - 1, 1.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fill();
-
-    ctx.restore();
+    const gridStartX = px + 440 + 16;
+    const gridStartY = py + 52 + 36 + 14;
+    for (let row = 0; row < 7; row++) {
+      for (let col = 0; col < 7; col++) {
+        const idx = this.gridPage * CELLS_PER_PAGE + row * 7 + col;
+        const item = list[idx];
+        if (!item) continue;
+        const cx = gridStartX + col * 47;
+        const cy = gridStartY + row * 47;
+        if (this.isHover(cx, cy, 42, 42)) {
+          drawTooltip(ctx, this.hoverX, this.hoverY, item.name, [item.description], VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+          return;
+        }
+      }
+    }
   }
 
   private getQualityColor(quality: string): string {
     switch (quality) {
-      case 'uncommon': return '#22C55E';
-      case 'rare': return '#38BDF8';
-      case 'epic': return '#C084FC';
-      case 'legendary': return '#F59E0B';
-      default: return '#E2E8F0';
+      case 'uncommon':
+        return '#16A34A';
+      case 'rare':
+        return '#0284C7';
+      case 'epic':
+        return '#9333EA';
+      case 'legendary':
+        return '#F59E0B';
+      default:
+        return '#E2E8F0';
     }
   }
 
@@ -660,47 +1154,33 @@ export class InventoryUI {
     const px = (VIEWPORT_WIDTH - pw) / 2;
     const py = (VIEWPORT_HEIGHT - ph) / 2;
 
-    // Click nút đóng (X)
     const closeX = px + pw - 42;
-    const closeY = py + 14;
-    if (screenX >= closeX && screenX <= closeX + 28 && screenY >= closeY && screenY <= closeY + 28) {
-      return false; // Đóng popup
+    const closeY = py + 12;
+    if (screenX >= closeX && screenX <= closeX + 30 && screenY >= closeY && screenY <= closeY + 30) {
+      return false;
     }
 
-    // Click chuyển tab
     const tabStartX = px + 440;
     for (let i = 0; i < 3; i++) {
       const tx = tabStartX + i * 115;
       if (screenX >= tx && screenX <= tx + 110 && screenY >= py + 52 && screenY <= py + 84) {
         const tabIds: ('equip' | 'gems' | 'consumables')[] = ['equip', 'gems', 'consumables'];
         this.activeTab = tabIds[i];
+        this.gridPage = 0;
         this.selectedItem = null;
         this.selectedSlot = null;
         return true;
       }
     }
 
-    // Click vào 8 ô trang bị bên trái
-    const boxW = 400;
-    const slots: { slot: EquipSlot; sx: number; sy: number }[] = [
-      { slot: 'hat', sx: px + 24 + 16, sy: py + 52 + 60 },
-      { slot: 'cloth', sx: px + 24 + 16, sy: py + 52 + 120 },
-      { slot: 'wing', sx: px + 24 + 16, sy: py + 52 + 180 },
-      { slot: 'ring1', sx: px + 24 + 76, sy: py + 52 + 195 },
-      { slot: 'weapon', sx: px + 24 + boxW - 66, sy: py + 52 + 60 },
-      { slot: 'bracelet1', sx: px + 24 + boxW - 66, sy: py + 52 + 120 },
-      { slot: 'bracelet2', sx: px + 24 + boxW - 66, sy: py + 52 + 180 },
-      { slot: 'ring2', sx: px + 24 + boxW - 126, sy: py + 52 + 195 }
-    ];
-
+    const slots = this.getEquipSlotsLayout(px + 20, py + 52, 390);
     for (const s of slots) {
       if (screenX >= s.sx && screenX <= s.sx + 48 && screenY >= s.sy && screenY <= s.sy + 48) {
         const eq = this.store.profile.equipped[s.slot];
         if (eq) {
           const now = Date.now();
           if (this.selectedSlot === s.slot && now - this.lastClickTime < 350) {
-            // Double click tháo đồ
-            this.store.unequipItem(s.slot);
+            this.runWithCpDelta(() => this.store.unequipItem(s.slot));
             this.selectedItem = null;
             this.selectedSlot = null;
           } else {
@@ -713,9 +1193,37 @@ export class InventoryUI {
       }
     }
 
-    // Click chọn item trong lưới 7x7
+    // Click phân trang & lọc kho đồ 7x7
+    const pgY = py + 52 + 36 + 340 - 28;
+    if (this.activeTab === 'equip') {
+      const filters: ('all' | 'weapon' | 'armor' | 'accessory')[] = ['all', 'weapon', 'armor', 'accessory'];
+      for (let idx = 0; idx < filters.length; idx++) {
+        const fx = px + 440 + 14 + idx * 56;
+        if (isPointInRect(screenX, screenY, fx, pgY, 52, 20)) {
+          this.equipFilter = filters[idx];
+          this.gridPage = 0;
+          return true;
+        }
+      }
+    }
+
+    let activeListLen = 0;
+    if (this.activeTab === 'equip') activeListLen = this.getFilteredEquipment().length;
+    else if (this.activeTab === 'gems') activeListLen = this.store.profile.inventoryGems.length;
+    else activeListLen = this.store.profile.inventoryConsumables.length;
+    const totalPages = Math.max(1, Math.ceil(activeListLen / CELLS_PER_PAGE));
+
+    if (isPointInRect(screenX, screenY, px + 440 + 360, pgY, 26, 20)) {
+      this.gridPage = Math.max(0, this.gridPage - 1);
+      return true;
+    }
+    if (isPointInRect(screenX, screenY, px + 440 + 418, pgY, 26, 20)) {
+      this.gridPage = Math.min(totalPages - 1, this.gridPage + 1);
+      return true;
+    }
+
     const gridStartX = px + 440 + 16;
-    const gridStartY = py + 52 + 36 + 16;
+    const gridStartY = py + 52 + 36 + 14;
     const cellSize = 42;
     const gap = 5;
 
@@ -725,17 +1233,16 @@ export class InventoryUI {
         const cy = gridStartY + row * (cellSize + gap);
 
         if (screenX >= cx && screenX <= cx + cellSize && screenY >= cy && screenY <= cy + cellSize) {
-          const idx = row * 7 + col;
+          const idx = this.gridPage * CELLS_PER_PAGE + row * 7 + col;
           let list: (EquipmentItem | GemItem | ConsumableItem)[] = [];
-          if (this.activeTab === 'equip') list = this.store.profile.inventoryEquipment;
+          if (this.activeTab === 'equip') list = this.getFilteredEquipment();
           else if (this.activeTab === 'gems') list = this.store.profile.inventoryGems;
           else list = this.store.profile.inventoryConsumables;
 
           if (list[idx]) {
             const now = Date.now();
             if (this.selectedItem?.id === list[idx].id && 'enhanceLevel' in list[idx] && now - this.lastClickTime < 350) {
-              // Double click mặc đồ nhanh
-              this.store.equipItem(list[idx] as EquipmentItem);
+              this.runWithCpDelta(() => this.store.equipItem(list[idx] as EquipmentItem));
               this.selectedItem = null;
               this.selectedSlot = null;
             } else {
@@ -749,31 +1256,51 @@ export class InventoryUI {
       }
     }
 
-    // Click nút "MẶC ĐỒ" nếu đang chọn trang bị trong kho
     if (this.selectedItem && 'enhanceLevel' in this.selectedItem && !this.selectedSlot) {
       const detailY = py + 52 + 36 + 340 + 12;
       const bx = px + 440 + 480 - 100 - 14;
-      const by = detailY + 18;
-      if (screenX >= bx && screenX <= bx + 100 && screenY >= by && screenY <= by + 34) {
-        this.store.equipItem(this.selectedItem as EquipmentItem);
+      const by = detailY + 14;
+      if (screenX >= bx && screenX <= bx + 100 && screenY >= by && screenY <= by + 32) {
+        this.runWithCpDelta(() => this.store.equipItem(this.selectedItem as EquipmentItem));
         this.selectedItem = null;
+        return true;
+      }
+      if (isPointInRect(screenX, screenY, bx, by + 64, 100, 24)) {
+        const res = this.store.salvageEquipment(this.selectedItem.id);
+        this.feedbackText = res.message;
+        this.feedbackUntil = Date.now() + 2200;
+        if (res.success) {
+          this.selectedItem = null;
+        }
         return true;
       }
     }
 
-    // Click nút "THÁO ĐỒ" nếu đang chọn trang bị trên người
     if (this.selectedSlot) {
       const detailY = py + 52 + 36 + 340 + 12;
       const bx = px + 440 + 480 - 100 - 14;
-      const by = detailY + 18;
-      if (screenX >= bx && screenX <= bx + 100 && screenY >= by && screenY <= by + 34) {
-        this.store.unequipItem(this.selectedSlot);
+      const by = detailY + 14;
+      if (screenX >= bx && screenX <= bx + 100 && screenY >= by && screenY <= by + 32) {
+        if (this.selectedSlot) {
+          const slot = this.selectedSlot;
+          this.runWithCpDelta(() => this.store.unequipItem(slot));
+        }
         this.selectedItem = null;
         this.selectedSlot = null;
         return true;
       }
     }
 
-    return true; // Vẫn đang mở popup
+    if (this.selectedItem && 'enhanceLevel' in this.selectedItem) {
+      const detailY = py + 52 + 36 + 340 + 12;
+      const bx = px + 440 + 480 - 100 - 14;
+      const by = detailY + 14 + 36;
+      if (isPointInRect(screenX, screenY, bx, by, 100, 24)) {
+        this.store.toggleItemLock(this.selectedItem.id);
+        return true;
+      }
+    }
+
+    return true;
   }
 }

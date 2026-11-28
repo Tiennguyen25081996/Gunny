@@ -72,4 +72,18 @@ describe('Hệ thống Quản lý Delay Queue chuẩn Gunny (TurnManager)', () =
     tm.nextTurn(emptyCombo, false);
     expect(chars[0].delay).toBe(95);
   });
+
+  it('applySyncedTurn đồng bộ đúng lượt của người chơi 2 và reset đồng hồ lượt', () => {
+    const chars = createMockCharacters();
+    const tm = new TurnManager(chars);
+    tm.turnTimer = 3;
+    chars[1].stamina = 40;
+
+    const synced = tm.applySyncedTurn('c2', { speed: 2.5, direction: -1 });
+    expect(synced?.id).toBe('c2');
+    expect(tm.getActiveCharacter().id).toBe('c2');
+    expect(tm.turnTimer).toBeGreaterThanOrEqual(20);
+    expect(tm.wind.speed).toBe(2.5);
+    expect(chars[1].stamina).toBe(chars[1].maxStamina);
+  });
 });

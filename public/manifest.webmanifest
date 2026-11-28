@@ -1,0 +1,19 @@
+{
+  "name": "Gunny Classic Web",
+  "short_name": "Gunny",
+  "description": "Game bắn súng tọa độ DDTank chuẩn Gunny PC, chơi mượt trên mọi màn hình PC, Tablet và Mobile.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090d16",
+  "theme_color": "#78350f",
+  "icons": [
+    {
+      "src": "/icon-app.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

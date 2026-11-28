@@ -73,10 +73,19 @@ export class Terrain {
     ctx.ellipse(cx, cy, radiusX, ry, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 2. Vẽ viền cháy xém dày 5px xung quanh miệng hố
+    // 2. Vẽ viền ám khói & cháy xém 2 lớp chuẩn Gunny
     ctx.globalCompositeOperation = 'source-atop';
+
+    // Lớp ngoài: vùng đất bị nung sẫm rộng hơn
+    ctx.lineWidth = 11;
+    ctx.strokeStyle = 'rgba(54, 30, 16, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, radiusX + 2, ry + 2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Lớp trong: viền than đen cháy xém sắc nét
     ctx.lineWidth = 5;
-    ctx.strokeStyle = '#271710'; // Màu cháy xém
+    ctx.strokeStyle = '#1E1008';
     ctx.beginPath();
     ctx.ellipse(cx, cy, radiusX + 1, ry + 1, 0, 0, Math.PI * 2);
     ctx.stroke();

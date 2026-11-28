@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { PlayerStore } from '../src/systems/PlayerStore';
 import { EquipmentItem, GemItem } from '../src/types/game';
+import { LobbyUI } from '../src/ui/LobbyUI';
+import { TreasureUI } from '../src/ui/TreasureUI';
+import { SoundManager } from '../src/core/SoundManager';
 
 describe('PlayerStore & RPG Systems', () => {
   let store: PlayerStore;
@@ -163,6 +166,84 @@ describe('PlayerStore & RPG Systems', () => {
     const goldBeforeDefeat = store.profile.gold;
     const rewardDefeat = store.addBattleRewards(false);
     expect(rewardDefeat.gold).toBe(500);
-    expect(store.profile.gold).toBe(goldBeforeDefeat + 500);
+    expect(store.profile.gold).toBe(goldBeforeDefeat + 500 + rewardDefeat.levelUpGold);
+  });
+
+  it('kiếm đồ ngoài Shop: rớt đồ Phó Bản Boss, Điểm Danh, Mở Rương Kho Báu & Phân Rã đồ thừa', () => {
+    // 1. Thắng Phó Bản Boss với RNG = 0.1 -> chắc chắn rớt Chìa Khóa, Đá, Ngọc và Đồ Hiếm (+1 Chìa khóa khi lên Lv.2)
+    const equipBefore = store.profile.inventoryEquipment.length;
+    const keysBefore = store.getTreasureKeyCount();
+    const bossWin = store.addBattleRewards(true, 'pve_boss', () => 0.1);
+    expect(store.getTreasureKeyCount()).toBe(keysBefore + 2 + (bossWin.newLevel >= 2 ? 1 : 0));
+    expect(store.profile.inventoryEquipment.length).toBe(equipBefore + 1);
+    expect(bossWin.bonusItems.some((b) => b.includes('[ĐỒ HIẾM]'))).toBe(true);
+
+    // 2. Điểm danh nhận Quà Ngày miễn phí 1 lần/ngày
+    const goldBeforeDaily = store.profile.gold;
+    const keysBeforeDaily = store.getTreasureKeyCount();
+    const daily1 = store.claimDailyGift('2026-11-25');
+    expect(daily1.success).toBe(true);
+    expect(store.profile.gold).toBe(goldBeforeDaily + 1000);
+    expect(store.getTreasureKeyCount()).toBe(keysBeforeDaily + 2);
+    const daily2 = store.claimDailyGift('2026-11-25');
+    expect(daily2.success).toBe(false);
+
+    // 3. Mở Rương Kho Báu x1 & x5 bằng Chìa Khóa (không tốn Vàng)
+    const keysBeforeOpen = store.getTreasureKeyCount();
+    const open1 = store.openTreasureChest(1, () => 0.1); // < 0.24 => rớt Equipment hiếm
+    expect(open1.success).toBe(true);
+    expect(open1.rewards.length).toBe(1);
+    expect(open1.rewards[0].kind).toBe('equipment');
+    expect(store.getTreasureKeyCount()).toBe(keysBeforeOpen - 1);
+
+    const open5 = store.openTreasureChest(5, () => 0.35); // Ngọc Lv2+
+    expect(open5.success).toBe(true);
+    expect(open5.rewards.length).toBe(5);
+
+    // 4. Phân rã trang bị: từ chối nếu đang mặc hoặc đang khóa, thành công với đồ thường trong kho
+    const equippedWeaponId = store.profile.equipped.weapon?.id ?? '';
+    expect(store.salvageEquipment(equippedWeaponId).success).toBe(false);
+
+    const spare = store.profile.inventoryEquipment[0];
+    store.toggleItemLock(spare.id);
+    expect(store.salvageEquipment(spare.id).success).toBe(false);
+    store.toggleItemLock(spare.id);
+    const salvageOk = store.salvageEquipment(spare.id);
+    expect(salvageOk.success).toBe(true);
+    expect(salvageOk.stones).toBeGreaterThan(0);
+
+    // 5. LobbyUI & TreasureUI tương tác mở Rương
+    const lobby = new LobbyUI();
+    expect(lobby.handleClick(550, 110, 1200)).toBe('treasure');
+    const treasureUI = new TreasureUI(new SoundManager());
+    // px = (1200-920)/2 = 140, py = (700-550)/2 = 75, lx=164, ly=127
+    expect(treasureUI.handleClick(164 + 60, 127 + 295)).toBe(true); // Mở rương x1
+  });
+
+  it('tài khoản mới bắt đầu ở Lv.1, tích lũy EXP qua trận đấu/nhiệm vụ, tự động thăng cấp và tăng chỉ số + quà', () => {
+    expect(store.profile.level).toBe(1);
+    expect(store.getExpProgress().exp).toBe(0);
+    expect(store.getExpProgress().expToNext).toBe(100);
+
+    const cpLv1 = store.calculateStats().cp;
+    const goldBefore = store.profile.gold;
+
+    // Thắng 1 trận thường -> +80 EXP (chưa đủ 100 để lên Lv.2)
+    const r1 = store.addBattleRewards(true, 'ai_1v1', () => 0.99);
+    expect(r1.expEarned).toBe(80);
+    expect(r1.leveledUpCount).toBe(0);
+    expect(store.profile.level).toBe(1);
+    expect(store.getExpProgress().exp).toBe(80);
+
+    // Thắng thêm 1 trận Boss -> +140 EXP (tổng 220 -> vượt 100 lên Lv.2, dư 120 EXP < 195 cho Lv.3!)
+    const r2 = store.addBattleRewards(true, 'pve_boss', () => 0.99);
+    expect(r2.oldLevel).toBe(1);
+    expect(r2.newLevel).toBe(2);
+    expect(r2.leveledUpCount).toBe(1);
+    expect(r2.levelUpGold).toBe(600); // 2 * 300
+    expect(store.profile.level).toBe(2);
+    expect(store.getExpProgress().exp).toBe(120);
+    expect(store.calculateStats().cp).toBeGreaterThan(cpLv1);
+    expect(store.profile.gold).toBeGreaterThan(goldBefore + 600);
   });
 });

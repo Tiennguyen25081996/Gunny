@@ -1,4 +1,4 @@
-import { CharacterState, PlayerFacing, WeaponId, BuffState, BuffType, PlayerStats } from '../types/game';
+import { CharacterState, PlayerFacing, WeaponId, BuffState, BuffType, PlayerStats, EquipmentCosmeticStyle } from '../types/game';
 import {
   CHARACTER_RADIUS,
   MAX_STAMINA,
@@ -9,6 +9,8 @@ import {
 } from '../physics/constants';
 import { Terrain } from '../world/Terrain';
 import { WEAPONS_DATA } from '../data/weapons';
+import { UIAssetManager } from '../ui/uiAssets';
+import { GUNNY_FONT, GUNNY_NUM_FONT, drawChibiGunner, drawOutlinedText } from '../ui/GunnyTheme';
 
 export class Character implements CharacterState {
   public id: string;
@@ -24,6 +26,14 @@ export class Character implements CharacterState {
   public terrainAngle: number = 0;
   public power: number = 0;
   public lastPower: number | null = null;
+  public lastAngle: number | null = null;
+  public muzzleFlashTimer: number = 0;
+  public recoilTimer: number = 0;
+  public fellToDeath: boolean = false;
+  public isBoss: boolean = false;
+  public hatStyle?: EquipmentCosmeticStyle;
+  public clothStyle?: EquipmentCosmeticStyle;
+  public wingStyle?: EquipmentCosmeticStyle;
   public hp: number = 1000;
   public maxHp: number = 1000;
   public stamina: number = MAX_STAMINA;
@@ -136,10 +146,11 @@ export class Character implements CharacterState {
 
     // Rơi hố tử thần
     if (this.y > MAP_HEIGHT + 40) {
+      this.fellToDeath = true;
       this.takeDamage(this.maxHp, false);
     }
 
-    // Cập nhật hoạt ảnh chớp mắt và nháy đỏ khi bị thương
+    // Cập nhật hoạt ảnh chớp mắt, nháy đỏ khi bị thương & recoil
     this.blinkTimer += dt;
     if (this.blinkTimer > 3.0) {
       this.isBlinking = true;
@@ -151,6 +162,34 @@ export class Character implements CharacterState {
     if (this.hurtTimer > 0) {
       this.hurtTimer -= dt;
     }
+    if (this.muzzleFlashTimer > 0) {
+      this.muzzleFlashTimer -= dt;
+    }
+    if (this.recoilTimer > 0) {
+      this.recoilTimer -= dt;
+    }
+  }
+
+  public triggerMuzzleFlash(): void {
+    this.muzzleFlashTimer = 0.14;
+    this.recoilTimer = 0.13;
+  }
+
+  public isNearPitEdge(terrain: Terrain): boolean {
+    if (!this.isAlive || !this.isGrounded) return false;
+    const leftDrop = terrain.getSurfaceY(this.x - 16, Math.max(0, this.y - 10));
+    const rightDrop = terrain.getSurfaceY(this.x + 16, Math.max(0, this.y - 10));
+    return leftDrop >= MAP_HEIGHT - 10 || rightDrop >= MAP_HEIGHT - 10;
+  }
+
+  public applyKnockback(hitX: number, strength: number, terrain: Terrain): void {
+    if (!this.isAlive || strength <= 1) return;
+    const dir: PlayerFacing = this.x >= hitX ? 1 : -1;
+    const targetX = Math.max(this.radius, Math.min(terrain.width - this.radius, this.x + dir * strength));
+    const surfaceY = terrain.getSurfaceY(targetX, Math.max(0, this.y - 18));
+    this.x = targetX;
+    this.y = Math.min(surfaceY - this.radius, this.y);
+    this.updateAngles(terrain);
   }
 
   public takeDamage(amount: number, addRage: boolean = true): void {
@@ -214,7 +253,15 @@ export class Character implements CharacterState {
     };
   }
 
-  public render(ctx: CanvasRenderingContext2D, isCurrentTurn: boolean, isLocalTeam: boolean): void {
+  public render(
+    ctx: CanvasRenderingContext2D,
+    isCurrentTurn: boolean,
+    isLocalTeam: boolean,
+    isCharging: boolean = false,
+    viewerTeam?: 1 | 2,
+    isLocalSelf: boolean = false,
+    showAimDots: boolean = true
+  ): void {
     if (!this.isAlive) {
       // LINH HỒN THIÊN THẦN BAY LƠ LỬNG KHI CHẾT CHUẨN FLASH GUNNY (Angel Ghost)
       ctx.save();
@@ -276,41 +323,6 @@ export class Character implements CharacterState {
 
     ctx.save();
 
-    // VÒNG SÁNG CƯỜNG HÓA VŨ KHÍ TRONG TRẬN (+7 đến +12) - Mục 4.4
-    if (this.enhanceLevel >= 12) {
-      // Vòng sáng Kim Hoàng / Đỏ Rực xoay quanh
-      const time = Date.now() / 350;
-      ctx.beginPath();
-      ctx.ellipse(this.x, this.y + 10, 46, 20, time, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
-      ctx.lineWidth = 3.5;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.ellipse(this.x, this.y + 10, 40, 16, -time, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-    } else if (this.enhanceLevel >= 10) {
-      // Hào quang vàng cam có đốm sáng
-      ctx.beginPath();
-      ctx.arc(this.x, this.y, 38, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.2)';
-      ctx.fill();
-      ctx.strokeStyle = '#F59E0B';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-    } else if (this.enhanceLevel >= 7) {
-      // Hào quang xanh lam nhẹ
-      ctx.beginPath();
-      ctx.arc(this.x, this.y, 34, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.15)';
-      ctx.fill();
-      ctx.strokeStyle = '#38BDF8';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-
     // Nếu đang tàng hình: hiển thị mờ 30% với phe mình, ẩn hoàn toàn với đối thủ
     if (this.isInvisible()) {
       if (isLocalTeam) {
@@ -321,139 +333,85 @@ export class Character implements CharacterState {
       }
     }
 
-    // 0. CÁNH THẦN THOẠI SAU LƯNG NHÂN VẬT (Flapping Wings)
-    const wingAngle = Math.sin(Date.now() / 220) * 0.2;
-    const wingX = this.x - this.facing * 12;
-    const wingY = this.y - 2;
-
-    ctx.save();
-    ctx.translate(wingX, wingY);
-    ctx.rotate(this.facing * wingAngle);
-    if (this.facing === -1) ctx.scale(-1, 1);
-
-    // Cánh ác ma / thiên thần có lớp lông vũ 3D
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.bezierCurveTo(-15, -20, -32, -18, -36, 0);
-    ctx.bezierCurveTo(-30, 12, -18, 16, 0, 8);
-    ctx.closePath();
-    ctx.fillStyle = this.team === 1 ? '#EF4444' : '#60A5FA';
-    ctx.fill();
-    ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-    ctx.restore();
-
-    // 1. Vẽ thân Chibi Gunny
-    // Chân / Giày Chibi bước đi
-    const isMoving = Date.now() - this.lastMoveTime < 180;
-    const footBob = isMoving ? Math.sin(Date.now() / 70) * 3 : 0;
-
-    // Giày trái & phải
-    ctx.fillStyle = '#78350F';
-    ctx.beginPath();
-    ctx.ellipse(this.x - 7, this.y + this.radius - 1 + footBob, 6, 4, 0, 0, Math.PI * 2);
-    ctx.ellipse(this.x + 7, this.y + this.radius - 1 - footBob, 6, 4, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    // Đầu to tròn
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-    ctx.fillStyle = this.hurtTimer > 0 ? '#ef4444' : '#fed7aa'; // Mặt da người hoặc nháy đỏ khi bị thương
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = '#7c2d12';
-    ctx.stroke();
-
-    // Mũ / Tóc Chibi màu đội có chỏm lông vũ dũng sĩ
-    ctx.beginPath();
-    ctx.arc(this.x, this.y - 4, this.radius, Math.PI, 0, false);
-    ctx.fillStyle = this.color;
-    ctx.fill();
-    ctx.stroke();
-
-    // Lông vũ / Huy hiệu hiệp sĩ trên mũ
-    ctx.fillStyle = '#FEF08A';
-    ctx.beginPath();
-    ctx.moveTo(this.x, this.y - this.radius - 6);
-    ctx.lineTo(this.x - 4, this.y - this.radius);
-    ctx.lineTo(this.x + 4, this.y - this.radius);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    // Má hồng Chibi
-    ctx.beginPath();
-    ctx.arc(this.x + this.facing * 9, this.y + 4, 3.5, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(244, 63, 94, 0.6)';
-    ctx.fill();
-
-    // Mắt Chibi: Chớp mắt định kỳ hoặc hiện mắt X_X khi dính đạn
-    const eyeX = this.x + this.facing * 6;
-    const eyeY = this.y - 1;
-
-    if (this.hurtTimer > 0) {
-      // Mắt X_X
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = '#0f172a';
+    // Bóng đổ oval dưới chân nhân vật trên mặt đất
+    if (this.isGrounded) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.38)';
       ctx.beginPath();
-      ctx.moveTo(eyeX - 3, eyeY - 3);
-      ctx.lineTo(eyeX + 3, eyeY + 3);
-      ctx.moveTo(eyeX + 3, eyeY - 3);
-      ctx.lineTo(eyeX - 3, eyeY + 3);
-      ctx.stroke();
-    } else if (!this.isBlinking) {
-      // Mắt to tròn đen láy có đốm sáng
-      ctx.beginPath();
-      ctx.arc(eyeX, eyeY, 4, 0, Math.PI * 2);
-      ctx.fillStyle = '#0f172a';
+      ctx.ellipse(this.x, this.y + this.radius + 1, 18, 5, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.beginPath();
-      ctx.arc(eyeX + this.facing * 1.5, eyeY - 1.5, 1.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
-    } else {
-      // Đang chớp mắt (đường thẳng ngang)
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.moveTo(eyeX - 4, eyeY);
-      ctx.lineTo(eyeX + 4, eyeY);
-      ctx.stroke();
     }
 
-    // 2. Vẽ Vũ khí cầm tay xoay theo góc bắn thật
+    // Hào quang Nộ 100% / Gồng lực rực sáng quanh nhân vật
+    if (this.rage >= 100 || isCharging) {
+      const auraPulse = (Math.sin(Date.now() / 110) + 1) / 2;
+      const auraR = 30 + auraPulse * 8;
+      const auraGrad = ctx.createRadialGradient(this.x, this.y, 10, this.x, this.y, auraR);
+      if (this.rage >= 100) {
+        auraGrad.addColorStop(0, 'rgba(250, 204, 21, 0.42)');
+        auraGrad.addColorStop(0.65, 'rgba(249, 115, 22, 0.28)');
+        auraGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      } else {
+        auraGrad.addColorStop(0, 'rgba(56, 189, 248, 0.35)');
+        auraGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      }
+      ctx.fillStyle = auraGrad;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, auraR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 1. Vẽ Nhân Vật Chibi Chuẩn Gunny (Đầu to, mắt long lanh, áo giáp, cánh, vũ khí & vòng sáng cường hóa)
+    const isMoving = Date.now() - this.lastMoveTime < 180;
+    const recoilX = this.recoilTimer > 0 ? -this.facing * (this.recoilTimer / 0.13) * 5 : 0;
+    let expression: 'normal' | 'blink' | 'hurt' | 'charge' = 'normal';
+    if (this.hurtTimer > 0) expression = 'hurt';
+    else if (isCharging) expression = 'charge';
+    else if (this.isBlinking) expression = 'blink';
+    drawChibiGunner(ctx, {
+      x: this.x + recoilX,
+      y: this.y - 2,
+      scale: this.isBoss ? 1.3 : 1.0,
+      facing: this.facing,
+      team: this.team,
+      weaponId: this.weaponId,
+      enhanceLevel: this.enhanceLevel,
+      hasHat: true,
+      hasCloth: true,
+      hasWing: true,
+      hatStyle: this.hatStyle,
+      clothStyle: this.clothStyle,
+      wingStyle: this.wingStyle,
+      isBoss: this.isBoss,
+      expression,
+      lowHp: this.hp / this.maxHp < 0.25,
+      weaponAngleDeg: this.trueAngle,
+      isMoving,
+      assetManager: UIAssetManager.getInstance()
+    });
+
+    // 2. Điểm nòng súng chuẩn xác theo trueAngle + Chớp lửa đầu nòng (Muzzle Flash)
     const barrel = this.getBarrelPosition();
     const weaponDef = WEAPONS_DATA[this.weaponId];
-
-    // Thân súng kim loại 3D
     ctx.beginPath();
-    ctx.moveTo(this.x, this.y);
-    ctx.lineTo(barrel.x, barrel.y);
-    ctx.lineWidth = 7;
-    ctx.strokeStyle = '#2B180A';
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(this.x, this.y);
-    ctx.lineTo(barrel.x, barrel.y);
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = weaponDef.color;
-    ctx.stroke();
-
-    // Vạch sáng nòng súng
-    ctx.beginPath();
-    ctx.arc(barrel.x, barrel.y, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#FEF08A';
+    ctx.arc(barrel.x, barrel.y, 4, 0, Math.PI * 2);
+    ctx.fillStyle = weaponDef.color;
     ctx.fill();
-    ctx.strokeStyle = '#2B180A';
+    ctx.strokeStyle = '#FEF08A';
     ctx.lineWidth = 1.5;
     ctx.stroke();
+
+    if (this.muzzleFlashTimer > 0) {
+      const mRatio = this.muzzleFlashTimer / 0.14;
+      const flashR = 16 * mRatio;
+      const mGrad = ctx.createRadialGradient(barrel.x, barrel.y, 1, barrel.x, barrel.y, flashR);
+      mGrad.addColorStop(0, '#FFFFFF');
+      mGrad.addColorStop(0.45, '#FEF08A');
+      mGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = mGrad;
+      ctx.beginPath();
+      ctx.arc(barrel.x, barrel.y, flashR, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // 3. Hiệu ứng Khối Băng (Frozen Ice Block) nếu bị đóng băng
     if (this.isFrozen()) {
@@ -466,17 +424,41 @@ export class Character implements CharacterState {
       ctx.stroke();
     }
 
-    // 4. THANH MÁU & THẺ TÊN HIỂN THỊ TRÊN ĐẦU CHUẨN FLASH GUNNY
-    const barW = 82;
+    // Vòng định vị dưới chân nhân vật của chính người chơi (Client Local Self)
+    if (isLocalSelf) {
+      ctx.save();
+      const pulse = 0.65 + Math.sin(Date.now() / 220) * 0.25;
+      ctx.beginPath();
+      ctx.ellipse(this.x, this.y + this.radius + 2, 24, 7, 0, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(34, 197, 94, ${0.24 * pulse})`;
+      ctx.fill();
+      ctx.strokeStyle = '#4ADE80';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4. THANH MÁU & THẺ TÊN HIỂN THỊ TRÊN ĐẦU PHÂN RÕ ĐỊCH - TA
+    const barW = 86;
     const barH = 12;
     const barX = this.x - barW / 2;
-    const barY = this.y - this.radius - 26;
+    const barY = this.y - this.radius - 28;
 
-    // A. Thẻ Huy hiệu Đội & Tên nhân vật
-    const teamBadge = this.team === 1 ? 'ĐỎ' : 'XANH';
-    const teamBg = this.team === 1 ? '#EF4444' : '#3B82F6';
+    let teamBadge = this.team === 1 ? 'ĐỎ' : 'XANH';
+    let teamBg = this.team === 1 ? '#EF4444' : '#3B82F6';
+    if (isLocalSelf) {
+      teamBadge = 'BẠN';
+      teamBg = '#16A34A';
+    } else if (viewerTeam !== undefined) {
+      if (this.team === viewerTeam) {
+        teamBadge = 'TA';
+        teamBg = '#0284C7';
+      } else {
+        teamBadge = 'ĐỊCH';
+        teamBg = '#DC2626';
+      }
+    }
 
-    // Vẽ Badge đội nhỏ bên trái tên
     ctx.fillStyle = teamBg;
     ctx.beginPath();
     ctx.roundRect(barX, barY - 18, 28, 14, 3);
@@ -485,32 +467,27 @@ export class Character implements CharacterState {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.font = 'bold 10px Impact, sans-serif';
+    ctx.font = `800 9.5px ${GUNNY_FONT}`;
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
-    ctx.fillText(teamBadge, barX + 14, barY - 7);
+    ctx.fillText(teamBadge, barX + 14, barY - 7.5);
 
-    // Tên nhân vật + Cấp cường hóa viền đen sắc nét
-    ctx.font = 'bold 13px Impact, "Arial Black", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 3.5;
-    const nameStr = this.enhanceLevel > 0 ? `${this.name} (+${this.enhanceLevel})` : this.name;
-    ctx.strokeText(nameStr, barX + 32, barY - 6);
-    ctx.fillStyle = this.enhanceLevel > 0 ? '#FEF08A' : '#FFFFFF';
-    ctx.fillText(nameStr, barX + 32, barY - 6);
+    const nameStr = this.enhanceLevel > 0 ? `${this.name} +${this.enhanceLevel}` : this.name;
+    drawOutlinedText(ctx, nameStr, barX + 32, barY - 7, {
+      font: `800 12px ${GUNNY_FONT}`,
+      fill: this.enhanceLevel > 0 ? '#FEF08A' : '#FFFFFF',
+      stroke: '#2B180A',
+      lineWidth: 3
+    });
 
-    // B. Khung thanh máu có viền kim loại dập nổi
     ctx.fillStyle = '#2B180A';
     ctx.beginPath();
     ctx.roundRect(barX - 2, barY - 2, barW + 4, barH + 4, 3);
     ctx.fill();
 
-    // Rãnh máu đen
     ctx.fillStyle = '#0F172A';
     ctx.fillRect(barX, barY, barW, barH);
 
-    // Dải máu bóng kính (3-stop gradient)
     const hpRatio = Math.max(0, Math.min(1, this.hp / this.maxHp));
     const hpGrad = ctx.createLinearGradient(barX, barY, barX, barY + barH);
     if (hpRatio > 0.5) {
@@ -530,26 +507,23 @@ export class Character implements CharacterState {
     ctx.fillStyle = hpGrad;
     ctx.fillRect(barX, barY, barW * hpRatio, barH);
 
-    // Highlight bóng kính nửa trên thanh máu
     ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
     ctx.fillRect(barX, barY, barW * hpRatio, barH / 2);
 
-    // Số máu hiển thị trực tiếp (HP / MaxHP)
-    ctx.font = 'bold 10.5px Impact, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 3;
-    const hpStr = `${Math.ceil(this.hp)} / ${this.maxHp}`;
-    ctx.strokeText(hpStr, this.x, barY + 9.5);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(hpStr, this.x, barY + 9.5);
+    const hpStr = `${Math.ceil(this.hp)}/${this.maxHp}`;
+    drawOutlinedText(ctx, hpStr, this.x, barY + 9.5, {
+      font: `800 10px ${GUNNY_NUM_FONT}`,
+      fill: '#FFFFFF',
+      stroke: '#000000',
+      lineWidth: 2.8,
+      align: 'center'
+    });
 
     // 5. MŨI TÊN CHỈ LƯỢT HOÀNG KIM (Bouncing Golden Turn Pointer Arrow)
     if (isCurrentTurn) {
       const bounceOffset = Math.sin(Date.now() / 130) * 5;
-      const arrowY = barY - 32 + bounceOffset;
+      const arrowY = barY - 34 + bounceOffset;
 
-      // Tam giác mũi tên vàng chỉ xuống
       ctx.beginPath();
       ctx.moveTo(this.x, arrowY + 14);
       ctx.lineTo(this.x - 10, arrowY);
@@ -560,7 +534,6 @@ export class Character implements CharacterState {
       ctx.lineTo(this.x + 10, arrowY);
       ctx.closePath();
 
-      // Gradient vàng đồng bóng
       const arrowGrad = ctx.createLinearGradient(this.x, arrowY - 10, this.x, arrowY + 14);
       arrowGrad.addColorStop(0, '#FEF08A');
       arrowGrad.addColorStop(0.4, '#FACC15');
@@ -572,54 +545,64 @@ export class Character implements CharacterState {
       ctx.lineWidth = 2.5;
       ctx.stroke();
 
-      // Chữ "BẠN" hoặc "LƯỢT" trên đỉnh mũi tên
-      const turnLabel = (isLocalTeam && this.team === 1) ? 'BẠN' : 'LƯỢT';
-      ctx.font = 'bold 12px Impact, "Arial Black", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.strokeStyle = '#2B180A';
-      ctx.lineWidth = 3;
-      ctx.strokeText(turnLabel, this.x, arrowY - 13);
-      ctx.fillStyle = '#FEF08A';
-      ctx.fillText(turnLabel, this.x, arrowY - 13);
+      let turnLabel = 'LƯỢT';
+      if (isLocalSelf) turnLabel = 'BẠN';
+      else if (viewerTeam !== undefined) turnLabel = this.team === viewerTeam ? 'TA' : 'ĐỊCH';
+      else if (isLocalTeam && this.team === 1) turnLabel = 'BẠN';
+      drawOutlinedText(ctx, turnLabel, this.x, arrowY - 14, {
+        font: `800 12px ${GUNNY_FONT}`,
+        fill: '#FEF08A',
+        stroke: '#2B180A',
+        lineWidth: 3,
+        align: 'center'
+      });
 
-      // 6. Dải chấm ngắm bắn đạn đạo 10 chấm có tâm ngắm (Trajectory Laser Dots)
-      const trueRad = (this.trueAngle * Math.PI) / 180;
-      for (let d = 1; d <= 10; d++) {
-        const dist = d * 13;
-        const gx = barrel.x + Math.cos(trueRad) * dist * this.facing;
-        const gy = barrel.y - Math.sin(trueRad) * dist;
-        const rDot = Math.max(2, 4.5 - d * 0.22);
-
-        // Hào quang laser
-        ctx.beginPath();
-        ctx.arc(gx, gy, rDot + 2, 0, Math.PI * 2);
-        ctx.fillStyle = d % 2 === 0 ? 'rgba(74, 222, 128, 0.35)' : 'rgba(253, 224, 71, 0.35)';
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(gx, gy, rDot, 0, Math.PI * 2);
-        ctx.fillStyle = d % 2 === 0 ? '#4ADE80' : '#FDE047';
-        ctx.fill();
-        ctx.strokeStyle = '#2B180A';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-
-        // Vòng tâm ngắm ở chấm thứ 10
-        if (d === 10) {
-          ctx.beginPath();
-          ctx.arc(gx, gy, 9, 0, Math.PI * 2);
-          ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
-          ctx.lineWidth = 1.8;
-          ctx.stroke();
+      // 6. Dải chấm ngắm bắn đạn đạo 10 chấm có tâm ngắm (chỉ hiện cho máy đang điều khiển)
+      if (showAimDots) {
+        const trueRad = (this.trueAngle * Math.PI) / 180;
+        for (let d = 1; d <= 10; d++) {
+          const dist = d * 13;
+          const gx = barrel.x + Math.cos(trueRad) * dist * this.facing;
+          const gy = barrel.y - Math.sin(trueRad) * dist;
+          const rDot = Math.max(2, 4.5 - d * 0.22);
 
           ctx.beginPath();
-          ctx.moveTo(gx - 13, gy);
-          ctx.lineTo(gx + 13, gy);
-          ctx.moveTo(gx, gy - 13);
-          ctx.lineTo(gx, gy + 13);
-          ctx.strokeStyle = '#FEF08A';
-          ctx.lineWidth = 1.8;
+          ctx.arc(gx, gy, rDot + 2, 0, Math.PI * 2);
+          ctx.fillStyle = d % 2 === 0 ? 'rgba(74, 222, 128, 0.35)' : 'rgba(253, 224, 71, 0.35)';
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(gx, gy, rDot, 0, Math.PI * 2);
+          ctx.fillStyle = d % 2 === 0 ? '#4ADE80' : '#FDE047';
+          ctx.fill();
+          ctx.strokeStyle = '#2B180A';
+          ctx.lineWidth = 1.2;
           ctx.stroke();
+
+          if (d === 10) {
+            ctx.beginPath();
+            ctx.arc(gx, gy, 9, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(gx - 13, gy);
+            ctx.lineTo(gx + 13, gy);
+            ctx.moveTo(gx, gy - 13);
+            ctx.lineTo(gx, gy + 13);
+            ctx.strokeStyle = '#FEF08A';
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+
+            // Số góc thực nhỏ ngay cạnh tâm ngắm giúp căn góc nhanh trên sân đấu
+            drawOutlinedText(ctx, `${Math.round(this.weaponAngle)}°`, gx + 14, gy - 10, {
+              font: `800 11px ${GUNNY_NUM_FONT}`,
+              fill: '#FEF08A',
+              stroke: '#2B180A',
+              lineWidth: 2.5
+            });
+          }
         }
       }
     }

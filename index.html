@@ -2,108 +2,704 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Gunny Web (DDTank Classic) - Tọa Độ Đỉnh Cao 2009-2012</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self';"
+    />
+    <meta name="theme-color" content="#78350f" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Gunny Web" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/icon-app.svg" />
+    <link rel="apple-touch-icon" href="/icon-app.svg" />
+    <title>Gunny Classic Web (DDTank) - Bắn Súng Tọa Độ</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=Russo+One&family=Titan+One&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
     <style>
       * {
         margin: 0;
         padding: 0;
         box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html, body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
       }
       body {
-        background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);
-        font-family: 'Titan One', 'Russo One', 'Nunito', Impact, 'Arial Black', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        color: #f8fafc;
+        background:
+          radial-gradient(circle at 50% 25%, #1e40af 0%, #0f172a 55%, #070b14 100%);
+        font-family: 'Baloo 2', 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        color: #fef3c7;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        min-height: 100vh;
-        overflow: hidden;
+        height: 100dvh;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
         user-select: none;
+        -webkit-user-select: none;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      #app-stage {
+        width: 100%;
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 6px;
       }
       #game-wrapper {
         position: relative;
         padding: 8px;
-        background: linear-gradient(180deg, #fde047 0%, #d97706 40%, #78350f 100%);
-        border: 4px solid #2b180a;
+        background: linear-gradient(180deg, #fef08a 0%, #eab308 22%, #b45309 70%, #78350f 100%);
+        border: 3px solid #2b180a;
         border-radius: 16px;
-        box-shadow: 
-          0 0 0 2px #fef08a inset,
-          0 0 0 4px #78350f inset,
-          0 20px 45px -5px rgba(0, 0, 0, 0.85);
-        max-width: 98vw;
-        max-height: calc(100vh - 70px);
+        box-shadow:
+          0 0 0 2px #fde047 inset,
+          0 0 0 4px #5c2808 inset,
+          0 20px 50px -8px rgba(0, 0, 0, 0.85),
+          0 0 36px rgba(234, 179, 8, 0.18);
         display: flex;
         align-items: center;
         justify-content: center;
       }
+      #game-wrapper:fullscreen {
+        width: 100vw !important;
+        height: 100vh !important;
+        border-radius: 0;
+        border: 0;
+        padding: 4px;
+        background: #070b14;
+      }
+      .corner-rivet {
+        position: absolute;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 35%, #fef9c3 0%, #eab308 55%, #78350f 100%);
+        border: 2px solid #2b180a;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+        z-index: 5;
+        pointer-events: none;
+      }
+      .corner-rivet.tl { top: 4px; left: 4px; }
+      .corner-rivet.tr { top: 4px; right: 4px; }
+      .corner-rivet.bl { bottom: 4px; left: 4px; }
+      .corner-rivet.br { bottom: 4px; right: 4px; }
+
       #game-container {
         position: relative;
-        width: 1200px;
-        max-width: 100%;
-        aspect-ratio: 1200 / 700;
-        border: 3px solid #2b180a;
+        width: 100%;
+        height: 100%;
+        border: 2px solid #2b180a;
         border-radius: 10px;
         overflow: hidden;
-        background: #000000;
+        background: #0c4a6e;
+        box-shadow: 0 0 16px rgba(0, 0, 0, 0.65) inset;
       }
       canvas {
         display: block;
         width: 100%;
         height: 100%;
+        touch-action: none;
+      }
+      #bottom-bar {
+        flex: 0 0 auto;
+        width: 100%;
+        padding: 4px 10px 8px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: center;
       }
       #controls-guide {
-        margin-top: 14px;
         display: flex;
-        gap: 20px;
-        font-size: 13px;
-        color: #fde047;
-        background: linear-gradient(180deg, #334155 0%, #0f172a 100%);
-        padding: 8px 24px;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #fef3c7;
+        background: linear-gradient(180deg, #5c3317 0%, #3b1e0a 55%, #261205 100%);
+        padding: 5px 16px;
         border-radius: 9999px;
-        border: 2px solid #2b180a;
-        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6);
-        letter-spacing: 0.5px;
+        border: 2px solid #b45309;
+        box-shadow:
+          0 0 0 2px #2b180a,
+          0 1px 0 rgba(254, 240, 138, 0.35) inset,
+          0 6px 14px rgba(0, 0, 0, 0.65);
       }
       .key {
         display: inline-block;
-        padding: 2px 8px;
-        background: linear-gradient(180deg, #fef08a 0%, #eab308 50%, #ca8a04 100%);
+        padding: 1px 5px;
+        background: linear-gradient(180deg, #fef9c3 0%, #facc15 55%, #ca8a04 100%);
         border: 1.5px solid #2b180a;
         border-radius: 5px;
         color: #2b180a;
-        font-weight: 900;
-        font-size: 12px;
+        font-weight: 800;
+        font-size: 11px;
         box-shadow: 0 2px 0 #78350f;
-        margin-right: 4px;
+        margin-right: 3px;
+        text-shadow: none;
       }
       .guide-item {
         display: flex;
         align-items: center;
-        text-shadow: 1px 1px 0 #2b180a, -1px -1px 0 #2b180a, 1px -1px 0 #2b180a, -1px 1px 0 #2b180a;
+        text-shadow: 1px 1px 0 #2b180a;
+      }
+      .tool-btn {
+        cursor: pointer;
+        font-family: inherit;
+        font-weight: 800;
+        font-size: 12px;
+        min-height: 34px;
+        color: #fef9c3;
+        padding: 5px 13px;
+        border-radius: 9999px;
+        border: 2px solid #f59e0b;
+        background: linear-gradient(180deg, #ea580c 0%, #9a3412 100%);
+        box-shadow: 0 0 0 2px #2b180a, 0 4px 10px rgba(0,0,0,0.55);
+        text-shadow: 1px 1px 0 #2b180a;
+        transition: transform 0.12s ease, filter 0.12s ease;
+      }
+      .tool-btn:hover {
+        filter: brightness(1.12);
+        transform: translateY(-1px);
+      }
+      .tool-btn:focus-visible {
+        outline: 3px solid #fef08a;
+        outline-offset: 2px;
+      }
+      .tool-btn.blue {
+        border-color: #38bdf8;
+        background: linear-gradient(180deg, #0284c7 0%, #075985 100%);
+      }
+      .tool-btn.green {
+        border-color: #4ade80;
+        background: linear-gradient(180deg, #16a34a 0%, #166534 100%);
+      }
+
+      /* Touch HUD DOM dự phòng khi ép Desktop trên máy cảm ứng */
+      #touch-hud {
+        display: none;
+        width: min(720px, 98vw);
+        margin: 4px auto;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 10px;
+        background: rgba(31, 14, 5, 0.85);
+        border: 2px solid #d97706;
+        border-radius: 14px;
+      }
+      #touch-hud.visible {
+        display: flex;
+      }
+      .touch-group {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .touch-btn {
+        min-width: 48px;
+        min-height: 48px;
+        padding: 0 12px;
+        border-radius: 10px;
+        border: 2px solid #fef08a;
+        background: linear-gradient(180deg, #6b3819 0%, #331809 100%);
+        color: #fef9c3;
+        font-family: inherit;
+        font-weight: 800;
+        font-size: 16px;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      .touch-btn.fire {
+        background: linear-gradient(180deg, #ef4444 0%, #991b1b 100%);
+        min-width: 78px;
+      }
+      .touch-btn.pow {
+        background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+      }
+
+      /* Banner gợi ý xoay ngang gọn nhẹ, không khóa màn hình dọc */
+      #rotate-tip {
+        display: none;
+        position: fixed;
+        bottom: 48px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 40;
+        background: rgba(20, 10, 4, 0.92);
+        border: 2px solid #f59e0b;
+        border-radius: 9999px;
+        padding: 6px 14px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #fef08a;
+        gap: 10px;
+        align-items: center;
+        white-space: nowrap;
+      }
+      @media (max-width: 680px) and (orientation: portrait) {
+        #rotate-tip:not(.dismissed) {
+          display: flex;
+        }
+      }
+
+      /* Thu gọn tối đa chrome ở màn hình nhỏ / điện thoại xoay ngang */
+      @media (max-width: 980px), (max-height: 540px) {
+        #app-stage { padding: 2px; }
+        #game-wrapper { padding: 3px; border-width: 2px; border-radius: 8px; }
+        .corner-rivet { display: none; }
+        #controls-guide { display: none; }
+        #bottom-bar { padding: 2px 6px 4px; gap: 6px; }
+        .tool-btn { min-height: 28px; padding: 3px 10px; font-size: 11px; }
+      }
+
+      /* Modals */
+      .gunny-modal {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(10, 6, 3, 0.8);
+        z-index: 50;
+        align-items: center;
+        justify-content: center;
+        padding: 12px;
+      }
+      .gunny-modal.open {
+        display: flex;
+      }
+      .formula-card {
+        width: min(680px, 94vw);
+        max-height: 90dvh;
+        overflow-y: auto;
+        background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+        color: #451a03;
+        border: 4px solid #b45309;
+        border-radius: 14px;
+        box-shadow: 0 0 0 3px #2b180a, 0 24px 60px rgba(0, 0, 0, 0.85);
+        padding: 16px 20px;
+      }
+      .formula-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+        border-bottom: 2px solid #f59e0b;
+        padding-bottom: 8px;
+      }
+      .formula-header h2 {
+        font-size: 18px;
+        color: #9a3412;
+      }
+      .formula-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+        margin-bottom: 12px;
+      }
+      .formula-table th, .formula-table td {
+        border: 1.5px solid #d97706;
+        padding: 5px 8px;
+        text-align: center;
+      }
+      .formula-table th {
+        background: #f59e0b;
+        color: #fffbeb;
+      }
+      .formula-note {
+        font-size: 12.5px;
+        background: #fde68a;
+        border: 1.5px solid #d97706;
+        border-radius: 8px;
+        padding: 8px 12px;
+        line-height: 1.45;
+      }
+      .rename-input {
+        width: 100%;
+        font-family: inherit;
+        font-size: 16px;
+        font-weight: 700;
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 2px solid #b45309;
+        background: #ffffff;
+        color: #2b180a;
+        margin-bottom: 14px;
+      }
+      .rename-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+      }
+      .auth-tabs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .auth-tab-btn {
+        min-height: 44px;
+        border-radius: 8px;
+        border: 2px solid #b45309;
+        background: #fef3c7;
+        color: #7c2d12;
+        font-family: inherit;
+        font-weight: 800;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      .auth-tab-btn.active {
+        background: linear-gradient(180deg, #ea580c 0%, #9a3412 100%);
+        color: #fef9c3;
+        border-color: #f59e0b;
+      }
+      .auth-field {
+        margin-bottom: 10px;
+      }
+      .auth-field label {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 800;
+        color: #7c2d12;
+        margin-bottom: 4px;
+      }
+      .auth-field input {
+        width: 100%;
+        min-height: 44px;
+        font-family: inherit;
+        font-size: 15px;
+        font-weight: 700;
+        padding: 8px 12px;
+        border-radius: 8px;
+        border: 2px solid #b45309;
+        background: #ffffff;
+        color: #2b180a;
+      }
+      .auth-captcha-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .auth-captcha-badge {
+        min-height: 44px;
+        padding: 0 12px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        background: #7c2d12;
+        color: #fef08a;
+        font-weight: 800;
+        font-size: 14px;
+        white-space: nowrap;
+      }
+      .auth-error {
+        display: none;
+        margin: 8px 0 10px;
+        padding: 8px 12px;
+        border-radius: 8px;
+        background: #fee2e2;
+        border: 1.5px solid #dc2626;
+        color: #991b1b;
+        font-size: 13px;
+        font-weight: 800;
+      }
+      .auth-error.visible {
+        display: block;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .tool-btn { transition: none; }
       }
     </style>
   </head>
   <body>
-    <div id="game-wrapper">
-      <div id="game-container">
-        <canvas id="gameCanvas" width="1200" height="700"></canvas>
+    <div id="aria-announcer" class="sr-only" aria-live="polite"></div>
+
+    <div id="app-stage">
+      <div id="game-wrapper">
+        <span class="corner-rivet tl"></span>
+        <span class="corner-rivet tr"></span>
+        <span class="corner-rivet bl"></span>
+        <span class="corner-rivet br"></span>
+        <div id="game-container">
+          <canvas id="gameCanvas" width="1200" height="700" aria-label="Bàn chơi Gunny Classic Web"></canvas>
+        </div>
       </div>
     </div>
 
-    <div id="controls-guide">
-      <div class="guide-item"><span class="key">&larr;</span><span class="key">&rarr;</span> Di chuyển</div>
-      <div class="guide-item"><span class="key">&uarr;</span><span class="key">&darr;</span> Chỉnh góc</div>
-      <div class="guide-item"><span class="key">Space</span> Giữ nạp lực &bull; Thả để bắn</div>
-      <div class="guide-item"><span class="key">1-6</span> Đạo cụ đạn</div>
-      <div class="guide-item"><span class="key">F</span> Bay &bull; <span class="key">Z</span> Hồi máu &bull; <span class="key">X</span> Băng</div>
-      <div class="guide-item"><span class="key">B</span> Bật POW &bull; <span class="key">P</span> Pass</div>
+    <div id="touch-hud" aria-label="Điều khiển cảm ứng">
+      <div class="touch-group">
+        <button id="touch-left" class="touch-btn" type="button" aria-label="Di chuyển trái">◀</button>
+        <button id="touch-right" class="touch-btn" type="button" aria-label="Di chuyển phải">▶</button>
+        <button id="touch-up" class="touch-btn" type="button" aria-label="Tăng góc">▲</button>
+        <button id="touch-down" class="touch-btn" type="button" aria-label="Giảm góc">▼</button>
+      </div>
+      <div class="touch-group">
+        <button id="touch-pow" class="touch-btn pow" type="button" aria-label="Bật POW">POW</button>
+        <button id="touch-pass" class="touch-btn" type="button" aria-label="Bỏ lượt">PASS</button>
+        <button id="touch-shoot" class="touch-btn fire" type="button" aria-label="Giữ để nạp lực và thả bắn">BẮN</button>
+      </div>
     </div>
 
+    <div id="bottom-bar">
+      <div id="controls-guide">
+        <div class="guide-item"><span class="key">&larr;</span><span class="key">&rarr;</span> Di chuyển</div>
+        <div class="guide-item"><span class="key">&uarr;</span><span class="key">&darr;</span> Góc</div>
+        <div class="guide-item"><span class="key">Space</span> Bắn</div>
+        <div class="guide-item"><span class="key">1-6</span> Đạo cụ</div>
+        <div class="guide-item"><span class="key">B</span> POW &bull; <span class="key">P</span> Pass &bull; <span class="key">H</span> Tâm</div>
+      </div>
+      <button id="btn-formula" class="tool-btn" type="button">Công Thức [G]</button>
+      <button id="btn-fullscreen" class="tool-btn blue" type="button">Toàn Màn Hình</button>
+      <button id="btn-install-app" class="tool-btn green" type="button">Cài App</button>
+    </div>
+
+    <div id="rotate-tip" role="status">
+      <span>Xoay ngang điện thoại để chơi đã tay nhất!</span>
+      <button id="btn-dismiss-rotate" class="tool-btn" type="button" style="min-height: 24px; padding: 2px 8px; font-size: 11px;">Ẩn</button>
+    </div>
+
+    <div id="formula-modal" class="gunny-modal" role="dialog" aria-modal="true" aria-label="Bảng công thức góc bắn Gunny">
+      <div class="formula-card">
+        <div class="formula-header">
+          <h2>BẢNG CÔNG THỨC BẮN GUNNY (10 KHÚC / 1 MÀN HÌNH)</h2>
+          <button id="btn-close-formula" class="tool-btn" type="button">Đóng</button>
+        </div>
+        <table class="formula-table">
+          <thead>
+            <tr>
+              <th>Cự ly (Khúc)</th>
+              <th>2</th><th>4</th><th>6</th><th>8</th><th>10 (1 Màn)</th><th>12</th><th>14</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Góc 30°</strong></td>
+              <td>26</td><td>38</td><td>48</td><td>57</td><td>65</td><td>73</td><td>80</td>
+            </tr>
+            <tr>
+              <td><strong>Góc 50°</strong></td>
+              <td>25</td><td>36</td><td>46</td><td>55</td><td>63</td><td>71</td><td>78</td>
+            </tr>
+            <tr>
+              <td><strong>Góc 65°</strong></td>
+              <td>28</td><td>40</td><td>51</td><td>60</td><td>69</td><td>77</td><td>85</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="formula-note">
+          <strong>Mẹo căn gió chuẩn Gunny:</strong><br/>
+          • Nhìn khung trắng trên <strong>Minimap</strong> có chia sẵn <strong>10 khúc = 1 màn hình</strong>.<br/>
+          • Ở góc cao (65°), mỗi <strong>1.0 gió thuận</strong> giảm ~2° góc (hoặc giảm ~3 lực); <strong>gió ngược</strong> tăng tương ứng.<br/>
+          • Phím <strong>H</strong> hoặc nút <strong>VỀ TÂM</strong> đưa camera về ngay nhân vật đang tới lượt.
+        </div>
+      </div>
+    </div>
+
+    <div id="rename-modal" class="gunny-modal" role="dialog" aria-modal="true" aria-label="Đổi tên chiến binh Gunny">
+      <div class="formula-card" style="width: min(440px, 92vw);">
+        <div class="formula-header">
+          <h2>ĐỔI TÊN CHIẾN BINH GUNNY</h2>
+        </div>
+        <input id="rename-input" class="rename-input" type="text" maxlength="16" minlength="2" placeholder="Nhập tên (2-16 ký tự)" />
+        <div class="rename-actions">
+          <button id="btn-rename-cancel" class="tool-btn blue" type="button">Hủy</button>
+          <button id="btn-rename-save" class="tool-btn" type="button">Lưu Tên</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="room-input-modal" class="gunny-modal" role="dialog" aria-modal="true" aria-label="Nhập thông tin phòng chơi chung">
+      <div class="formula-card" style="width: min(460px, 92vw);">
+        <div class="formula-header">
+          <h2 id="room-modal-title">TẠO PHÒNG MỚI</h2>
+        </div>
+        <input id="room-modal-input" class="rename-input" type="text" maxlength="80" placeholder="Nhập nội dung..." />
+        <div class="rename-actions">
+          <button id="btn-room-modal-cancel" class="tool-btn blue" type="button">Hủy</button>
+          <button id="btn-room-modal-ok" class="tool-btn" type="button">Xác Nhận</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="auth-modal" class="gunny-modal" role="dialog" aria-modal="true" aria-label="Đăng nhập hoặc tạo tài khoản Gunny bảo mật">
+      <div class="formula-card" style="width: min(460px, 94vw);">
+        <div class="formula-header">
+          <h2 id="auth-modal-title">ĐĂNG NHẬP XẠ THỦ BẢO MẬT</h2>
+          <button id="btn-auth-close" class="tool-btn blue" type="button" style="min-height: 36px;">Đóng</button>
+        </div>
+        <div class="auth-tabs" role="tablist">
+          <button id="auth-tab-login" class="auth-tab-btn active" type="button" role="tab" aria-selected="true">ĐĂNG NHẬP</button>
+          <button id="auth-tab-register" class="auth-tab-btn" type="button" role="tab" aria-selected="false">TẠO TÀI KHOẢN</button>
+        </div>
+        <form id="auth-form" autocomplete="on">
+          <div class="auth-field">
+            <label for="auth-username">Tên đăng nhập (3-20 ký tự, chữ/số/_)</label>
+            <input id="auth-username" type="text" autocomplete="username" maxlength="20" required placeholder="VD: gunner_pro99" />
+          </div>
+          <div id="auth-displayname-group" class="auth-field" style="display: none;">
+            <label for="auth-displayname">Tên nhân vật trong game (2-16 ký tự)</label>
+            <input id="auth-displayname" type="text" maxlength="16" placeholder="VD: Gà Chiến 2026" />
+          </div>
+          <div class="auth-field">
+            <label for="auth-password">Mật khẩu (>= 8 ký tự, gồm chữ và số)</label>
+            <input id="auth-password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="Nhập mật khẩu..." />
+          </div>
+          <div id="auth-captcha-group" class="auth-field" style="display: none;">
+            <label for="auth-captcha-answer">Xác thực chống Spam</label>
+            <div class="auth-captcha-row">
+              <span id="auth-captcha-question" class="auth-captcha-badge">...</span>
+              <input id="auth-captcha-answer" type="text" inputmode="numeric" maxlength="4" placeholder="Đáp án" />
+              <button id="btn-auth-refresh-captcha" class="tool-btn blue" type="button" style="min-height: 44px;">Đổi mã</button>
+            </div>
+          </div>
+          <div id="auth-error" class="auth-error" role="alert"></div>
+          <div class="rename-actions">
+            <button id="btn-auth-submit" class="tool-btn green" type="submit" style="min-height: 44px; width: 100%; font-size: 15px;">ĐĂNG NHẬP & VÀO GAME</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="install-guide-modal" class="gunny-modal" role="dialog" aria-modal="true" aria-label="Hướng dẫn cài Gunny thành App">
+      <div class="formula-card" style="width: min(460px, 92vw);">
+        <div class="formula-header">
+          <h2>CÀI GUNNY THÀNH APP TRÊN MÁY</h2>
+          <button id="btn-close-install" class="tool-btn" type="button">Đóng</button>
+        </div>
+        <div class="formula-note">
+          <strong>• Trên iPhone / iPad (Safari):</strong> Bấm biểu tượng <strong>Chia sẻ (Share)</strong> ➔ chọn <strong>"Thêm vào MH chính" (Add to Home Screen)</strong>.<br/><br/>
+          <strong>• Trên Android (Chrome):</strong> Bấm menu <strong>⋮</strong> ➔ chọn <strong>"Cài đặt ứng dụng" / "Thêm vào màn hình chính"</strong>.<br/><br/>
+          <strong>• Trên Mac / Windows (Chrome/Edge):</strong> Bấm biểu tượng <strong>Cài đặt (⊕)</strong> trên thanh địa chỉ trình duyệt để mở ở cửa sổ App riêng!
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // Tự động co giãn khung game chuẩn 1200:700 vừa khít mọi kích thước màn hình (Mobile/Tablet/PC)
+      function fitGameViewport() {
+        const stage = document.getElementById('app-stage');
+        const wrapper = document.getElementById('game-wrapper');
+        if (!stage || !wrapper || document.fullscreenElement) return;
+        const rect = stage.getBoundingClientRect();
+        const pad = window.innerWidth <= 980 || window.innerHeight <= 540 ? 8 : 22;
+        const availW = Math.max(260, rect.width - pad);
+        const availH = Math.max(180, rect.height - pad);
+        const aspect = 1200 / 700;
+        let targetW = availW;
+        let targetH = targetW / aspect;
+        if (targetH > availH) {
+          targetH = availH;
+          targetW = targetH * aspect;
+        }
+        wrapper.style.width = `${Math.floor(targetW)}px`;
+        wrapper.style.height = `${Math.floor(targetH)}px`;
+      }
+
+      window.addEventListener('resize', fitGameViewport);
+      window.addEventListener('orientationchange', () => setTimeout(fitGameViewport, 120));
+      window.visualViewport?.addEventListener('resize', fitGameViewport);
+      document.addEventListener('DOMContentLoaded', fitGameViewport);
+      fitGameViewport();
+
+      // Đăng ký Service Worker PWA
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
+        });
+      }
+
+      // Hỗ trợ nút Cài App (beforeinstallprompt hoặc hướng dẫn Safari/iOS)
+      let deferredInstallPrompt = null;
+      const installBtn = document.getElementById('btn-install-app');
+      const installModal = document.getElementById('install-guide-modal');
+
+      if (window.matchMedia('(display-mode: standalone)').matches && installBtn) {
+        installBtn.style.display = 'none';
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+      });
+
+      installBtn?.addEventListener('click', async () => {
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          await deferredInstallPrompt.userChoice;
+          deferredInstallPrompt = null;
+        } else {
+          installModal?.classList.add('open');
+        }
+      });
+      document.getElementById('btn-close-install')?.addEventListener('click', () => {
+        installModal?.classList.remove('open');
+      });
+      installModal?.addEventListener('click', (e) => {
+        if (e.target === installModal) installModal.classList.remove('open');
+      });
+
+      const modal = document.getElementById('formula-modal');
+      let lastFocused = null;
+      const openModal = (el) => {
+        lastFocused = document.activeElement;
+        el?.classList.add('open');
+        const firstFocus = el?.querySelector('button, input');
+        firstFocus?.focus?.();
+      };
+      const closeModal = (el) => {
+        el?.classList.remove('open');
+        lastFocused?.focus?.();
+      };
+      document.getElementById('btn-formula')?.addEventListener('click', () => openModal(modal));
+      document.getElementById('btn-close-formula')?.addEventListener('click', () => closeModal(modal));
+      modal?.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal(modal);
+      });
+      document.getElementById('btn-dismiss-rotate')?.addEventListener('click', () => {
+        document.getElementById('rotate-tip')?.classList.add('dismissed');
+      });
+      window.addEventListener('keydown', (e) => {
+        if (document.activeElement?.tagName === 'INPUT') return;
+        if (e.code === 'KeyG' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          if (modal?.classList.contains('open')) closeModal(modal);
+          else openModal(modal);
+        } else if (e.code === 'Escape') {
+          if (modal?.classList.contains('open')) closeModal(modal);
+          if (installModal?.classList.contains('open')) closeModal(installModal);
+        }
+      });
+      document.getElementById('btn-fullscreen')?.addEventListener('click', () => {
+        const wrapper = document.getElementById('game-wrapper');
+        if (!document.fullscreenElement) {
+          wrapper?.requestFullscreen?.();
+        } else {
+          document.exitFullscreen?.();
+        }
+      });
+      document.addEventListener('fullscreenchange', () => setTimeout(fitGameViewport, 80));
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

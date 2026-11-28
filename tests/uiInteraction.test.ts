@@ -1,10 +1,14 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { LobbyUI } from '../src/ui/LobbyUI';
 import { HUDRenderer } from '../src/ui/HUDRenderer';
-import { InventoryUI } from '../src/ui/InventoryUI';
+import { InventoryUI, computeStageGlowProfile } from '../src/ui/InventoryUI';
 import { BlacksmithUI } from '../src/ui/BlacksmithUI';
+import { ShopUI } from '../src/ui/ShopUI';
+import { PlayerStore } from '../src/systems/PlayerStore';
+import { ItemSystem } from '../src/systems/ItemSystem';
 import { UIAssetManager, SVG_ICONS } from '../src/ui/uiAssets';
 import { SoundManager } from '../src/core/SoundManager';
+import { ParticleSystem } from '../src/systems/ParticleSystem';
 import { Character } from '../src/entities/Character';
 import { Terrain } from '../src/world/Terrain';
 
@@ -61,10 +65,40 @@ describe('UI Interaction & Click Handlers', () => {
       expect(lobby.config.mapId).toBe('ancient_castle');
     });
 
-    it('nhận diện click nút Bắt đầu, Túi đồ và Tiệm rèn', () => {
+    it('nhận diện click nút Bắt đầu, Túi đồ, Tiệm rèn và Âm thanh', () => {
       expect(lobby.handleClick(600, 630, 1200)).toBe('start');
       expect(lobby.handleClick(880, 40, 1200)).toBe('inventory');
       expect(lobby.handleClick(1050, 40, 1200)).toBe('blacksmith');
+      expect(lobby.handleClick(1120, 40, 1200)).toBe('shop');
+      expect(lobby.handleClick(120, 30, 1200)).toBe('rename');
+      expect(lobby.handleClick(400, 44, 1200)).toBe('mute');
+      expect(lobby.isPointInteractive(600, 630, 1200)).toBe(true);
+      expect(lobby.isPointInteractive(400, 44, 1200)).toBe(true);
+      expect(lobby.isPointInteractive(10, 10, 1200)).toBe(false);
+    });
+  });
+
+  describe('InventoryUI & BlacksmithUI Hitboxes', () => {
+    it('click đúng vào ô Vũ Khí bên phải trong InventoryUI (đã sửa lệch boxW)', () => {
+      const inv = new InventoryUI();
+      // px = (1200 - 960)/2 = 120, py = (700 - 580)/2 = 60
+      // left column x = 140, y = 112, boxW = 390 => weapon slot sx = 140 + 390 - 64 = 466, sy = 112 + 60 = 172
+      const open = inv.handleClick(480, 190);
+      expect(open).toBe(true);
+      expect(inv.selectedSlot).toBe('weapon');
+      expect(inv.isPointInteractive(480, 190)).toBe(true);
+      // Click nút đóng (X): closeX = 120 + 960 - 42 = 1038, closeY = 60 + 12 = 72
+      expect(inv.handleClick(1050, 85)).toBe(false);
+    });
+
+    it('chuyển tab và kiểm tra hover trên BlacksmithUI', () => {
+      const bm = new BlacksmithUI(new SoundManager());
+      // Tab 2: px = 120, tx = 120 + 24 + 190 = 334, ty = 60 + 48 = 108
+      expect(bm.handleClick(350, 120)).toBe(true);
+      expect(bm.activeTab).toBe('socket');
+      expect(bm.isPointInteractive(350, 120)).toBe(true);
+      // Close button
+      expect(bm.handleClick(1050, 85)).toBe(false);
     });
   });
 
@@ -270,6 +304,145 @@ describe('UI Interaction & Click Handlers', () => {
         sm.startBattleMusic();
         sm.stopMusic();
       }).not.toThrow();
+    });
+  });
+
+  describe('ParticleSystem Explosion VFX', () => {
+    it('sinh đầy đủ lớp hiệu ứng nổ theo vũ khí và tăng cường khi nổ POW', () => {
+      const ps = new ParticleSystem();
+      ps.createExplosion(500, 400, 45, { weaponId: 'bazooka', isPow: false });
+      const normalCount = ps.getActiveParticleCount();
+      expect(normalCount).toBeGreaterThan(30);
+
+      ps.clear();
+      ps.createExplosion(500, 400, 65, { weaponId: 'thunder', isPow: true, isCrit: true });
+      const powCount = ps.getActiveParticleCount();
+      expect(powCount).toBeGreaterThan(normalCount);
+
+      ps.update(0.2);
+      expect(ps.getActiveParticleCount()).toBeGreaterThan(0);
+      ps.update(2.0);
+      expect(ps.getActiveParticleCount()).toBe(0);
+    });
+
+    it('hỗ trợ hiệu ứng đóng băng, dịch chuyển và chống đè chữ sát thương', () => {
+      const ps = new ParticleSystem();
+      ps.createFreezeEffect(300, 300);
+      expect(ps.getActiveParticleCount()).toBeGreaterThan(30);
+
+      ps.createTeleportEffect(600, 350);
+      expect(ps.getActiveParticleCount()).toBeGreaterThan(50);
+
+      ps.addDamageNumber(400, 300, 'XUYÊN GIÁP!', '#F43F5E', true);
+      ps.addDamageNumber(400, 300, 'CRITICAL! -420', '#FACC15', true);
+      const nums = ps.getDamageNumbers();
+      expect(nums.length).toBe(2);
+      expect(nums[1].y).toBeLessThan(nums[0].y);
+    });
+  });
+
+  describe('ShopUI, Pagination & Battle HUD Upgrades', () => {
+    it('ShopUI mua vật phẩm trừ Vàng và cộng vào kho', () => {
+      const store = PlayerStore.getInstance();
+      const goldBefore = store.profile.gold;
+      const shop = new ShopUI(new SoundManager());
+
+      // Offer đầu tiên (shop_stone_5, giá 2200) tại px=150, py=80 => startX=174, startY=174, btn=(194, 314, 162, 34)
+      const open = shop.handleClick(250, 330);
+      expect(open).toBe(true);
+      expect(store.profile.gold).toBe(goldBefore - 2200);
+      expect(shop.feedbackMessage).toContain('Mua thành công');
+      // Nút đóng shop: px + 900 - 42 = 1008, py + 12 = 92
+      expect(shop.handleClick(1020, 105)).toBe(false);
+    });
+
+    it('HUDRenderer nhận diện nút Về Tâm [H] và Character hỗ trợ MuzzleFlash', () => {
+      const focus = hud.handleClickHUD(1100, 140, char);
+      expect(focus?.action).toBe('focus_active');
+      expect(hud.isPointInteractive(1100, 140)).toBe(true);
+
+      char.triggerMuzzleFlash();
+      expect(char.muzzleFlashTimer).toBeGreaterThan(0);
+    });
+
+    it('BlacksmithUI đổi đồ nhanh trong Tab 2 và InventoryUI chuyển trang an toàn', () => {
+      const bm = new BlacksmithUI(new SoundManager());
+      bm.activeTab = 'socket';
+      const firstEquipId = bm.selectedEquip?.id;
+      // Nút ĐỔI TRANG BỊ ↻ tại px=120, contentW=912 => switchX = 120+24+912-155 = 901, switchY = 142+10 = 152
+      bm.handleClick(950, 165);
+      expect(bm.selectedEquip?.id).not.toBe(firstEquipId);
+
+      const inv = new InventoryUI();
+      expect(inv.gridPage).toBe(0);
+      // Click trang trước khi đang ở trang 0 giữ nguyên 0
+      inv.handleClick(120 + 440 + 370, 60 + 52 + 36 + 340 - 20);
+      expect(inv.gridPage).toBe(0);
+    });
+
+    it('PlayerStore.setPlayerName và ItemSystem.getActivateFailureReason hoạt động chuẩn xác', () => {
+      const store = PlayerStore.getInstance();
+      expect(store.setPlayerName('A')).toBe(false);
+      expect(store.setPlayerName('Gà Pro 2010')).toBe(true);
+      expect(store.profile.name).toBe('Gà Pro 2010');
+
+      const items = new ItemSystem();
+      char.rage = 40;
+      expect(items.getActivateFailureReason(char, 'pow')).toContain('100% Nộ');
+      char.stamina = 30;
+      expect(items.getActivateFailureReason(char, 'plus_two')).toContain('110 TL');
+    });
+
+    it('computeStageGlowProfile thay đổi hiệu ứng theo cấp bậc và loại phụ kiện đang mặc/chọn', () => {
+      const commonGlow = computeStageGlowProfile({});
+      expect(commonGlow.tier).toBe('common');
+      expect(commonGlow.rayCount).toBe(8);
+      expect(commonGlow.wingRgb).toBeNull();
+
+      const epicAccessory: import('../src/types/game').EquipmentItem = {
+        id: 'ring_epic',
+        name: 'Nhẫn Sử Thi',
+        slot: 'ring1',
+        quality: 'epic',
+        enhanceLevel: 4,
+        baseStats: { atk: 40 },
+        sockets: [],
+        description: ''
+      };
+      const epicGlow = computeStageGlowProfile({ ring1: epicAccessory });
+      expect(epicGlow.tier).toBe('epic');
+      expect(epicGlow.rayCount).toBe(14);
+      expect(epicGlow.ringCount).toBe(1);
+      expect(epicGlow.ringRgb).toBe('192, 132, 252');
+
+      const legWing: import('../src/types/game').EquipmentItem = {
+        id: 'wing_leg',
+        name: 'Cánh Huyền Thoại',
+        slot: 'wing',
+        quality: 'legendary',
+        enhanceLevel: 10,
+        baseStats: { agi: 60 },
+        sockets: [],
+        description: ''
+      };
+      const br1: import('../src/types/game').EquipmentItem = {
+        id: 'br1',
+        name: 'Vòng 1',
+        slot: 'bracelet1',
+        quality: 'rare',
+        enhanceLevel: 2,
+        baseStats: { def: 20 },
+        sockets: [],
+        description: ''
+      };
+      const br2: import('../src/types/game').EquipmentItem = { ...br1, id: 'br2', slot: 'bracelet2' };
+
+      const legGlow = computeStageGlowProfile({ wing: legWing, bracelet1: br1, bracelet2: br2 });
+      expect(legGlow.tier).toBe('legendary');
+      expect(legGlow.rayCount).toBe(16);
+      expect(legGlow.wingRgb).toBe('250, 204, 21');
+      expect(legGlow.braceletOrbs).toBe(4);
+      expect(legGlow.summaryLabel).toContain('HUYỀN THOẠI');
     });
   });
 });
