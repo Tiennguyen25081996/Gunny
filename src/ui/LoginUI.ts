@@ -36,6 +36,7 @@ export class LoginUI {
   public hoverY: number = -1;
   public onRequestNameModal?: () => void;
   public onRequestAuthModal?: (mode: 'login' | 'register') => void;
+  public onRequestGoogleAuth?: () => void;
   public onLoginSuccess?: (preferredTeam: 1 | 2, weaponId: WeaponId) => void;
 
   constructor() {
@@ -199,6 +200,17 @@ export class LoginUI {
       ctx.textAlign = 'center';
       ctx.fillText(WEAPONS_DATA[wId].name.slice(0, 10), wx + 42, wy + 66);
     });
+
+    // Nút ĐĂNG KÝ / ĐĂNG NHẬP BẰNG GOOGLE
+    if (this.onRequestGoogleAuth || this.onRequestAuthModal) {
+      drawGlossyButton(ctx, lx + 18, ly + 306, lw - 36, 44, {
+        theme: 'gold',
+        label: 'G  ĐĂNG KÝ / ĐĂNG NHẬP BẰNG GOOGLE',
+        hovered: this.isHover(lx + 18, ly + 306, lw - 36, 44),
+        fontSize: 13.5,
+        radius: 9
+      });
+    }
 
     // Nút ĐĂNG NHẬP BẢO MẬT & TẠO TÀI KHOẢN MỚI
     if (this.onRequestAuthModal) {
@@ -368,6 +380,12 @@ export class LoginUI {
         this.selectedWeapon = STARTER_WEAPONS[idx];
         return true;
       }
+    }
+
+    // Click nút GOOGLE OAUTH
+    if (this.onRequestGoogleAuth && isPointInRect(screenX, screenY, lx + 18, ly + 306, lw - 36, 44)) {
+      this.onRequestGoogleAuth();
+      return true;
     }
 
     // Click nút ĐĂNG NHẬP / TẠO TÀI KHOẢN

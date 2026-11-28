@@ -173,15 +173,40 @@ export class GameEngine {
       this.roomClient.syncProfile();
       this.syncDomAccessibility();
     };
-    if (typeof window !== 'undefined' && !this.playerStore.hasActiveSession()) {
-      this.phase = 'login';
-    } else if (typeof window !== 'undefined' && this.playerStore.hasActiveSession()) {
-      void AuthClient.restoreSession().then((user) => {
-        if (!user && this.phase !== 'login') {
-          this.phase = 'login';
-          this.syncDomAccessibility();
-        }
-      });
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const oauthCode = params.get('oauth_code');
+      const authError = params.get('auth_error');
+      if (oauthCode || authError) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+      if (oauthCode) {
+        this.phase = 'login';
+        void AuthClient.exchangeGoogleCode(oauthCode).then((res) => {
+          if (res.ok && res.user) {
+            this.soundManager.playGemProc();
+            this.loginUI.draftName = this.playerStore.profile.name;
+            this.loginUI.onLoginSuccess?.(this.playerStore.profile.preferredTeam ?? 1, res.user.weaponId);
+          } else {
+            this.loginUI.errorMessage = res.message || 'Đăng nhập Google thất bại!';
+          }
+        });
+      } else if (authError) {
+        this.phase = 'login';
+        this.loginUI.errorMessage =
+          authError === 'access_denied'
+            ? 'Bạn đã hủy đăng nhập Google.'
+            : `Lỗi xác thực Google (${authError}).`;
+      } else if (!this.playerStore.hasActiveSession()) {
+        this.phase = 'login';
+      } else {
+        void AuthClient.restoreSession().then((user) => {
+          if (!user && this.phase !== 'login') {
+            this.phase = 'login';
+            this.syncDomAccessibility();
+          }
+        });
+      }
     }
     this.inventoryUI = new InventoryUI();
     this.blacksmithUI = new BlacksmithUI(this.soundManager);
@@ -643,6 +668,7 @@ export class GameEngine {
     const authRefreshCap = document.getElementById('btn-auth-refresh-captcha');
     const authErrBox = document.getElementById('auth-error');
     const authSubmitBtn = document.getElementById('btn-auth-submit') as HTMLButtonElement | null;
+    const authGoogleBtn = document.getElementById('btn-auth-google') as HTMLButtonElement | null;
     const authCloseBtn = document.getElementById('btn-auth-close');
     const authTitle = document.getElementById('auth-modal-title');
     let authMode: 'login' | 'register' = 'login';
@@ -706,6 +732,29 @@ export class GameEngine {
       authModal.classList.add('open');
       authUsername?.focus();
     };
+
+    const startGoogleFlow = async () => {
+      const providers = await AuthClient.fetchProviders();
+      if (!providers.googleEnabled) {
+        const msg = `Chưa cấu hình Google OAuth! Hãy đặt biến môi trường GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET (Callback: ${providers.googleCallbackUrl || `${window.location.origin}/api/auth/google/callback`}).`;
+        this.loginUI.errorMessage = msg;
+        if (authModal) {
+          authModal.classList.add('open');
+          showAuthError(msg);
+        }
+        this.soundManager.playTimerBeep();
+        return;
+      }
+      const target = `/api/auth/google/start?team=${this.loginUI.selectedTeam}&weapon=${encodeURIComponent(this.loginUI.selectedWeapon)}`;
+      window.location.assign(target);
+    };
+
+    this.loginUI.onRequestGoogleAuth = () => {
+      void startGoogleFlow();
+    };
+    authGoogleBtn?.addEventListener('click', () => {
+      void startGoogleFlow();
+    });
 
     authForm?.addEventListener('submit', (ev) => {
       ev.preventDefault();

@@ -1,0 +1,17 @@
+services:
+  gunny:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gunny-web-server
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "${PORT:-3000}:${PORT:-3000}"
+    volumes:
+      # Lưu bền vững accounts.json và .auth_secret khi rebuild/restart container
+      - gunny_data:/app/server/data
+
+volumes:
+  gunny_data:

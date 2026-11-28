@@ -2,6 +2,8 @@ export interface PublicAuthUser {
   accountId: string;
   username: string;
   displayName: string;
+  authProvider?: 'local' | 'google';
+  email?: string;
   level: number;
   exp: number;
   expToNext: number;
@@ -45,6 +47,29 @@ export class AuthStore {
     inputRaw: Record<string, unknown>,
     ip?: string
   ): { ok: boolean; status: number; retryAfterSec?: number; message?: string; user?: PublicAuthUser; sessionToken?: string };
+  createGoogleOAuthTransaction(opts?: { preferredTeam?: number; starterWeaponId?: string }): {
+    state: string;
+    bindSecret: string;
+    codeChallenge: string;
+    nonce: string;
+  };
+  consumeGoogleOAuthTransaction(state: string, bindCookie: string): {
+    bindSecret: string;
+    codeVerifier: string;
+    nonce: string;
+    preferredTeam: 1 | 2;
+    starterWeaponId: string;
+  } | null;
+  loginOrRegisterWithGoogle(
+    claimsRaw: Record<string, unknown>,
+    opts?: { preferredTeam?: number; starterWeaponId?: string },
+    ip?: string
+  ): { ok: boolean; status: number; isNew?: boolean; message?: string; user?: PublicAuthUser; sessionToken?: string };
+  issueGoogleExchangeCode(accountId: string, bindSecret: string, isNew: boolean): string;
+  redeemGoogleExchangeCode(
+    code: string,
+    bindCookie: string
+  ): { isNew: boolean; user: PublicAuthUser; sessionToken: string } | null;
   verifySessionToken(token: string): { account: Record<string, unknown>; payload: Record<string, unknown> } | null;
   revokeToken(token: string): void;
   issueWsTicket(accountId: string): string | null;
