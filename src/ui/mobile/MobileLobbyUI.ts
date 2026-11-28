@@ -46,6 +46,7 @@ export type MobileLobbyAction =
   | 'settings'
   | 'treasure'
   | 'card_game'
+  | 'farm'
   | 'online_room'
   | 'rename'
   | 'logout'
@@ -128,7 +129,13 @@ export class MobileLobbyUI {
       lineWidth: 2.5
     });
 
-    // Badge Đổi Tài Khoản + Nút Loa
+    // Nút Nông Trại + Đổi Tài Khoản + Nút Loa
+    drawGlossyButton(ctx, width - 376, 26, 116, 50, {
+      theme: 'green',
+      label: 'NÔNG TRẠI',
+      fontSize: 13,
+      radius: 8
+    });
     drawGlossyButton(ctx, width - 250, 26, 110, 50, {
       theme: 'slate',
       label: 'ĐỔI TK',
@@ -295,6 +302,7 @@ export class MobileLobbyUI {
     if (isPointInRect(screenX, screenY, 100, 18, 320, 66)) return 'rename';
     if (isPointInRect(screenX, screenY, width - 128, 26, 92, 50)) return 'mute';
     if (isPointInRect(screenX, screenY, width - 250, 26, 110, 50)) return 'logout';
+    if (isPointInRect(screenX, screenY, width - 376, 26, 116, 50)) return 'farm';
 
     const menuActions: MobileLobbyAction[] = [
       'inventory',

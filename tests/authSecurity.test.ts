@@ -101,4 +101,60 @@ describe('AuthStore & Security Anti-Attack Hardening', () => {
     expect(fourth.ok).toBe(false);
     expect(fourth.status).toBe(429);
   });
+
+  it('Google OAuth tạo tài khoản Lv.1 an toàn, chặn email chưa xác minh, chống CSRF state & đăng nhập lại đúng tài khoản', () => {
+    const store = new AuthStore({ storagePath: null });
+
+    // Email chưa xác minh bị từ chối (403)
+    const unverified = store.loginOrRegisterWithGoogle({
+      sub: 'google-sub-001',
+      email: 'fake@example.com',
+      email_verified: false,
+      name: 'Fake User'
+    });
+    expect(unverified.ok).toBe(false);
+    expect(unverified.status).toBe(403);
+
+    // Lần đầu đăng ký bằng Google -> tạo tài khoản mới Lv.1, 5000 Vàng, giữ đúng phe & vũ khí chọn
+    const first = store.loginOrRegisterWithGoogle(
+      {
+        sub: 'google-sub-999',
+        email: 'Gunner.Google@gmail.com',
+        email_verified: true,
+        name: '<b>Gà Google</b>'
+      },
+      { preferredTeam: 2, starterWeaponId: 'thunder' },
+      '10.1.2.3'
+    );
+    expect(first.ok).toBe(true);
+    expect(first.isNew).toBe(true);
+    expect(first.user?.level).toBe(1);
+    expect(first.user?.gold).toBe(5000);
+    expect(first.user?.preferredTeam).toBe(2);
+    expect(first.user?.authProvider).toBe('google');
+    expect(first.user?.displayName).not.toContain('<');
+
+    // Lần sau đăng nhập cùng Google sub -> vào đúng tài khoản cũ (isNew = false)
+    const second = store.loginOrRegisterWithGoogle(
+      {
+        sub: 'google-sub-999',
+        email: 'Gunner.Google@gmail.com',
+        email_verified: true,
+        name: 'Gà Google'
+      },
+      { preferredTeam: 2 },
+      '10.1.2.99'
+    );
+    expect(second.ok).toBe(true);
+    expect(second.isNew).toBe(false);
+    expect(second.user?.accountId).toBe(first.user?.accountId);
+
+    // PKCE & State bind cookie CSRF protection
+    const tx = store.createGoogleOAuthTransaction({ preferredTeam: 2, starterWeaponId: 'boomerang' });
+    expect(store.consumeGoogleOAuthTransaction(tx.state, 'wrong_cookie')).toBeNull();
+    const consumed = store.consumeGoogleOAuthTransaction(tx.state, tx.bindSecret);
+    expect(consumed?.preferredTeam).toBe(2);
+    // Dùng lại state lần 2 bị chặn
+    expect(store.consumeGoogleOAuthTransaction(tx.state, tx.bindSecret)).toBeNull();
+  });
 });

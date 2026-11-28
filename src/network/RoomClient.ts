@@ -55,9 +55,10 @@ export class RoomClient {
       const res = await fetch('/api/lan-ip');
       if (!res.ok) return;
       const data = (await res.json()) as { ips?: string[] };
-      const port = window.location.port || '3000';
+      const port = window.location.port;
       const proto = window.location.protocol;
-      this.lanJoinUrls = (data.ips ?? []).map((ip) => `${proto}//${ip}:${port}`);
+      const portSuffix = port ? `:${port}` : '';
+      this.lanJoinUrls = (data.ips ?? []).map((ip) => `${proto}//${ip}${portSuffix}`);
       this.onStateChange?.();
     } catch {
       // Bỏ qua nếu không có endpoint LAN

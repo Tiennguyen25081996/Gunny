@@ -8,7 +8,10 @@ import {
   WeaponId,
   GameSettings,
   DailyQuest,
-  PlayerAchievements
+  PlayerAchievements,
+  FarmState,
+  FarmAnimalZoneId,
+  FarmAnimalZoneState
 } from '../types/game';
 import { STARTER_EQUIPMENT, STARTER_CONSUMABLES, DROP_ONLY_EQUIPMENT } from '../data/equipmentData';
 import { GEMS_CATALOG } from '../data/gemsData';
@@ -140,6 +143,7 @@ export interface PlayerProfileData {
   settings?: GameSettings;
   quests?: DailyQuest[];
   achievements?: PlayerAchievements;
+  farm?: FarmState;
   lastDailyClaimDate?: string;
 }
 
@@ -200,6 +204,54 @@ export function createDefaultAchievements(): PlayerAchievements {
     maxCritDamage: 0,
     totalHits: 0,
     totalEnhances: 0
+  };
+}
+
+export function createDefaultFarmAnimals(): Record<FarmAnimalZoneId, FarmAnimalZoneState> {
+  return {
+    chicken: { id: 'chicken', unlocked: true, count: 1, fedAt: 0, durationMs: 0 }, // Khu Gà mở sẵn 1 chú gà miễn phí
+    cow: { id: 'cow', unlocked: false, count: 0, fedAt: 0, durationMs: 0 },
+    fish: { id: 'fish', unlocked: false, count: 0, fedAt: 0, durationMs: 0 }
+  };
+}
+
+export const MAX_FARM_PLOTS = 36;
+
+export function createDefaultFarmState(): FarmState {
+  const plots = [];
+  for (let i = 0; i < MAX_FARM_PLOTS; i++) {
+    plots.push({
+      index: i,
+      unlocked: i < 6, // Mặc định lúc đầu là 6 ô đất mở sẵn miễn phí, tối đa 36 ô
+      seedId: null,
+      plantedAt: 0,
+      durationMs: 0,
+      watered: false
+    });
+  }
+  return {
+    plots,
+    animals: createDefaultFarmAnimals(),
+    totalHarvests: 0,
+    totalGoldEarned: 0
+  };
+}
+
+function normalizeFarmState(rawFarm?: FarmState): FarmState {
+  if (!rawFarm || !Array.isArray(rawFarm.plots) || rawFarm.plots.length === 0) {
+    return createDefaultFarmState();
+  }
+  const base = createDefaultFarmState();
+  for (let i = 0; i < Math.min(MAX_FARM_PLOTS, rawFarm.plots.length); i++) {
+    if (rawFarm.plots[i]) {
+      base.plots[i] = { ...rawFarm.plots[i], index: i };
+    }
+  }
+  return {
+    plots: base.plots,
+    animals: rawFarm.animals ?? createDefaultFarmAnimals(),
+    totalHarvests: Math.max(0, Number(rawFarm.totalHarvests) || 0),
+    totalGoldEarned: Math.max(0, Number(rawFarm.totalGoldEarned) || 0)
   };
 }
 
@@ -442,8 +494,19 @@ export class PlayerStore {
       inventoryConsumables: consumables,
       settings: { ...getDefaultSettings(), ...(raw.settings ?? {}) },
       quests: raw.quests && raw.quests.length > 0 ? raw.quests : createDefaultQuests(),
-      achievements: { ...createDefaultAchievements(), ...(raw.achievements ?? {}) }
+      achievements: { ...createDefaultAchievements(), ...(raw.achievements ?? {}) },
+      farm: normalizeFarmState(raw.farm)
     };
+  }
+
+  public getFarmState(): FarmState {
+    if (!this.profile.farm || !Array.isArray(this.profile.farm.plots) || this.profile.farm.plots.length !== MAX_FARM_PLOTS) {
+      this.profile.farm = normalizeFarmState(this.profile.farm);
+    }
+    if (!this.profile.farm.animals) {
+      this.profile.farm.animals = createDefaultFarmAnimals();
+    }
+    return this.profile.farm;
   }
 
   public getExpProgress(): { level: number; exp: number; expToNext: number; ratio: number } {
@@ -660,7 +723,8 @@ export class PlayerStore {
       inventoryConsumables: STARTER_CONSUMABLES.map((c) => ({ ...c })),
       settings: getDefaultSettings(),
       quests: createDefaultQuests(),
-      achievements: createDefaultAchievements()
+      achievements: createDefaultAchievements(),
+      farm: createDefaultFarmState()
     };
 
     return starterProfile;
@@ -945,7 +1009,7 @@ export class PlayerStore {
     return { success: false };
   }
 
-  private grantConsumable(
+  public grantConsumable(
     type: ConsumableItem['type'],
     name: string,
     amount: number,

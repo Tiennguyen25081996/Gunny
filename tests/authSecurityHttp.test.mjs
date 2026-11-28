@@ -105,4 +105,108 @@ describe('HTTP /api/auth/* & Authenticated WebSocket Anti-Attack Integration', (
 
     await new Promise((resolve) => server.close(() => resolve()));
   });
+
+  it('luồng HTTP Google OAuth PKCE hoàn chỉnh: start -> callback -> chặn CSRF -> exchange code 1 lần lấy sessionToken', async () => {
+    const authStore = new AuthStore({ storagePath: null });
+    const googleConfig = {
+      clientId: 'test-google-client-id.apps.googleusercontent.com',
+      clientSecret: 'test-google-secret',
+      redirectUri: 'http://127.0.0.1/api/auth/google/callback'
+    };
+    let capturedNonce = '';
+
+    const server = http.createServer(async (req, res) => {
+      const handled = await handleAuthHttpRequest(req, res, authStore, {
+        googleConfig,
+        exchangeGoogleCode: async ({ code, codeVerifier }) => {
+          expect(code).toBe('google_auth_code_xyz');
+          expect(codeVerifier.length).toBeGreaterThan(20);
+          return { id_token: 'mock_google_id_token' };
+        },
+        verifyGoogleIdToken: async () => ({
+          iss: 'https://accounts.google.com',
+          aud: googleConfig.clientId,
+          nonce: capturedNonce,
+          exp: Math.floor(Date.now() / 1000) + 300,
+          sub: 'gg_user_12345',
+          email: 'tien.gunner@gmail.com',
+          email_verified: true,
+          name: 'Tiến Xạ Thủ'
+        })
+      });
+      if (!handled) {
+        res.statusCode = 404;
+        res.end();
+      }
+    });
+
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const addr = server.address();
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    // 0. Kiểm tra /api/auth/providers báo googleEnabled = true
+    const prov = await (await fetch(`${baseUrl}/api/auth/providers`)).json();
+    expect(prov.googleEnabled).toBe(true);
+
+    // 1. Gọi /api/auth/google/start -> 302 tới Google + cấp cookie bind
+    const startRes = await fetch(`${baseUrl}/api/auth/google/start?team=2&weapon=boomerang`, {
+      redirect: 'manual'
+    });
+    expect(startRes.status).toBe(302);
+    const googleUrl = new URL(startRes.headers.get('location'));
+    expect(googleUrl.origin).toBe('https://accounts.google.com');
+    expect(googleUrl.searchParams.get('code_challenge_method')).toBe('S256');
+    const state = googleUrl.searchParams.get('state');
+    capturedNonce = googleUrl.searchParams.get('nonce');
+    const bindCookieHeader = startRes.headers.get('set-cookie').split(';')[0];
+
+    // 2. Callback thiếu cookie bind (tấn công Login CSRF) -> từ chối
+    const csrfCb = await fetch(`${baseUrl}/api/auth/google/callback?code=google_auth_code_xyz&state=${encodeURIComponent(state)}`, {
+      redirect: 'manual'
+    });
+    expect(csrfCb.headers.get('location')).toContain('auth_error=invalid_oauth_state');
+
+    // 3. Callback hợp lệ -> trả về /?oauth_code=...
+    const startRes2 = await fetch(`${baseUrl}/api/auth/google/start?team=2&weapon=boomerang`, {
+      redirect: 'manual'
+    });
+    const gUrl2 = new URL(startRes2.headers.get('location'));
+    const state2 = gUrl2.searchParams.get('state');
+    capturedNonce = gUrl2.searchParams.get('nonce');
+    const bindCookie2 = startRes2.headers.get('set-cookie').split(';')[0];
+
+    const okCb = await fetch(`${baseUrl}/api/auth/google/callback?code=google_auth_code_xyz&state=${encodeURIComponent(state2)}`, {
+      headers: { Cookie: bindCookie2 },
+      redirect: 'manual'
+    });
+    expect(okCb.status).toBe(302);
+    const cbRedirect = new URL(okCb.headers.get('location'), baseUrl);
+    const oauthCode = cbRedirect.searchParams.get('oauth_code');
+    expect(oauthCode).toBeTruthy();
+
+    // 4. Exchange code lấy sessionToken & user Lv.1
+    const exRes = await fetch(`${baseUrl}/api/auth/google/exchange`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: bindCookie2 },
+      body: JSON.stringify({ code: oauthCode })
+    });
+    expect(exRes.status).toBe(200);
+    const exData = await exRes.json();
+    expect(exData.ok).toBe(true);
+    expect(exData.isNew).toBe(true);
+    expect(exData.user.level).toBe(1);
+    expect(exData.user.authProvider).toBe('google');
+    expect(exData.user.preferredTeam).toBe(2);
+    expect(exData.sessionToken).toBeTruthy();
+
+    // 5. Dùng lại oauth_code lần 2 bị chặn (401)
+    const replayEx = await fetch(`${baseUrl}/api/auth/google/exchange`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: bindCookie2 },
+      body: JSON.stringify({ code: oauthCode })
+    });
+    expect(replayEx.status).toBe(401);
+
+    await new Promise((resolve) => server.close(() => resolve()));
+  });
 });

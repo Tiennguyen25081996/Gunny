@@ -29,6 +29,7 @@ import { ShopUI } from '../ui/ShopUI';
 import { SettingsUI } from '../ui/SettingsUI';
 import { TreasureUI } from '../ui/TreasureUI';
 import { CardGameUI } from '../ui/CardGameUI';
+import { FarmUI } from '../ui/FarmUI';
 import { RoomLobbyUI } from '../ui/RoomLobbyUI';
 import { RoomClient } from '../network/RoomClient';
 import { AuthClient } from '../network/AuthClient';
@@ -60,6 +61,7 @@ export class GameEngine {
   private settingsUI: SettingsUI;
   private treasureUI: TreasureUI;
   private cardGameUI: CardGameUI;
+  private farmUI: FarmUI;
   private roomClient: RoomClient;
   private roomLobbyUI: RoomLobbyUI;
 
@@ -173,15 +175,40 @@ export class GameEngine {
       this.roomClient.syncProfile();
       this.syncDomAccessibility();
     };
-    if (typeof window !== 'undefined' && !this.playerStore.hasActiveSession()) {
-      this.phase = 'login';
-    } else if (typeof window !== 'undefined' && this.playerStore.hasActiveSession()) {
-      void AuthClient.restoreSession().then((user) => {
-        if (!user && this.phase !== 'login') {
-          this.phase = 'login';
-          this.syncDomAccessibility();
-        }
-      });
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const oauthCode = params.get('oauth_code');
+      const authError = params.get('auth_error');
+      if (oauthCode || authError) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+      if (oauthCode) {
+        this.phase = 'login';
+        void AuthClient.exchangeGoogleCode(oauthCode).then((res) => {
+          if (res.ok && res.user) {
+            this.soundManager.playGemProc();
+            this.loginUI.draftName = this.playerStore.profile.name;
+            this.loginUI.onLoginSuccess?.(this.playerStore.profile.preferredTeam ?? 1, res.user.weaponId);
+          } else {
+            this.loginUI.errorMessage = res.message || 'Đăng nhập Google thất bại!';
+          }
+        });
+      } else if (authError) {
+        this.phase = 'login';
+        this.loginUI.errorMessage =
+          authError === 'access_denied'
+            ? 'Bạn đã hủy đăng nhập Google.'
+            : `Lỗi xác thực Google (${authError}).`;
+      } else if (!this.playerStore.hasActiveSession()) {
+        this.phase = 'login';
+      } else {
+        void AuthClient.restoreSession().then((user) => {
+          if (!user && this.phase !== 'login') {
+            this.phase = 'login';
+            this.syncDomAccessibility();
+          }
+        });
+      }
     }
     this.inventoryUI = new InventoryUI();
     this.blacksmithUI = new BlacksmithUI(this.soundManager);
@@ -192,6 +219,9 @@ export class GameEngine {
     this.treasureUI = new TreasureUI(this.soundManager);
     this.roomClient = new RoomClient();
     this.cardGameUI = new CardGameUI(this.soundManager, this.roomClient);
+    this.farmUI = new FarmUI(this.soundManager, (delta) => {
+      void AuthClient.syncFarmGoldDelta(delta);
+    });
     this.roomLobbyUI = new RoomLobbyUI(this.roomClient);
     this.setupRoomCallbacks();
     this.turnManager = new TurnManager([]);
@@ -643,6 +673,7 @@ export class GameEngine {
     const authRefreshCap = document.getElementById('btn-auth-refresh-captcha');
     const authErrBox = document.getElementById('auth-error');
     const authSubmitBtn = document.getElementById('btn-auth-submit') as HTMLButtonElement | null;
+    const authGoogleBtn = document.getElementById('btn-auth-google') as HTMLButtonElement | null;
     const authCloseBtn = document.getElementById('btn-auth-close');
     const authTitle = document.getElementById('auth-modal-title');
     let authMode: 'login' | 'register' = 'login';
@@ -706,6 +737,29 @@ export class GameEngine {
       authModal.classList.add('open');
       authUsername?.focus();
     };
+
+    const startGoogleFlow = async () => {
+      const providers = await AuthClient.fetchProviders();
+      if (!providers.googleEnabled) {
+        const msg = `Chưa cấu hình Google OAuth! Hãy đặt biến môi trường GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET (Callback: ${providers.googleCallbackUrl || `${window.location.origin}/api/auth/google/callback`}).`;
+        this.loginUI.errorMessage = msg;
+        if (authModal) {
+          authModal.classList.add('open');
+          showAuthError(msg);
+        }
+        this.soundManager.playTimerBeep();
+        return;
+      }
+      const target = `/api/auth/google/start?team=${this.loginUI.selectedTeam}&weapon=${encodeURIComponent(this.loginUI.selectedWeapon)}`;
+      window.location.assign(target);
+    };
+
+    this.loginUI.onRequestGoogleAuth = () => {
+      void startGoogleFlow();
+    };
+    authGoogleBtn?.addEventListener('click', () => {
+      void startGoogleFlow();
+    });
 
     authForm?.addEventListener('submit', (ev) => {
       ev.preventDefault();
@@ -1075,6 +1129,21 @@ export class GameEngine {
         return;
       }
 
+      // Xử lý click / kéo trượt camera sang 2 phía (trái = trượt, phải/Shift = xoay 3D) trong Nông Trại
+      if (this.phase === 'farm') {
+        const dragMode = e.button === 2 || e.button === 1 || e.shiftKey ? 'orbit' : 'pan';
+        if (this.farmUI.startDrag(sx, sy, dragMode)) {
+          return;
+        }
+        const stillOpen = this.farmUI.handleClick(sx, sy);
+        if (!stillOpen) {
+          this.soundManager.playClick();
+          this.phase = 'lobby';
+          this.soundManager.startLobbyMusic();
+        }
+        return;
+      }
+
       // Xử lý click trong Phòng Chơi Chung Online
       if (this.phase === 'online_room') {
         this.soundManager.playClick();
@@ -1118,6 +1187,9 @@ export class GameEngine {
           this.phase = 'card_game';
           this.roomClient.connect();
           this.roomClient.tlmnListRooms();
+        } else if (action === 'farm') {
+          this.soundManager.playClick();
+          this.phase = 'farm';
         } else if (action === 'online_room') {
           this.soundManager.playClick();
           this.phase = 'online_room';
@@ -1270,11 +1342,14 @@ export class GameEngine {
       this.settingsUI.setHover(sx, sy);
       this.treasureUI.setHover(sx, sy);
       this.cardGameUI.setHover(sx, sy);
+      this.farmUI.setHover(sx, sy);
       this.hudRenderer.setHover(sx, sy);
       this.mobileHudRenderer.setHover(sx, sy);
 
       const isMob = this.isMobileUI();
-      if (this.isDraggingMinimap) {
+      if (this.phase === 'farm') {
+        this.farmUI.onDrag(sx, sy);
+      } else if (this.isDraggingMinimap) {
         const mmW = isMob ? 186 : 220;
         const mmH = isMob ? 92 : 110;
         const mmX = VIEWPORT_WIDTH - mmW - 14;
@@ -1305,6 +1380,8 @@ export class GameEngine {
         pointer = this.treasureUI.isPointInteractive(sx, sy);
       } else if (this.phase === 'card_game') {
         pointer = this.cardGameUI.isPointInteractive(sx, sy);
+      } else if (this.phase === 'farm') {
+        pointer = this.farmUI.isPointInteractive(sx, sy);
       } else if (this.phase === 'online_room') {
         pointer = this.roomLobbyUI.isPointInteractive(sx, sy);
       } else if (this.phase === 'game_over') {
@@ -1315,7 +1392,43 @@ export class GameEngine {
       this.canvas.style.cursor = pointer ? 'pointer' : 'default';
     });
 
-    window.addEventListener('pointerup', () => {
+    this.canvas.addEventListener('contextmenu', (e) => {
+      if (this.phase === 'farm') {
+        e.preventDefault();
+      }
+    });
+
+    this.canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (this.phase !== 'farm') return;
+        const rect = this.canvas.getBoundingClientRect();
+        const scaleX = rect.width > 0 ? VIEWPORT_WIDTH / rect.width : 1;
+        const scaleY = rect.height > 0 ? VIEWPORT_HEIGHT / rect.height : 1;
+        const sx = (e.clientX - rect.left) * scaleX;
+        const sy = (e.clientY - rect.top) * scaleY;
+        if (this.farmUI.handleWheel(sx, sy, e.deltaY)) {
+          e.preventDefault();
+        }
+      },
+      { passive: false }
+    );
+
+    window.addEventListener('pointerup', (e) => {
+      if (this.phase === 'farm') {
+        const dragState = this.farmUI.endDrag();
+        if (dragState.started && !dragState.moved && e.button === 0) {
+          const rect = this.canvas.getBoundingClientRect();
+          const scaleX = rect.width > 0 ? VIEWPORT_WIDTH / rect.width : 1;
+          const scaleY = rect.height > 0 ? VIEWPORT_HEIGHT / rect.height : 1;
+          const sx = (e.clientX - rect.left) * scaleX;
+          const sy = (e.clientY - rect.top) * scaleY;
+          const { viewX, viewY, viewW, viewH } = this.farmUI.getLayout();
+          if (sx >= viewX && sx <= viewX + viewW && sy >= viewY && sy <= viewY + viewH) {
+            this.farmUI.handleClick(sx, sy);
+          }
+        }
+      }
       this.isDraggingMinimap = false;
       this.heldHudAction = null;
       this.camera.endDrag();
@@ -1377,6 +1490,9 @@ export class GameEngine {
       } else if (e.code === 'KeyJ') {
         this.soundManager.playClick();
         this.phase = 'card_game';
+      } else if (e.code === 'KeyF') {
+        this.soundManager.playClick();
+        this.phase = 'farm';
       } else if (e.code === 'KeyM') {
         this.soundManager.playClick();
         this.phase = 'online_room';
@@ -1393,6 +1509,7 @@ export class GameEngine {
       this.phase === 'settings' ||
       this.phase === 'treasure' ||
       this.phase === 'card_game' ||
+      this.phase === 'farm' ||
       this.phase === 'online_room'
     ) {
       if (e.code === 'Escape') {
@@ -1417,6 +1534,11 @@ export class GameEngine {
       } else if (e.code === 'KeyJ') {
         this.soundManager.playClick();
         this.phase = this.phase === 'card_game' ? 'lobby' : 'card_game';
+      } else if (e.code === 'KeyF') {
+        this.soundManager.playClick();
+        this.phase = this.phase === 'farm' ? 'lobby' : 'farm';
+      } else if (e.code === 'Space' && this.phase === 'farm') {
+        this.farmUI.handleFishingTrigger();
       } else if (e.code === 'KeyM') {
         this.soundManager.playClick();
         if (this.phase === 'online_room') {
@@ -1751,6 +1873,23 @@ export class GameEngine {
     }
     if (this.phase === 'card_game') {
       this.cardGameUI.tick(dt);
+      return;
+    }
+    if (this.phase === 'farm') {
+      const panSpeed = 320 * dt;
+      if (this.keysDown.has('ArrowLeft') || this.keysDown.has('KeyA')) {
+        this.farmUI.farm3d.panByScreenDelta(panSpeed, 0);
+      }
+      if (this.keysDown.has('ArrowRight') || this.keysDown.has('KeyD')) {
+        this.farmUI.farm3d.panByScreenDelta(-panSpeed, 0);
+      }
+      if (this.keysDown.has('ArrowUp') || this.keysDown.has('KeyW')) {
+        this.farmUI.farm3d.panByScreenDelta(0, panSpeed);
+      }
+      if (this.keysDown.has('ArrowDown')) {
+        this.farmUI.farm3d.panByScreenDelta(0, -panSpeed);
+      }
+      this.farmUI.tick(dt);
       return;
     }
 
@@ -2111,6 +2250,12 @@ export class GameEngine {
 
     if (this.phase === 'card_game') {
       this.cardGameUI.render(ctx);
+      this.renderLevelUpToast(ctx);
+      return;
+    }
+
+    if (this.phase === 'farm') {
+      this.farmUI.render(ctx);
       this.renderLevelUpToast(ctx);
       return;
     }

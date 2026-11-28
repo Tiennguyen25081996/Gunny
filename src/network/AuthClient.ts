@@ -9,10 +9,16 @@ export interface CaptchaChallenge {
 
 export interface AuthResponse {
   ok: boolean;
+  isNew?: boolean;
   message?: string;
   retryAfterSec?: number;
   user?: PublicAuthUser;
   sessionToken?: string;
+}
+
+export interface AuthProvidersStatus {
+  googleEnabled: boolean;
+  googleCallbackUrl: string;
 }
 
 export class AuthClient {
@@ -22,6 +28,39 @@ export class AuthClient {
     const token = PlayerStore.getInstance().getSessionToken();
     if (token) headers.Authorization = `Bearer ${token}`;
     return headers;
+  }
+
+  public static async fetchProviders(): Promise<AuthProvidersStatus> {
+    try {
+      const res = await fetch('/api/auth/providers', { method: 'GET', cache: 'no-store' });
+      if (!res.ok) return { googleEnabled: false, googleCallbackUrl: '' };
+      const data = (await res.json()) as { ok?: boolean; googleEnabled?: boolean; googleCallbackUrl?: string };
+      return {
+        googleEnabled: Boolean(data.googleEnabled),
+        googleCallbackUrl: data.googleCallbackUrl || ''
+      };
+    } catch {
+      return { googleEnabled: false, googleCallbackUrl: '' };
+    }
+  }
+
+  public static async exchangeGoogleCode(code: string): Promise<AuthResponse> {
+    try {
+      const res = await fetch('/api/auth/google/exchange', {
+        method: 'POST',
+        headers: this.getHeaders(true),
+        body: JSON.stringify({ code })
+      });
+      const data = (await res.json()) as AuthResponse;
+      if (res.ok && data.ok && data.user && data.sessionToken) {
+        const store = PlayerStore.getInstance();
+        store.setSessionToken(data.sessionToken);
+        store.applyAuthenticatedUser(data.user, Boolean(data.isNew));
+      }
+      return data;
+    } catch {
+      return { ok: false, message: 'Không thể hoàn tất đăng nhập Google!' };
+    }
   }
 
   public static async fetchCaptcha(): Promise<CaptchaChallenge | null> {
@@ -145,6 +184,26 @@ export class AuthClient {
       }
     } catch {
       // Bỏ qua nếu offline hoặc đang test cục bộ
+    }
+  }
+
+  public static async syncFarmGoldDelta(delta: number): Promise<void> {
+    const store = PlayerStore.getInstance();
+    if (!store.getSessionToken() || delta === 0) return;
+    try {
+      const res = await fetch('/api/auth/farm-delta', {
+        method: 'POST',
+        headers: this.getHeaders(true),
+        body: JSON.stringify({ delta: Math.round(delta) })
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { ok?: boolean; gold?: number };
+      if (data.ok && typeof data.gold === 'number') {
+        store.profile.gold = data.gold;
+        store.save();
+      }
+    } catch {
+      // Bỏ qua khi chạy offline/unit test
     }
   }
 

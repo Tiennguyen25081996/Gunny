@@ -95,9 +95,12 @@ export class AuthStore {
     this.secret = this.resolveSecret(opts.secret);
     this.accountsById = new Map();
     this.accountIdByUsernameKey = new Map();
+    this.accountIdByGoogleSub = new Map();
     this.revokedJtis = new Set();
     this.wsTickets = new Map(); // ticket -> { accountId, expiresAt }
     this.usedCaptchaIds = new Map(); // jti -> expiresAt
+    this.oauthTransactions = new Map(); // stateId -> { bindSecret, codeVerifier, nonce, preferredTeam, starterWeaponId, expiresAt }
+    this.oauthExchangeCodes = new Map(); // code -> { accountId, bindSecret, isNew, expiresAt }
     this.loginFailures = new Map(); // key (ip|user) -> { count, windowStart, lockedUntil, lockTier }
     this.registerHistory = new Map(); // ip -> number[] timestamps
 
@@ -137,6 +140,9 @@ export class AuthStore {
           if (!acc?.accountId || !acc?.usernameKey) continue;
           this.accountsById.set(acc.accountId, acc);
           this.accountIdByUsernameKey.set(acc.usernameKey, acc.accountId);
+          if (acc.googleSub) {
+            this.accountIdByGoogleSub.set(acc.googleSub, acc.accountId);
+          }
         }
       }
     } catch {
@@ -254,6 +260,8 @@ export class AuthStore {
       accountId: acc.accountId,
       username: acc.username,
       displayName: acc.displayName,
+      authProvider: acc.authProvider || 'local',
+      email: acc.email || undefined,
       level: lv,
       exp,
       expToNext: getExpRequiredForNextLevel(lv),
@@ -436,6 +444,177 @@ export class AuthStore {
     };
   }
 
+  createGoogleOAuthTransaction(opts = {}) {
+    const now = Date.now();
+    for (const [k, tx] of this.oauthTransactions.entries()) {
+      if (tx.expiresAt < now) this.oauthTransactions.delete(k);
+    }
+    const stateId = crypto.randomBytes(16).toString('hex');
+    const bindSecret = crypto.randomBytes(24).toString('hex');
+    const codeVerifier = base64UrlEncode(crypto.randomBytes(32));
+    const codeChallenge = base64UrlEncode(crypto.createHash('sha256').update(codeVerifier).digest());
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const preferredTeam = Number(opts.preferredTeam) === 2 ? 2 : 1;
+    const starterWeaponId = VALID_WEAPONS.includes(opts.starterWeaponId) ? opts.starterWeaponId : 'bazooka';
+
+    this.oauthTransactions.set(stateId, {
+      bindSecret,
+      codeVerifier,
+      nonce,
+      preferredTeam,
+      starterWeaponId,
+      expiresAt: now + 5 * 60 * 1000
+    });
+
+    const state = this.signPayload({
+      typ: 'google_state',
+      sid: stateId,
+      exp: now + 5 * 60 * 1000
+    });
+
+    return { state, bindSecret, codeChallenge, nonce };
+  }
+
+  consumeGoogleOAuthTransaction(state, bindCookie) {
+    const payload = this.verifySignedPayload(state);
+    if (!payload || payload.typ !== 'google_state' || !payload.sid) return null;
+    const tx = this.oauthTransactions.get(payload.sid);
+    if (!tx) return null;
+    if (Date.now() > tx.expiresAt) {
+      this.oauthTransactions.delete(payload.sid);
+      return null;
+    }
+    if (typeof bindCookie !== 'string' || bindCookie.length !== tx.bindSecret.length) return null;
+    const bufA = Buffer.from(bindCookie, 'utf8');
+    const bufB = Buffer.from(tx.bindSecret, 'utf8');
+    if (!crypto.timingSafeEqual(bufA, bufB)) return null;
+    this.oauthTransactions.delete(payload.sid); // Chỉ tiêu hủy sau khi xác thực đúng bindCookie
+    return tx;
+  }
+
+  loginOrRegisterWithGoogle(claimsRaw, opts = {}, ip = '127.0.0.1') {
+    const claims = stripUnsafeKeys(claimsRaw);
+    const sub = String(claims.sub || '').trim();
+    const email = String(claims.email || '').trim().toLowerCase();
+    const emailVerified = claims.emailVerified === true || claims.email_verified === true || claims.email_verified === 'true';
+    if (!sub || !email || !emailVerified) {
+      return { ok: false, status: 403, message: 'Tài khoản Google chưa xác minh email hợp lệ!' };
+    }
+
+    const existingId = this.accountIdByGoogleSub.get(sub);
+    if (existingId) {
+      const existingAcc = this.accountsById.get(existingId);
+      if (existingAcc) {
+        if (opts.preferredTeam === 1 || opts.preferredTeam === 2) {
+          existingAcc.preferredTeam = opts.preferredTeam;
+        }
+        existingAcc.lastLoginAt = Date.now();
+        this.persistToDisk();
+        return {
+          ok: true,
+          status: 200,
+          isNew: false,
+          user: this.toPublicUser(existingAcc),
+          sessionToken: this.createSessionToken(existingAcc.accountId)
+        };
+      }
+    }
+
+    const now = Date.now();
+    const hist = (this.registerHistory.get(ip) || []).filter((ts) => now - ts < 60 * 60 * 1000);
+    if (hist.length >= this.maxRegisterPerHour) {
+      return {
+        ok: false,
+        status: 429,
+        message: 'IP của bạn tạo quá nhiều tài khoản trong 1 giờ. Vui lòng thử lại sau!'
+      };
+    }
+
+    const emailBase = (email.split('@')[0] || 'gunner').replace(/[^a-zA-Z0-9_]/g, '_').slice(0, 14) || 'gunner';
+    let username = `gg_${emailBase}`.slice(0, 20);
+    while (this.accountIdByUsernameKey.has(username.toLowerCase()) || RESERVED_USERNAMES.has(username.toLowerCase())) {
+      const suffix = crypto.randomBytes(2).toString('hex');
+      username = `gg_${emailBase.slice(0, 12)}_${suffix}`.slice(0, 20);
+    }
+
+    const displayName = sanitizeDisplayName(claims.name || emailBase) || 'Xạ Thủ Google';
+    const preferredTeam = opts.preferredTeam === 2 ? 2 : 1;
+    const weaponId = VALID_WEAPONS.includes(opts.starterWeaponId) ? opts.starterWeaponId : 'bazooka';
+    const accountId = `acc_${crypto.randomBytes(6).toString('hex')}`;
+    const account = {
+      accountId,
+      username,
+      usernameKey: username.toLowerCase(),
+      displayName: displayName.length >= 2 ? displayName : 'Xạ Thủ Google',
+      authProvider: 'google',
+      googleSub: sub,
+      email,
+      passwordHash: '',
+      salt: '',
+      preferredTeam,
+      weaponId,
+      enhanceLevel: 0,
+      level: 1,
+      exp: 0,
+      gold: DEFAULT_STARTER_GOLD,
+      stats: { ...DEFAULT_STARTER_STATS },
+      createdAt: now,
+      lastLoginAt: now
+    };
+
+    this.accountsById.set(accountId, account);
+    this.accountIdByUsernameKey.set(account.usernameKey, accountId);
+    this.accountIdByGoogleSub.set(sub, accountId);
+    hist.push(now);
+    this.registerHistory.set(ip, hist);
+    this.persistToDisk();
+
+    return {
+      ok: true,
+      status: 201,
+      isNew: true,
+      user: this.toPublicUser(account),
+      sessionToken: this.createSessionToken(accountId)
+    };
+  }
+
+  issueGoogleExchangeCode(accountId, bindSecret, isNew) {
+    const now = Date.now();
+    for (const [k, v] of this.oauthExchangeCodes.entries()) {
+      if (v.expiresAt < now) this.oauthExchangeCodes.delete(k);
+    }
+    const code = crypto.randomBytes(24).toString('hex');
+    this.oauthExchangeCodes.set(code, {
+      accountId,
+      bindSecret: String(bindSecret || ''),
+      isNew: Boolean(isNew),
+      expiresAt: now + 30 * 1000
+    });
+    return code;
+  }
+
+  redeemGoogleExchangeCode(code, bindCookie) {
+    if (typeof code !== 'string' || code.length < 16) return null;
+    const entry = this.oauthExchangeCodes.get(code);
+    if (!entry) return null;
+    if (Date.now() > entry.expiresAt) {
+      this.oauthExchangeCodes.delete(code);
+      return null;
+    }
+    if (typeof bindCookie !== 'string' || bindCookie.length !== entry.bindSecret.length) return null;
+    const bufA = Buffer.from(bindCookie, 'utf8');
+    const bufB = Buffer.from(entry.bindSecret, 'utf8');
+    if (!crypto.timingSafeEqual(bufA, bufB)) return null;
+    this.oauthExchangeCodes.delete(code);
+    const acc = this.accountsById.get(entry.accountId);
+    if (!acc) return null;
+    return {
+      isNew: entry.isNew,
+      user: this.toPublicUser(acc),
+      sessionToken: this.createSessionToken(acc.accountId)
+    };
+  }
+
   createSessionToken(accountId) {
     const now = Date.now();
     return this.signPayload({
@@ -494,6 +673,18 @@ export class AuthStore {
     acc.gold = Math.max(0, Math.round(acc.gold + delta));
     this.persistToDisk();
     return acc.gold;
+  }
+
+  applyFarmGoldDelta(accountId, delta) {
+    const acc = this.accountsById.get(accountId);
+    if (!acc || !Number.isFinite(delta)) return null;
+    const bounded = Math.max(-250000, Math.min(250000, Math.round(delta)));
+    if (bounded < 0 && acc.gold < Math.abs(bounded)) {
+      return { ok: false, message: 'Không đủ Vàng!', gold: acc.gold };
+    }
+    acc.gold = Math.max(0, Math.round(acc.gold + bounded));
+    this.persistToDisk();
+    return { ok: true, gold: acc.gold };
   }
 
   grantExp(accountId, amount) {
