@@ -2,7 +2,7 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self';"
@@ -30,6 +30,8 @@
         width: 100%;
         height: 100%;
         overflow: hidden;
+        touch-action: none;
+        overscroll-behavior: none;
       }
       body {
         background:
@@ -58,94 +60,116 @@
       }
       #app-stage {
         width: 100%;
+        height: 100%;
         flex: 1 1 auto;
         min-height: 0;
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 6px;
+        padding: 0;
+        touch-action: none;
       }
       #game-wrapper {
         position: relative;
-        padding: 8px;
-        background: linear-gradient(180deg, #fef08a 0%, #eab308 22%, #b45309 70%, #78350f 100%);
-        border: 3px solid #2b180a;
-        border-radius: 16px;
-        box-shadow:
-          0 0 0 2px #fde047 inset,
-          0 0 0 4px #5c2808 inset,
-          0 20px 50px -8px rgba(0, 0, 0, 0.85),
-          0 0 36px rgba(234, 179, 8, 0.18);
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        background: #070b14;
+        border: 0;
+        border-radius: 0;
         display: flex;
         align-items: center;
         justify-content: center;
+        touch-action: none;
       }
       #game-wrapper:fullscreen {
         width: 100vw !important;
         height: 100vh !important;
         border-radius: 0;
         border: 0;
-        padding: 4px;
+        padding: 0;
         background: #070b14;
       }
       .corner-rivet {
-        position: absolute;
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        background: radial-gradient(circle at 35% 35%, #fef9c3 0%, #eab308 55%, #78350f 100%);
-        border: 2px solid #2b180a;
-        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
-        z-index: 5;
-        pointer-events: none;
+        display: none;
       }
-      .corner-rivet.tl { top: 4px; left: 4px; }
-      .corner-rivet.tr { top: 4px; right: 4px; }
-      .corner-rivet.bl { bottom: 4px; left: 4px; }
-      .corner-rivet.br { bottom: 4px; right: 4px; }
 
       #game-container {
         position: relative;
         width: 100%;
         height: 100%;
-        border: 2px solid #2b180a;
-        border-radius: 10px;
+        border: 0;
+        border-radius: 0;
         overflow: hidden;
         background: #0c4a6e;
-        box-shadow: 0 0 16px rgba(0, 0, 0, 0.65) inset;
+        touch-action: none;
       }
       canvas {
         display: block;
         width: 100%;
         height: 100%;
+        /* Game nhận 1 ngón kéo, 2 ngón pinch camera; chặn browser zoom/scroll trên canvas. */
         touch-action: none;
+        overscroll-behavior: none;
+      }
+      #bottom-bar-toggle {
+        position: fixed;
+        bottom: max(2px, env(safe-area-inset-bottom));
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 35;
+        cursor: pointer;
+        font-family: inherit;
+        font-size: 10px;
+        font-weight: 800;
+        color: #fef3c7;
+        background: rgba(38, 18, 5, 0.72);
+        border: 1px solid rgba(245, 158, 11, 0.7);
+        border-radius: 9999px;
+        padding: 2px 10px;
+        opacity: 0.7;
+        transition: opacity 0.15s ease;
+      }
+      #bottom-bar-toggle:hover {
+        opacity: 1;
       }
       #bottom-bar {
-        flex: 0 0 auto;
-        width: 100%;
-        padding: 4px 10px 8px;
-        display: flex;
+        position: fixed;
+        bottom: calc(24px + env(safe-area-inset-bottom));
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 36;
+        max-width: 96vw;
+        padding: 6px 10px;
+        border-radius: 14px;
+        background: rgba(20, 10, 4, 0.92);
+        border: 1.5px solid #b45309;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.75);
+        display: none;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         flex-wrap: wrap;
         justify-content: center;
+      }
+      #bottom-bar.open {
+        display: flex;
       }
       #controls-guide {
         display: flex;
         flex-wrap: wrap;
         justify-content: center;
-        gap: 10px;
-        font-size: 12px;
+        gap: 8px;
+        font-size: 11px;
         font-weight: 700;
         color: #fef3c7;
         background: linear-gradient(180deg, #5c3317 0%, #3b1e0a 55%, #261205 100%);
-        padding: 5px 16px;
+        padding: 3px 12px;
         border-radius: 9999px;
-        border: 2px solid #b45309;
+        border: 1.5px solid #b45309;
         box-shadow:
-          0 0 0 2px #2b180a,
+          0 0 0 1.5px #2b180a,
           0 1px 0 rgba(254, 240, 138, 0.35) inset,
-          0 6px 14px rgba(0, 0, 0, 0.65);
+          0 4px 10px rgba(0, 0, 0, 0.55);
       }
       .key {
         display: inline-block;
@@ -169,14 +193,14 @@
         cursor: pointer;
         font-family: inherit;
         font-weight: 800;
-        font-size: 12px;
-        min-height: 34px;
+        font-size: 11px;
+        min-height: 26px;
         color: #fef9c3;
-        padding: 5px 13px;
+        padding: 3px 10px;
         border-radius: 9999px;
-        border: 2px solid #f59e0b;
+        border: 1.5px solid #f59e0b;
         background: linear-gradient(180deg, #ea580c 0%, #9a3412 100%);
-        box-shadow: 0 0 0 2px #2b180a, 0 4px 10px rgba(0,0,0,0.55);
+        box-shadow: 0 0 0 1.5px #2b180a, 0 3px 8px rgba(0,0,0,0.5);
         text-shadow: 1px 1px 0 #2b180a;
         transition: transform 0.12s ease, filter 0.12s ease;
       }
@@ -265,14 +289,15 @@
         }
       }
 
-      /* Thu gọn tối đa chrome ở màn hình nhỏ / điện thoại xoay ngang */
-      @media (max-width: 980px), (max-height: 540px) {
-        #app-stage { padding: 2px; }
-        #game-wrapper { padding: 3px; border-width: 2px; border-radius: 8px; }
+      /* Mở rộng tối đa khung chơi game ở màn hình nhỏ / điện thoại xoay ngang */
+      @media (max-width: 980px), (max-height: 600px) {
+        #app-stage { padding: 0; }
+        #game-wrapper { padding: 0; border-width: 0; border-radius: 0; box-shadow: none; }
+        #game-container { border-width: 0; border-radius: 0; box-shadow: none; }
         .corner-rivet { display: none; }
         #controls-guide { display: none; }
-        #bottom-bar { padding: 2px 6px 4px; gap: 6px; }
-        .tool-btn { min-height: 28px; padding: 3px 10px; font-size: 11px; }
+        #bottom-bar { padding: 2px 4px; gap: 4px; }
+        .tool-btn { min-height: 24px; padding: 2px 8px; font-size: 10.5px; }
       }
 
       /* Modals */
@@ -293,6 +318,7 @@
         width: min(680px, 94vw);
         max-height: 90dvh;
         overflow-y: auto;
+        touch-action: pan-y;
         background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
         color: #451a03;
         border: 4px solid #b45309;
@@ -500,6 +526,7 @@
       </div>
     </div>
 
+    <button id="bottom-bar-toggle" type="button" aria-expanded="false" aria-controls="bottom-bar">Tiện ích ▲</button>
     <div id="bottom-bar">
       <div id="controls-guide">
         <div class="guide-item"><span class="key">&larr;</span><span class="key">&rarr;</span> Di chuyển</div>
@@ -645,15 +672,20 @@
     </div>
 
     <script>
-      // Tự động co giãn khung game chuẩn 1200:700 vừa khít mọi kích thước màn hình (Mobile/Tablet/PC)
+      // Phóng to tối đa vùng chơi game: lấp đầy màn hình ngang/desktop, giữ tỷ lệ 1200:700 ở màn hình quá hẹp/dọc
       function fitGameViewport() {
         const stage = document.getElementById('app-stage');
         const wrapper = document.getElementById('game-wrapper');
         if (!stage || !wrapper || document.fullscreenElement) return;
         const rect = stage.getBoundingClientRect();
-        const pad = window.innerWidth <= 980 || window.innerHeight <= 540 ? 8 : 22;
-        const availW = Math.max(260, rect.width - pad);
-        const availH = Math.max(180, rect.height - pad);
+        const availW = Math.max(260, rect.width);
+        const availH = Math.max(180, rect.height);
+        const stageRatio = availW / availH;
+        if (stageRatio >= 1.25 && stageRatio <= 2.35) {
+          wrapper.style.width = `${Math.floor(availW)}px`;
+          wrapper.style.height = `${Math.floor(availH)}px`;
+          return;
+        }
         const aspect = 1200 / 700;
         let targetW = availW;
         let targetH = targetW / aspect;
@@ -664,6 +696,14 @@
         wrapper.style.width = `${Math.floor(targetW)}px`;
         wrapper.style.height = `${Math.floor(targetH)}px`;
       }
+
+      const bottomBar = document.getElementById('bottom-bar');
+      const bottomBarToggle = document.getElementById('bottom-bar-toggle');
+      bottomBarToggle?.addEventListener('click', () => {
+        const open = bottomBar?.classList.toggle('open') ?? false;
+        bottomBarToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        bottomBarToggle.textContent = open ? 'Thu gọn ▼' : 'Tiện ích ▲';
+      });
 
       window.addEventListener('resize', fitGameViewport);
       window.addEventListener('orientationchange', () => setTimeout(fitGameViewport, 120));

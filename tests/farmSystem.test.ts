@@ -146,6 +146,31 @@ describe('FarmSystem & FarmUI (Nông Trại Vua Gà kiếm Vàng)', () => {
     const z0 = farmUI.farm3d.zoomLevel;
     expect(farmUI.handleWheel(viewX + 100, viewY + 100, -100)).toBe(true);
     expect(farmUI.farm3d.zoomLevel).toBeGreaterThan(z0);
+    // Pinch hai ngón: dang tay phóng to, chụm tay thu nhỏ + giới hạn 0.48..2.4 đồng bộ với camera 3D.
+    const wheelZoom = farmUI.farm3d.zoomLevel;
+    farmUI.handlePinch(1.2);
+    expect(farmUI.farm3d.zoomLevel).toBeGreaterThan(wheelZoom);
+    const pinchZoom = farmUI.farm3d.zoomLevel;
+    farmUI.handlePinch(0.8);
+    expect(farmUI.farm3d.zoomLevel).toBeLessThan(pinchZoom);
+
+    farmUI.farm3d.setZoom(2.2);
+    const pt22 = farmUI.farm3d.projectPlotToViewport(0, viewX, viewY, viewW, viewH);
+    farmUI.farm3d.setZoom(2.4);
+    const pt24 = farmUI.farm3d.projectPlotToViewport(0, viewX, viewY, viewW, viewH);
+    expect(Math.hypot(pt24.x - pt22.x, pt24.y - pt22.y)).toBeGreaterThan(1);
+    farmUI.farm3d.setZoom(0.5);
+    const pt05 = farmUI.farm3d.projectPlotToViewport(0, viewX, viewY, viewW, viewH);
+    farmUI.farm3d.setZoom(0.48);
+    const pt048 = farmUI.farm3d.projectPlotToViewport(0, viewX, viewY, viewW, viewH);
+    expect(Math.hypot(pt048.x - pt05.x, pt048.y - pt05.y)).toBeGreaterThan(1);
+    farmUI.farm3d.resetCamera();
+
+    // Kiểm tra isPointIn3DViewport loại trừ panel trái & nút điều khiển
+    expect(farmUI.isPointIn3DViewport(viewX + 120, viewY + 120, true)).toBe(true);
+    expect(farmUI.isPointIn3DViewport(layout.lx + 20, layout.ly + 20, true)).toBe(false);
+    expect(farmUI.isPointIn3DViewport(viewX + viewW - 30, viewY + 14, true)).toBe(false);
+    expect(farmUI.isPointIn3DViewport(viewX + viewW - 30, viewY + 14, false)).toBe(true);
     const tbY = viewY + 6;
     const tbRight = viewX + viewW - 6;
     // Nút '-' thu nhỏ
