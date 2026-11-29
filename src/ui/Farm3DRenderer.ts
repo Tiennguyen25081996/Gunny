@@ -369,9 +369,15 @@ export class Farm3DRenderer {
   private wateringCanGroup: THREE.Group;
   private wateringCanModel: THREE.Object3D | null = null;
   private wateringAnim: { plotIdx: number; timer: number; duration: number; dripAccum: number } | null = null;
+  private readonly wateringDropGeo = new THREE.SphereGeometry(0.06, 6, 6);
+  private readonly wateringDropMat = new THREE.MeshBasicMaterial({ color: '#38BDF8' });
 
   private clouds: THREE.Group[] = [];
   private particles3D: Particle3D[] = [];
+  private particleMeshPool: THREE.Mesh[] = [];
+  private readonly burstGeo = new THREE.SphereGeometry(0.09, 8, 8);
+  private readonly burstMatCache = new Map<string, THREE.MeshStandardMaterial>();
+  private shadowUpdateAccum: number = 0;
   private width: number;
   private height: number;
   private unavailable: boolean = false;
@@ -559,7 +565,14 @@ export class Farm3DRenderer {
     for (const light of this.lanternLights) {
       light.intensity = isSunset ? 2.4 : 0.35;
     }
+    this.markShadowDirty();
     return this.timeOfDay;
+  }
+
+  private markShadowDirty(): void {
+    if (this.renderer) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
   }
 
   private initWebGL(): void {
@@ -575,11 +588,14 @@ export class Farm3DRenderer {
         canvas,
         antialias: true,
         alpha: false,
-        preserveDrawingBuffer: true
+        preserveDrawingBuffer: false,
+        powerPreference: 'low-power'
       });
       this.renderer.setSize(this.width, this.height, false);
       this.renderer.setPixelRatio(1);
       this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.shadowMap.needsUpdate = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     } catch {
@@ -649,6 +665,7 @@ export class Farm3DRenderer {
         this.gltfCache.set(path, gltf);
         this.polyforkModelsLoaded += 1;
         onLoaded(gltf);
+        this.markShadowDirty();
       },
       undefined,
       () => {
@@ -1610,15 +1627,31 @@ export class Farm3DRenderer {
     this.spawnBurstAt(pos.x, pos.z, hexColor);
   }
 
+  private acquireParticleMesh(geo: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh {
+    const recycled = this.particleMeshPool.pop();
+    if (recycled) {
+      recycled.geometry = geo;
+      recycled.material = mat;
+      recycled.scale.setScalar(1);
+      recycled.visible = true;
+      return recycled;
+    }
+    const mesh = new THREE.Mesh(geo, mat);
+    this.scene.add(mesh);
+    return mesh;
+  }
+
   private spawnBurstAt(wx: number, wz: number, hexColor: string): void {
-    const geo = new THREE.SphereGeometry(0.09, 8, 8);
-    const mat = new THREE.MeshStandardMaterial({ color: hexColor, emissive: hexColor, emissiveIntensity: 0.45 });
+    let mat = this.burstMatCache.get(hexColor);
+    if (!mat) {
+      mat = new THREE.MeshStandardMaterial({ color: hexColor, emissive: hexColor, emissiveIntensity: 0.45 });
+      this.burstMatCache.set(hexColor, mat);
+    }
     for (let i = 0; i < 14; i++) {
-      const mesh = new THREE.Mesh(geo, mat);
+      const mesh = this.acquireParticleMesh(this.burstGeo, mat);
       mesh.position.set(wx, 0.65, wz);
       const ang = (i / 14) * Math.PI * 2;
       const spd = 1.4 + Math.random() * 1.8;
-      this.scene.add(mesh);
       this.particles3D.push({
         mesh,
         vx: Math.cos(ang) * spd,
@@ -1842,12 +1875,8 @@ export class Farm3DRenderer {
         this.wateringAnim.dripAccum += dt;
         if (this.wateringAnim.dripAccum >= 0.08 && !reducedMotion) {
           this.wateringAnim.dripAccum = 0;
-          const drop = new THREE.Mesh(
-            new THREE.SphereGeometry(0.06, 6, 6),
-            new THREE.MeshBasicMaterial({ color: '#38BDF8' })
-          );
+          const drop = this.acquireParticleMesh(this.wateringDropGeo, this.wateringDropMat);
           drop.position.set(pos.x + (Math.random() - 0.5) * 0.35, 1.1, pos.z + (Math.random() - 0.5) * 0.35);
-          this.scene.add(drop);
           this.particles3D.push({ mesh: drop, vx: 0, vy: -2.4, vz: 0, life: 0, maxLife: 0.35 });
         }
       }
@@ -1867,11 +1896,16 @@ export class Farm3DRenderer {
       const isSelected = idx === selectedPlotIndex;
       const isHovered = idx === hoveredPlotIndex;
 
+      const prevLockVis = pv.lockMesh.visible;
+      const prevSoilVis = pv.soilMesh.visible;
       pv.lockMesh.visible = isNextBuyStake;
       pv.frameMesh.visible = !isLocked;
       pv.soilMesh.visible = !isLocked;
       if (pv.soilTileModel) {
         pv.soilTileModel.visible = !isLocked;
+      }
+      if (prevLockVis !== pv.lockMesh.visible || prevSoilVis !== pv.soilMesh.visible) {
+        this.markShadowDirty();
       }
       pv.readyHalo.visible = isReady;
       if (isReady && !reducedMotion) {
@@ -1897,6 +1931,7 @@ export class Farm3DRenderer {
       if (pv.lastSignature !== sig) {
         pv.lastSignature = sig;
         this.rebuildCropMesh(pv, plot.seedId, stage);
+        this.markShadowDirty();
       }
 
       if (plot.seedId) {
@@ -1916,12 +1951,17 @@ export class Farm3DRenderer {
       }
     });
 
-    // Cập nhật hạt 3D
+    // Cập nhật hạt 3D (pool mesh tái sử dụng tránh GC & rò rỉ GPU)
     for (let i = this.particles3D.length - 1; i >= 0; i--) {
       const p = this.particles3D[i];
       p.life += dt;
       if (p.life >= p.maxLife) {
-        this.scene.remove(p.mesh);
+        p.mesh.visible = false;
+        if (this.particleMeshPool.length < 96) {
+          this.particleMeshPool.push(p.mesh);
+        } else {
+          this.scene.remove(p.mesh);
+        }
         this.particles3D.splice(i, 1);
         continue;
       }
@@ -1934,6 +1974,13 @@ export class Farm3DRenderer {
     }
 
     if (this.renderer) {
+      if (!reducedMotion) {
+        this.shadowUpdateAccum += dt;
+        if (this.shadowUpdateAccum >= 0.12) {
+          this.shadowUpdateAccum = 0;
+          this.renderer.shadowMap.needsUpdate = true;
+        }
+      }
       this.renderer.render(this.scene, this.camera);
     } else {
       this.scene.updateMatrixWorld(true);

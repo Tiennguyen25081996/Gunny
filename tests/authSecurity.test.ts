@@ -157,4 +157,28 @@ describe('AuthStore & Security Anti-Attack Hardening', () => {
     // Dùng lại state lần 2 bị chặn
     expect(store.consumeGoogleOAuthTransaction(tx.state, tx.bindSecret)).toBeNull();
   });
+
+  it('1 tài khoản chỉ giữ 1 phiên đăng nhập duy nhất: máy mới login sẽ vô hiệu hóa token và wsTicket của máy cũ', () => {
+    const store = new AuthStore({ storagePath: null, requireCaptcha: false });
+    const reg = store.register({ username: 'SingleSession1', password: 'StrongPass123' }, '10.0.0.1');
+    expect(reg.ok).toBe(true);
+
+    const tokenMachineA = reg.sessionToken!;
+    const ticketMachineA = store.issueWsTicket(reg.user!.accountId)!;
+    expect(store.verifySessionToken(tokenMachineA)).not.toBeNull();
+
+    // Máy B đăng nhập cùng tài khoản
+    const loginB = store.login({ username: 'SingleSession1', password: 'StrongPass123' }, '10.0.0.2');
+    expect(loginB.ok).toBe(true);
+    const tokenMachineB = loginB.sessionToken!;
+    expect(tokenMachineB).not.toBe(tokenMachineA);
+
+    // Token & wsTicket của máy A bị vô hiệu hóa ngay lập tức
+    expect(store.verifySessionToken(tokenMachineA)).toBeNull();
+    expect(store.verifySessionTokenDetailed(tokenMachineA).reason).toBe('session_replaced');
+    expect(store.redeemWsTicket(ticketMachineA)).toBeNull();
+
+    // Token máy B vẫn hợp lệ
+    expect(store.verifySessionToken(tokenMachineB)).not.toBeNull();
+  });
 });

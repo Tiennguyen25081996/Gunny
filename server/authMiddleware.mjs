@@ -24,12 +24,26 @@ export function extractBearerOrCookieToken(req) {
   return cookies[SESSION_COOKIE_NAME] || '';
 }
 
-export function verifyHttpSession(req, authStore) {
+export function verifyHttpSessionDetailed(req, authStore) {
   const token = extractBearerOrCookieToken(req);
-  if (!token) return null;
-  const verified = authStore.verifySessionToken(token);
-  if (!verified) return null;
-  return { token, ...verified };
+  if (!token) return { ok: false, reason: 'missing' };
+  const verified =
+    typeof authStore.verifySessionTokenDetailed === 'function'
+      ? authStore.verifySessionTokenDetailed(token)
+      : (() => {
+          const legacy = authStore.verifySessionToken(token);
+          return legacy ? { ok: true, ...legacy } : { ok: false, reason: 'invalid' };
+        })();
+  if (!verified.ok) {
+    return { ok: false, reason: verified.reason || 'invalid' };
+  }
+  return { ok: true, token, account: verified.account, payload: verified.payload };
+}
+
+export function verifyHttpSession(req, authStore) {
+  const res = verifyHttpSessionDetailed(req, authStore);
+  if (!res.ok) return null;
+  return { token: res.token, account: res.account, payload: res.payload };
 }
 
 export function buildSessionCookieHeader(token, maxAgeSec, isHttps) {

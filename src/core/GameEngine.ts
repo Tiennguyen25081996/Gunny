@@ -29,7 +29,7 @@ import { ShopUI } from '../ui/ShopUI';
 import { SettingsUI } from '../ui/SettingsUI';
 import { TreasureUI } from '../ui/TreasureUI';
 import { CardGameUI } from '../ui/CardGameUI';
-import { FarmUI } from '../ui/FarmUI';
+import type { FarmUI } from '../ui/FarmUI';
 import { RoomLobbyUI } from '../ui/RoomLobbyUI';
 import { RoomClient } from '../network/RoomClient';
 import { AuthClient } from '../network/AuthClient';
@@ -61,7 +61,8 @@ export class GameEngine {
   private settingsUI: SettingsUI;
   private treasureUI: TreasureUI;
   private cardGameUI: CardGameUI;
-  private farmUI: FarmUI;
+  private farmUI: FarmUI | null = null;
+  private farmLoadingPromise: Promise<FarmUI | null> | null = null;
   private roomClient: RoomClient;
   private roomLobbyUI: RoomLobbyUI;
 
@@ -97,6 +98,15 @@ export class GameEngine {
   private farmTouchPointers: Map<number, { x: number; y: number }> = new Map();
   private farmPinchDistance: number = 0;
   private farmWasPinching: boolean = false;
+  private rafId: number | null = null;
+  private isPageHidden: boolean = false;
+  private lastRenderTime: number = 0;
+  private needsImmediateRender: boolean = true;
+  private mapBgCache: { mapId: string; canvas: HTMLCanvasElement } | null = null;
+  private aimPreviewCache: {
+    key: string;
+    entries: { offsetDeg: number; preview: ReturnType<typeof computeTrajectoryPreview> }[];
+  } | null = null;
 
   private isBotControlled(char: Character | undefined): boolean {
     if (!char) return false;
@@ -129,6 +139,36 @@ export class GameEngine {
     this.farmTouchPointers.clear();
     this.farmPinchDistance = 0;
     this.farmWasPinching = false;
+  }
+
+  private toCanvasCoords(clientX: number, clientY: number): { sx: number; sy: number } {
+    const rect = this.canvas.getBoundingClientRect();
+    const scaleX = rect.width > 0 ? VIEWPORT_WIDTH / rect.width : 1;
+    const scaleY = rect.height > 0 ? VIEWPORT_HEIGHT / rect.height : 1;
+    return {
+      sx: (clientX - rect.left) * scaleX,
+      sy: (clientY - rect.top) * scaleY
+    };
+  }
+
+  private openFarmPhase(): void {
+    this.phase = 'farm';
+    if (this.farmUI || this.farmLoadingPromise) return;
+    this.farmLoadingPromise = import('../ui/FarmUI')
+      .then(({ FarmUI }) => {
+        const ui = new FarmUI(this.soundManager, (delta) => {
+          void AuthClient.syncFarmGoldDelta(delta);
+        });
+        this.farmUI = ui;
+        return ui;
+      })
+      .catch(() => {
+        if (this.phase === 'farm') this.phase = 'lobby';
+        return null;
+      })
+      .finally(() => {
+        this.farmLoadingPromise = null;
+      });
   }
 
   private getEffectiveDpr(): number {
@@ -180,8 +220,12 @@ export class GameEngine {
     this.loginUI.onRequestNameModal = () => this.openRenameModal();
     this.loginUI.onLoginSuccess = (_team, weaponId) => {
       this.lobbyUI.config.weaponId = weaponId;
+      this.loginUI.errorMessage = '';
       this.phase = 'lobby';
       this.soundManager.startLobbyMusic();
+      if (this.playerStore.hasActiveSession()) {
+        this.roomClient.connect();
+      }
       this.roomClient.syncProfile();
       this.syncDomAccessibility();
     };
@@ -216,6 +260,8 @@ export class GameEngine {
           if (!user && this.phase !== 'login') {
             this.phase = 'login';
             this.syncDomAccessibility();
+          } else if (user && this.playerStore.hasActiveSession()) {
+            this.roomClient.connect();
           }
         });
       }
@@ -229,9 +275,6 @@ export class GameEngine {
     this.treasureUI = new TreasureUI(this.soundManager);
     this.roomClient = new RoomClient();
     this.cardGameUI = new CardGameUI(this.soundManager, this.roomClient);
-    this.farmUI = new FarmUI(this.soundManager, (delta) => {
-      void AuthClient.syncFarmGoldDelta(delta);
-    });
     this.roomLobbyUI = new RoomLobbyUI(this.roomClient);
     this.setupRoomCallbacks();
     this.turnManager = new TurnManager([]);
@@ -244,6 +287,41 @@ export class GameEngine {
       const handleViewportResize = () => this.syncDomAccessibility();
       window.addEventListener('resize', handleViewportResize);
       window.addEventListener('orientationchange', handleViewportResize);
+
+      let lastSessionCheckAt = 0;
+      const revalidateActiveSession = () => {
+        if (this.phase === 'login' || !this.playerStore.hasActiveSession()) return;
+        const now = Date.now();
+        if (now - lastSessionCheckAt < 2000) return;
+        lastSessionCheckAt = now;
+        void AuthClient.checkSession().then((valid) => {
+          if (valid && this.roomClient.status === 'disconnected' && this.playerStore.hasActiveSession()) {
+            this.roomClient.connect();
+          }
+        });
+      };
+      window.addEventListener('focus', revalidateActiveSession);
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) {
+            this.isPageHidden = true;
+            if (this.rafId !== null) {
+              cancelAnimationFrame(this.rafId);
+              this.rafId = null;
+            }
+            this.soundManager.setBackgroundPaused(true);
+          } else {
+            this.isPageHidden = false;
+            this.soundManager.setBackgroundPaused(false);
+            this.lastTime = performance.now();
+            this.needsImmediateRender = true;
+            if (this.isRunning && this.rafId === null) {
+              this.rafId = requestAnimationFrame(this.loop);
+            }
+            revalidateActiveSession();
+          }
+        });
+      }
     }
   }
 
@@ -353,11 +431,32 @@ export class GameEngine {
     else this.camera.setTarget(target.x, target.y);
   }
 
+  private handleForcedLogout(reasonMessage?: string): void {
+    this.clearPendingTimeouts();
+    this.clearFarmTouchPointers();
+    this.isCharging = false;
+    this.isMouseChargingShoot = false;
+    this.soundManager.stopCharge();
+    this.soundManager.stopMusic();
+    this.roomClient.disconnect();
+    this.playerStore.logoutSession();
+    this.phase = 'login';
+    this.loginUI.errorMessage = reasonMessage || 'Tài khoản đã đăng nhập ở thiết bị khác, bạn đã bị đăng xuất!';
+    this.announceAria(this.loginUI.errorMessage);
+    this.syncDomAccessibility();
+  }
+
   private setupRoomCallbacks(): void {
-    this.roomClient.onAuthRequired = () => {
-      this.playerStore.logoutSession();
-      this.phase = 'login';
-      this.syncDomAccessibility();
+    AuthClient.onSessionInvalidated = (message) => {
+      if (this.phase !== 'login') {
+        this.handleForcedLogout(message);
+      }
+    };
+    this.roomClient.onSessionKicked = (message) => {
+      this.handleForcedLogout(message);
+    };
+    this.roomClient.onAuthRequired = (message) => {
+      this.handleForcedLogout(message);
     };
     this.roomClient.onMatchStarted = (room) => {
       this.initOnlineMatch(room);
@@ -1060,11 +1159,8 @@ export class GameEngine {
     window.addEventListener('keyup', this.handleKeyUp);
 
     this.canvas.addEventListener('pointerdown', (e) => {
-      const rect = this.canvas.getBoundingClientRect();
-      const scaleX = rect.width > 0 ? VIEWPORT_WIDTH / rect.width : 1;
-      const scaleY = rect.height > 0 ? VIEWPORT_HEIGHT / rect.height : 1;
-      const sx = (e.clientX - rect.left) * scaleX;
-      const sy = (e.clientY - rect.top) * scaleY;
+      this.needsImmediateRender = true;
+      const { sx, sy } = this.toCanvasCoords(e.clientX, e.clientY);
 
       // Xử lý click ở màn Đăng Nhập
       if (this.phase === 'login') {
@@ -1073,66 +1169,20 @@ export class GameEngine {
         return;
       }
 
-      // Xử lý click trong màn hình Túi Đồ
-      if (this.phase === 'inventory') {
+      // Các màn hình phụ có cùng cơ chế: click -> đóng thì về Lobby
+      const modalScreens: Partial<Record<GamePhase, { handleClick: (x: number, y: number) => boolean }>> = {
+        inventory: this.inventoryUI,
+        blacksmith: this.blacksmithUI,
+        shop: this.shopUI,
+        settings: this.settingsUI,
+        treasure: this.treasureUI,
+        card_game: this.cardGameUI,
+        online_room: this.roomLobbyUI
+      };
+      const modalScreen = modalScreens[this.phase];
+      if (modalScreen) {
         this.soundManager.playClick();
-        const stillOpen = this.inventoryUI.handleClick(sx, sy);
-        if (!stillOpen) {
-          this.phase = 'lobby';
-          this.soundManager.startLobbyMusic();
-        }
-        return;
-      }
-
-      // Xử lý click trong màn hình Tiệm Rèn
-      if (this.phase === 'blacksmith') {
-        this.soundManager.playClick();
-        const stillOpen = this.blacksmithUI.handleClick(sx, sy);
-        if (!stillOpen) {
-          this.phase = 'lobby';
-          this.soundManager.startLobbyMusic();
-        }
-        return;
-      }
-
-      // Xử lý click trong màn hình Cửa Hàng
-      if (this.phase === 'shop') {
-        this.soundManager.playClick();
-        const stillOpen = this.shopUI.handleClick(sx, sy);
-        if (!stillOpen) {
-          this.phase = 'lobby';
-          this.soundManager.startLobbyMusic();
-        }
-        return;
-      }
-
-      // Xử lý click trong màn hình Cài đặt & Nhiệm vụ
-      if (this.phase === 'settings') {
-        this.soundManager.playClick();
-        const stillOpen = this.settingsUI.handleClick(sx, sy);
-        if (!stillOpen) {
-          this.phase = 'lobby';
-          this.soundManager.startLobbyMusic();
-        }
-        return;
-      }
-
-      // Xử lý click trong màn hình Kho Báu Săn Đồ
-      if (this.phase === 'treasure') {
-        this.soundManager.playClick();
-        const stillOpen = this.treasureUI.handleClick(sx, sy);
-        if (!stillOpen) {
-          this.phase = 'lobby';
-          this.soundManager.startLobbyMusic();
-        }
-        return;
-      }
-
-      // Xử lý click trong Sòng Bài Vua Gà
-      if (this.phase === 'card_game') {
-        this.soundManager.playClick();
-        const stillOpen = this.cardGameUI.handleClick(sx, sy);
-        if (!stillOpen) {
+        if (!modalScreen.handleClick(sx, sy)) {
           this.phase = 'lobby';
           this.soundManager.startLobbyMusic();
         }
@@ -1141,6 +1191,7 @@ export class GameEngine {
 
       // Nông Trại: 1 ngón kéo camera, 2 ngón pinch zoom trong khung 3D; chuột phải/Shift xoay 3D.
       if (this.phase === 'farm') {
+        if (!this.farmUI) return;
         if (e.pointerType === 'touch') {
           const allowTouchTrack =
             this.farmTouchPointers.size === 0
@@ -1167,17 +1218,6 @@ export class GameEngine {
           this.clearFarmTouchPointers();
           this.farmUI.endDrag();
           this.soundManager.playClick();
-          this.phase = 'lobby';
-          this.soundManager.startLobbyMusic();
-        }
-        return;
-      }
-
-      // Xử lý click trong Phòng Chơi Chung Online
-      if (this.phase === 'online_room') {
-        this.soundManager.playClick();
-        const stillOpen = this.roomLobbyUI.handleClick(sx, sy);
-        if (!stillOpen) {
           this.phase = 'lobby';
           this.soundManager.startLobbyMusic();
         }
@@ -1218,7 +1258,7 @@ export class GameEngine {
           this.roomClient.tlmnListRooms();
         } else if (action === 'farm') {
           this.soundManager.playClick();
-          this.phase = 'farm';
+          this.openFarmPhase();
         } else if (action === 'online_room') {
           this.soundManager.playClick();
           this.phase = 'online_room';
@@ -1356,79 +1396,86 @@ export class GameEngine {
     });
 
     window.addEventListener('pointermove', (e) => {
-      const rect = this.canvas.getBoundingClientRect();
-      const scaleX = rect.width > 0 ? VIEWPORT_WIDTH / rect.width : 1;
-      const scaleY = rect.height > 0 ? VIEWPORT_HEIGHT / rect.height : 1;
-      const sx = (e.clientX - rect.left) * scaleX;
-      const sy = (e.clientY - rect.top) * scaleY;
-
-      this.loginUI.setHover(sx, sy);
-      this.lobbyUI.setHover(sx, sy);
-      this.mobileLobbyUI.setHover(sx, sy);
-      this.inventoryUI.setHover(sx, sy);
-      this.blacksmithUI.setHover(sx, sy);
-      this.shopUI.setHover(sx, sy);
-      this.settingsUI.setHover(sx, sy);
-      this.treasureUI.setHover(sx, sy);
-      this.cardGameUI.setHover(sx, sy);
-      this.farmUI.setHover(sx, sy);
-      this.hudRenderer.setHover(sx, sy);
-      this.mobileHudRenderer.setHover(sx, sy);
-
+      this.needsImmediateRender = true;
+      const { sx, sy } = this.toCanvasCoords(e.clientX, e.clientY);
       const isMob = this.isMobileUI();
-      if (this.phase === 'farm') {
-        if (e.pointerType === 'touch' && this.farmTouchPointers.has(e.pointerId)) {
-          this.farmTouchPointers.set(e.pointerId, { x: sx, y: sy });
-        }
-        if (this.farmTouchPointers.size >= 2) {
-          const points = [...this.farmTouchPointers.values()];
-          const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
-          if (this.farmPinchDistance >= 4 && distance >= 4) {
-            this.farmUI.handlePinch(distance / this.farmPinchDistance);
-          }
-          this.farmPinchDistance = distance;
-        } else {
-          this.farmUI.onDrag(sx, sy);
-        }
-      } else if (this.isDraggingMinimap) {
-        const mmW = isMob ? 186 : 220;
-        const mmH = isMob ? 92 : 110;
-        const mmX = VIEWPORT_WIDTH - mmW - 14;
-        const mmY = isMob ? 12 : 14;
-        const clampedX = Math.max(mmX, Math.min(mmX + mmW, sx));
-        const clampedY = Math.max(mmY, Math.min(mmY + mmH, sy));
-        this.camera.setTarget(((clampedX - mmX) / mmW) * MAP_WIDTH, ((clampedY - mmY) / mmH) * MAP_HEIGHT);
-      } else {
-        this.camera.onDrag(sx, sy);
-      }
 
+      // Chỉ cập nhật hover & raycaster 3D cho đúng màn hình đang mở
       let pointer = false;
       if (this.phase === 'login') {
+        this.loginUI.setHover(sx, sy);
         pointer = this.loginUI.isPointInteractive(sx, sy);
       } else if (this.phase === 'lobby') {
-        pointer = isMob
-          ? this.mobileLobbyUI.isPointInteractive(sx, sy, VIEWPORT_WIDTH)
-          : this.lobbyUI.isPointInteractive(sx, sy, VIEWPORT_WIDTH);
+        if (isMob) {
+          this.mobileLobbyUI.setHover(sx, sy);
+          pointer = this.mobileLobbyUI.isPointInteractive(sx, sy, VIEWPORT_WIDTH);
+        } else {
+          this.lobbyUI.setHover(sx, sy);
+          pointer = this.lobbyUI.isPointInteractive(sx, sy, VIEWPORT_WIDTH);
+        }
       } else if (this.phase === 'inventory') {
+        this.inventoryUI.setHover(sx, sy);
         pointer = this.inventoryUI.isPointInteractive(sx, sy);
       } else if (this.phase === 'blacksmith') {
+        this.blacksmithUI.setHover(sx, sy);
         pointer = this.blacksmithUI.isPointInteractive(sx, sy);
       } else if (this.phase === 'shop') {
+        this.shopUI.setHover(sx, sy);
         pointer = this.shopUI.isPointInteractive(sx, sy);
       } else if (this.phase === 'settings') {
+        this.settingsUI.setHover(sx, sy);
         pointer = this.settingsUI.isPointInteractive(sx, sy);
       } else if (this.phase === 'treasure') {
+        this.treasureUI.setHover(sx, sy);
         pointer = this.treasureUI.isPointInteractive(sx, sy);
       } else if (this.phase === 'card_game') {
+        this.cardGameUI.setHover(sx, sy);
         pointer = this.cardGameUI.isPointInteractive(sx, sy);
       } else if (this.phase === 'farm') {
-        pointer = this.farmUI.isPointInteractive(sx, sy);
+        if (this.farmUI) {
+          this.farmUI.setHover(sx, sy);
+          if (e.pointerType === 'touch' && this.farmTouchPointers.has(e.pointerId)) {
+            this.farmTouchPointers.set(e.pointerId, { x: sx, y: sy });
+          }
+          if (this.farmTouchPointers.size >= 2) {
+            const points = [...this.farmTouchPointers.values()];
+            const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+            if (this.farmPinchDistance >= 4 && distance >= 4) {
+              this.farmUI.handlePinch(distance / this.farmPinchDistance);
+            }
+            this.farmPinchDistance = distance;
+          } else {
+            this.farmUI.onDrag(sx, sy);
+          }
+          pointer = this.farmUI.isPointInteractive(sx, sy);
+        }
       } else if (this.phase === 'online_room') {
+        this.roomLobbyUI.setHover(sx, sy);
         pointer = this.roomLobbyUI.isPointInteractive(sx, sy);
       } else if (this.phase === 'game_over') {
         pointer = true;
       } else {
-        pointer = isMob ? this.mobileHudRenderer.isPointInteractive(sx, sy) : this.hudRenderer.isPointInteractive(sx, sy);
+        if (isMob) {
+          this.mobileHudRenderer.setHover(sx, sy);
+          pointer = this.mobileHudRenderer.isPointInteractive(sx, sy);
+        } else {
+          this.hudRenderer.setHover(sx, sy);
+          pointer = this.hudRenderer.isPointInteractive(sx, sy);
+        }
+      }
+
+      if (this.phase !== 'farm') {
+        if (this.isDraggingMinimap) {
+          const mmW = isMob ? 186 : 220;
+          const mmH = isMob ? 92 : 110;
+          const mmX = VIEWPORT_WIDTH - mmW - 14;
+          const mmY = isMob ? 12 : 14;
+          const clampedX = Math.max(mmX, Math.min(mmX + mmW, sx));
+          const clampedY = Math.max(mmY, Math.min(mmY + mmH, sy));
+          this.camera.setTarget(((clampedX - mmX) / mmW) * MAP_WIDTH, ((clampedY - mmY) / mmH) * MAP_HEIGHT);
+        } else {
+          this.camera.onDrag(sx, sy);
+        }
       }
       this.canvas.style.cursor = pointer ? 'pointer' : 'default';
     });
@@ -1442,12 +1489,8 @@ export class GameEngine {
     this.canvas.addEventListener(
       'wheel',
       (e) => {
-        if (this.phase !== 'farm') return;
-        const rect = this.canvas.getBoundingClientRect();
-        const scaleX = rect.width > 0 ? VIEWPORT_WIDTH / rect.width : 1;
-        const scaleY = rect.height > 0 ? VIEWPORT_HEIGHT / rect.height : 1;
-        const sx = (e.clientX - rect.left) * scaleX;
-        const sy = (e.clientY - rect.top) * scaleY;
+        if (this.phase !== 'farm' || !this.farmUI) return;
+        const { sx, sy } = this.toCanvasCoords(e.clientX, e.clientY);
         if (this.farmUI.handleWheel(sx, sy, e.deltaY)) {
           e.preventDefault();
         }
@@ -1461,7 +1504,7 @@ export class GameEngine {
       if (this.farmTouchPointers.size < 2) {
         this.farmPinchDistance = 0;
       }
-      if (this.farmTouchPointers.size === 1 && this.phase === 'farm' && this.farmWasPinching) {
+      if (this.farmTouchPointers.size === 1 && this.phase === 'farm' && this.farmWasPinching && this.farmUI) {
         const [remaining] = this.farmTouchPointers.values();
         this.farmUI.startDrag(remaining.x, remaining.y, 'pan');
       }
@@ -1476,14 +1519,10 @@ export class GameEngine {
     window.addEventListener('pointerup', (e) => {
       const wasPinching = this.farmWasPinching;
       releaseFarmTouchPointer(e);
-      if (this.phase === 'farm' && (e.pointerType !== 'touch' || this.farmTouchPointers.size === 0)) {
+      if (this.phase === 'farm' && this.farmUI && (e.pointerType !== 'touch' || this.farmTouchPointers.size === 0)) {
         const dragState = this.farmUI.endDrag();
         if (!wasPinching && dragState.started && !dragState.moved && e.button === 0) {
-          const rect = this.canvas.getBoundingClientRect();
-          const scaleX = rect.width > 0 ? VIEWPORT_WIDTH / rect.width : 1;
-          const scaleY = rect.height > 0 ? VIEWPORT_HEIGHT / rect.height : 1;
-          const sx = (e.clientX - rect.left) * scaleX;
-          const sy = (e.clientY - rect.top) * scaleY;
+          const { sx, sy } = this.toCanvasCoords(e.clientX, e.clientY);
           if (this.farmUI.isPointIn3DViewport(sx, sy, false)) {
             this.farmUI.handleClick(sx, sy);
           }
@@ -1509,6 +1548,7 @@ export class GameEngine {
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
+    this.needsImmediateRender = true;
     // Bỏ qua phím tắt game khi người chơi đang nhập trong input modal (đổi tên / auth / phòng)
     if (typeof document !== 'undefined' && document.activeElement?.tagName === 'INPUT') {
       if (e.code === 'Escape') {
@@ -1596,9 +1636,15 @@ export class GameEngine {
         this.phase = this.phase === 'card_game' ? 'lobby' : 'card_game';
       } else if (e.code === 'KeyF') {
         this.soundManager.playClick();
-        this.phase = this.phase === 'farm' ? 'lobby' : 'farm';
+        if (this.phase === 'farm') {
+          this.clearFarmTouchPointers();
+          this.farmUI?.endDrag();
+          this.phase = 'lobby';
+        } else {
+          this.openFarmPhase();
+        }
       } else if (e.code === 'Space' && this.phase === 'farm') {
-        this.farmUI.handleFishingTrigger();
+        this.farmUI?.handleFishingTrigger();
       } else if (e.code === 'KeyM') {
         this.soundManager.playClick();
         if (this.phase === 'online_room') {
@@ -1901,30 +1947,61 @@ export class GameEngine {
 
   public start(): void {
     this.isRunning = true;
+    this.isPageHidden = typeof document !== 'undefined' ? document.hidden : false;
     this.lastTime = performance.now();
+    this.lastRenderTime = 0;
+    this.needsImmediateRender = true;
     if (this.phase === 'lobby') {
       this.soundManager.startLobbyMusic();
     }
-    requestAnimationFrame(this.loop);
+    if (!this.isPageHidden && this.rafId === null) {
+      this.rafId = requestAnimationFrame(this.loop);
+    }
   }
 
   public stop(): void {
     this.isRunning = false;
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
     this.clearPendingTimeouts();
     this.soundManager.stopCharge();
     this.soundManager.stopMusic();
   }
 
   private loop = (curTime: number): void => {
-    if (!this.isRunning) return;
+    this.rafId = null;
+    if (!this.isRunning || this.isPageHidden) return;
 
-    const dt = Math.min(0.04, (curTime - this.lastTime) / 1000);
+    const isStaticUi =
+      this.phase === 'login' ||
+      this.phase === 'inventory' ||
+      this.phase === 'blacksmith' ||
+      this.phase === 'shop' ||
+      this.phase === 'settings' ||
+      this.phase === 'treasure' ||
+      this.phase === 'online_room' ||
+      this.phase === 'game_over';
+
+    // Cap 30fps cho màn hình tĩnh (đánh thức ngay khi có input) và ~60fps cho màn hình động / 120Hz
+    const minFrameMs = isStaticUi ? 32 : 15;
+    if (!this.needsImmediateRender && this.lastRenderTime > 0 && curTime - this.lastRenderTime < minFrameMs) {
+      this.rafId = requestAnimationFrame(this.loop);
+      return;
+    }
+
+    const dt = Math.min(0.05, Math.max(0, (curTime - this.lastTime) / 1000));
     this.lastTime = curTime;
+    this.lastRenderTime = curTime;
+    this.needsImmediateRender = false;
 
     this.update(dt);
     this.render();
 
-    requestAnimationFrame(this.loop);
+    if (this.isRunning && !this.isPageHidden) {
+      this.rafId = requestAnimationFrame(this.loop);
+    }
   };
 
   private update(dt: number): void {
@@ -1936,6 +2013,7 @@ export class GameEngine {
       return;
     }
     if (this.phase === 'farm') {
+      if (!this.farmUI) return;
       const panSpeed = 320 * dt;
       if (this.keysDown.has('ArrowLeft') || this.keysDown.has('KeyA')) {
         this.farmUI.farm3d.panByScreenDelta(panSpeed, 0);
@@ -2315,7 +2393,24 @@ export class GameEngine {
     }
 
     if (this.phase === 'farm') {
-      this.farmUI.render(ctx);
+      if (this.farmUI) {
+        this.farmUI.render(ctx);
+      } else {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+        drawBeveledPanel(ctx, VIEWPORT_WIDTH / 2 - 220, VIEWPORT_HEIGHT / 2 - 48, 440, 96, {
+          theme: 'wood',
+          radius: 14,
+          borderWidth: 4
+        });
+        drawOutlinedText(ctx, 'Đang tải Nông Trại 3D...', VIEWPORT_WIDTH / 2, VIEWPORT_HEIGHT / 2 + 8, {
+          font: `800 20px ${GUNNY_FONT}`,
+          fill: '#FEF08A',
+          stroke: '#2B180A',
+          lineWidth: 3,
+          align: 'center'
+        });
+      }
       this.renderLevelUpToast(ctx);
       return;
     }
@@ -2466,23 +2561,49 @@ export class GameEngine {
     else if (combo.isAirplane) blastRadius = 26;
 
     const offsets = combo.isThreeWay ? [-4, 0, 4] : [0];
-    const solidCheck = (px: number, py: number) => this.terrain.isSolid(px, py);
+    const wind = this.turnManager.wind;
+    const cacheKey = [
+      char.id,
+      Math.round(char.x * 10),
+      Math.round(char.y * 10),
+      Math.round(char.trueAngle * 100),
+      Math.round(previewPower * 10),
+      char.facing,
+      char.weaponId,
+      wind.speed,
+      wind.direction,
+      blastRadius,
+      combo.isThreeWay ? 1 : 0,
+      this.terrain.version,
+      this.characters.map((c) => `${c.id}:${c.isAlive ? 1 : 0}:${Math.round(c.x)}:${Math.round(c.y)}`).join(',')
+    ].join('|');
 
-    for (const offsetDeg of offsets) {
-      const trueAngleRad = ((char.trueAngle + offsetDeg) * Math.PI) / 180;
-      const preview = computeTrajectoryPreview(
-        barrel,
-        { id: char.id, team: char.team, x: char.x, y: char.y },
-        trueAngleRad,
-        previewPower,
-        char.facing,
-        this.turnManager.wind,
-        weapon.windMultiplier,
-        blastRadius,
-        solidCheck,
-        this.characters,
-        { width: MAP_WIDTH, height: MAP_HEIGHT }
-      );
+    let entries = this.aimPreviewCache?.key === cacheKey ? this.aimPreviewCache.entries : null;
+    if (!entries) {
+      const solidCheck = (px: number, py: number) => this.terrain.isSolid(px, py);
+      entries = offsets.map((offsetDeg) => {
+        const trueAngleRad = ((char.trueAngle + offsetDeg) * Math.PI) / 180;
+        return {
+          offsetDeg,
+          preview: computeTrajectoryPreview(
+            barrel,
+            { id: char.id, team: char.team, x: char.x, y: char.y },
+            trueAngleRad,
+            previewPower,
+            char.facing,
+            wind,
+            weapon.windMultiplier,
+            blastRadius,
+            solidCheck,
+            this.characters,
+            { width: MAP_WIDTH, height: MAP_HEIGHT }
+          )
+        };
+      });
+      this.aimPreviewCache = { key: cacheKey, entries };
+    }
+
+    for (const { offsetDeg, preview } of entries) {
 
       if (preview.points.length < 2) continue;
 
@@ -2579,57 +2700,149 @@ export class GameEngine {
     ctx.restore();
   }
 
-  private renderMapBackground(ctx: CanvasRenderingContext2D, mapId: string): void {
-    const now = Date.now();
+  private getOrBuildStaticMapBackground(mapId: string): HTMLCanvasElement | null {
+    if (typeof document === 'undefined') return null;
+    if (this.mapBgCache && this.mapBgCache.mapId === mapId) {
+      return this.mapBgCache.canvas;
+    }
+    const bgCanvas = document.createElement('canvas');
+    bgCanvas.width = MAP_WIDTH;
+    bgCanvas.height = MAP_HEIGHT;
+    const bctx = bgCanvas.getContext('2d');
+    if (!bctx) return null;
+
     if (mapId === 'chicken_island') {
-      // 1. ĐẢO GÀ: Trời xanh trong vắt, mặt trời tỏa nắng, mây bồng bềnh & đảo lơ lửng phía xa
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, MAP_HEIGHT);
+      const skyGrad = bctx.createLinearGradient(0, 0, 0, MAP_HEIGHT);
       skyGrad.addColorStop(0, '#0284c7');
       skyGrad.addColorStop(0.55, '#38bdf8');
       skyGrad.addColorStop(1, '#bae6fd');
-      ctx.fillStyle = skyGrad;
-      ctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
+      bctx.fillStyle = skyGrad;
+      bctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
 
-      // Mặt trời & tia nắng Đảo Gà
-      const sunGrad = ctx.createRadialGradient(300, 120, 20, 300, 120, 140);
+      const sunGrad = bctx.createRadialGradient(300, 120, 20, 300, 120, 140);
       sunGrad.addColorStop(0, 'rgba(254, 249, 195, 0.9)');
       sunGrad.addColorStop(0.35, 'rgba(253, 224, 71, 0.4)');
       sunGrad.addColorStop(1, 'rgba(253, 224, 71, 0)');
-      ctx.fillStyle = sunGrad;
-      ctx.beginPath();
-      ctx.arc(300, 120, 140, 0, Math.PI * 2);
-      ctx.fill();
+      bctx.fillStyle = sunGrad;
+      bctx.beginPath();
+      bctx.arc(300, 120, 140, 0, Math.PI * 2);
+      bctx.fill();
 
-      // Đảo đá lơ lửng phía xa có đỉnh cỏ xanh
       const drawFloatingIsland = (ix: number, iy: number, rx: number, ry: number) => {
-        ctx.fillStyle = 'rgba(14, 116, 144, 0.32)';
-        ctx.beginPath();
-        ctx.ellipse(ix, iy, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(34, 197, 94, 0.38)';
-        ctx.beginPath();
-        ctx.ellipse(ix, iy - ry * 0.45, rx * 0.88, ry * 0.35, 0, 0, Math.PI * 2);
-        ctx.fill();
+        bctx.fillStyle = 'rgba(14, 116, 144, 0.32)';
+        bctx.beginPath();
+        bctx.ellipse(ix, iy, rx, ry, 0, 0, Math.PI * 2);
+        bctx.fill();
+        bctx.fillStyle = 'rgba(34, 197, 94, 0.38)';
+        bctx.beginPath();
+        bctx.ellipse(ix, iy - ry * 0.45, rx * 0.88, ry * 0.35, 0, 0, Math.PI * 2);
+        bctx.fill();
       };
       drawFloatingIsland(550, 320, 180, 48);
       drawFloatingIsland(1450, 280, 160, 44);
+    } else if (mapId === 'ancient_castle') {
+      const nightGrad = bctx.createLinearGradient(0, 0, 0, MAP_HEIGHT);
+      nightGrad.addColorStop(0, '#090d16');
+      nightGrad.addColorStop(0.5, '#1e1b4b');
+      nightGrad.addColorStop(1, '#312e81');
+      bctx.fillStyle = nightGrad;
+      bctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
 
-      // Mây trôi nhẹ theo gió
+      const moonX = 1450;
+      const moonY = 160;
+      const moonHalo = bctx.createRadialGradient(moonX, moonY, 30, moonX, moonY, 120);
+      moonHalo.addColorStop(0, 'rgba(254, 240, 138, 0.5)');
+      moonHalo.addColorStop(0.6, 'rgba(250, 204, 21, 0.16)');
+      moonHalo.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      bctx.fillStyle = moonHalo;
+      bctx.beginPath();
+      bctx.arc(moonX, moonY, 120, 0, Math.PI * 2);
+      bctx.fill();
+
+      bctx.beginPath();
+      bctx.arc(moonX, moonY, 65, 0, Math.PI * 2);
+      bctx.fillStyle = '#FEF08A';
+      bctx.fill();
+
+      const drawSpire = (sx: number, topY: number, tipY: number) => {
+        bctx.fillStyle = 'rgba(15, 23, 42, 0.68)';
+        bctx.beginPath();
+        bctx.moveTo(sx, MAP_HEIGHT);
+        bctx.lineTo(sx, topY);
+        bctx.lineTo(sx + 30, tipY);
+        bctx.lineTo(sx + 60, topY);
+        bctx.lineTo(sx + 60, MAP_HEIGHT);
+        bctx.fill();
+
+        bctx.fillStyle = 'rgba(250, 204, 21, 0.45)';
+        bctx.fillRect(sx + 23, topY + 25, 14, 22);
+      };
+      drawSpire(350, 360, 285);
+      drawSpire(750, 380, 305);
+      drawSpire(1180, 350, 270);
+    } else {
+      const sunsetGrad = bctx.createLinearGradient(0, 0, 0, MAP_HEIGHT);
+      sunsetGrad.addColorStop(0, '#9a3412');
+      sunsetGrad.addColorStop(0.4, '#ea580c');
+      sunsetGrad.addColorStop(0.75, '#f59e0b');
+      sunsetGrad.addColorStop(1, '#fef08a');
+      bctx.fillStyle = sunsetGrad;
+      bctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
+
+      const sunX = 850;
+      const sunY = 360;
+      const sunHalo = bctx.createRadialGradient(sunX, sunY, 30, sunX, sunY, 150);
+      sunHalo.addColorStop(0, 'rgba(254, 240, 138, 0.65)');
+      sunHalo.addColorStop(0.5, 'rgba(249, 115, 22, 0.3)');
+      sunHalo.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      bctx.fillStyle = sunHalo;
+      bctx.beginPath();
+      bctx.arc(sunX, sunY, 150, 0, Math.PI * 2);
+      bctx.fill();
+
+      bctx.beginPath();
+      bctx.arc(sunX, sunY, 80, 0, Math.PI * 2);
+      bctx.fillStyle = '#FEF08A';
+      bctx.fill();
+
+      bctx.fillStyle = 'rgba(120, 53, 15, 0.28)';
+      bctx.beginPath();
+      bctx.moveTo(0, MAP_HEIGHT);
+      bctx.lineTo(0, 440);
+      bctx.quadraticCurveTo(500, 340, 1000, 430);
+      bctx.quadraticCurveTo(1500, 360, MAP_WIDTH, 430);
+      bctx.lineTo(MAP_WIDTH, MAP_HEIGHT);
+      bctx.closePath();
+      bctx.fill();
+
+      bctx.fillStyle = 'rgba(120, 53, 15, 0.42)';
+      bctx.beginPath();
+      bctx.moveTo(0, MAP_HEIGHT);
+      bctx.lineTo(0, 500);
+      bctx.quadraticCurveTo(450, 400, 900, 470);
+      bctx.quadraticCurveTo(1450, 410, MAP_WIDTH, 480);
+      bctx.lineTo(MAP_WIDTH, MAP_HEIGHT);
+      bctx.closePath();
+      bctx.fill();
+    }
+
+    this.mapBgCache = { mapId, canvas: bgCanvas };
+    return bgCanvas;
+  }
+
+  private renderMapBackground(ctx: CanvasRenderingContext2D, mapId: string): void {
+    const cached = this.getOrBuildStaticMapBackground(mapId);
+    if (cached) {
+      ctx.drawImage(cached, 0, 0);
+    }
+    const now = Date.now();
+    if (mapId === 'chicken_island') {
       const drift = (now / 45) % MAP_WIDTH;
       ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
       this.drawCloud(ctx, (320 + drift) % (MAP_WIDTH + 180) - 90, 150, 60);
       this.drawCloud(ctx, (1150 + drift * 0.7) % (MAP_WIDTH + 180) - 90, 180, 75);
       this.drawCloud(ctx, (1750 + drift * 0.5) % (MAP_WIDTH + 180) - 90, 140, 55);
     } else if (mapId === 'ancient_castle') {
-      // 2. LÂU ĐÀI CỔ: Trời đêm Gothic tím thẫm, sao lấp lánh, Trăng tròn & tháp lâu đài
-      const nightGrad = ctx.createLinearGradient(0, 0, 0, MAP_HEIGHT);
-      nightGrad.addColorStop(0, '#090d16');
-      nightGrad.addColorStop(0.5, '#1e1b4b');
-      nightGrad.addColorStop(1, '#312e81');
-      ctx.fillStyle = nightGrad;
-      ctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
-
-      // Sao đêm lấp lánh
       for (let s = 0; s < 35; s++) {
         const sx = (s * 197) % MAP_WIDTH;
         const sy = 35 + ((s * 89) % 340);
@@ -2639,85 +2852,6 @@ export class GameEngine {
         ctx.arc(sx, sy, (s % 2) + 1, 0, Math.PI * 2);
         ctx.fill();
       }
-
-      const moonX = 1450;
-      const moonY = 160;
-      const moonHalo = ctx.createRadialGradient(moonX, moonY, 30, moonX, moonY, 120);
-      moonHalo.addColorStop(0, 'rgba(254, 240, 138, 0.5)');
-      moonHalo.addColorStop(0.6, 'rgba(250, 204, 21, 0.16)');
-      moonHalo.addColorStop(1, 'rgba(250, 204, 21, 0)');
-      ctx.fillStyle = moonHalo;
-      ctx.beginPath();
-      ctx.arc(moonX, moonY, 120, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(moonX, moonY, 65, 0, Math.PI * 2);
-      ctx.fillStyle = '#FEF08A';
-      ctx.fill();
-
-      // Bóng tháp lâu đài Gothic phía xa có cửa sổ sáng vàng
-      const drawSpire = (sx: number, topY: number, tipY: number) => {
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.68)';
-        ctx.beginPath();
-        ctx.moveTo(sx, MAP_HEIGHT);
-        ctx.lineTo(sx, topY);
-        ctx.lineTo(sx + 30, tipY);
-        ctx.lineTo(sx + 60, topY);
-        ctx.lineTo(sx + 60, MAP_HEIGHT);
-        ctx.fill();
-
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.45)';
-        ctx.fillRect(sx + 23, topY + 25, 14, 22);
-      };
-      drawSpire(350, 360, 285);
-      drawSpire(750, 380, 305);
-      drawSpire(1180, 350, 270);
-    } else {
-      // 3. HẺM NÚI GIÓ: Hoàng hôn sa mạc đỏ rực, Mặt trời lặn & núi Canyon nhiều tầng
-      const sunsetGrad = ctx.createLinearGradient(0, 0, 0, MAP_HEIGHT);
-      sunsetGrad.addColorStop(0, '#9a3412');
-      sunsetGrad.addColorStop(0.4, '#ea580c');
-      sunsetGrad.addColorStop(0.75, '#f59e0b');
-      sunsetGrad.addColorStop(1, '#fef08a');
-      ctx.fillStyle = sunsetGrad;
-      ctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
-
-      const sunX = 850;
-      const sunY = 360;
-      const sunHalo = ctx.createRadialGradient(sunX, sunY, 30, sunX, sunY, 150);
-      sunHalo.addColorStop(0, 'rgba(254, 240, 138, 0.65)');
-      sunHalo.addColorStop(0.5, 'rgba(249, 115, 22, 0.3)');
-      sunHalo.addColorStop(1, 'rgba(249, 115, 22, 0)');
-      ctx.fillStyle = sunHalo;
-      ctx.beginPath();
-      ctx.arc(sunX, sunY, 150, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(sunX, sunY, 80, 0, Math.PI * 2);
-      ctx.fillStyle = '#FEF08A';
-      ctx.fill();
-
-      ctx.fillStyle = 'rgba(120, 53, 15, 0.28)';
-      ctx.beginPath();
-      ctx.moveTo(0, MAP_HEIGHT);
-      ctx.lineTo(0, 440);
-      ctx.quadraticCurveTo(500, 340, 1000, 430);
-      ctx.quadraticCurveTo(1500, 360, MAP_WIDTH, 430);
-      ctx.lineTo(MAP_WIDTH, MAP_HEIGHT);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = 'rgba(120, 53, 15, 0.42)';
-      ctx.beginPath();
-      ctx.moveTo(0, MAP_HEIGHT);
-      ctx.lineTo(0, 500);
-      ctx.quadraticCurveTo(450, 400, 900, 470);
-      ctx.quadraticCurveTo(1450, 410, MAP_WIDTH, 480);
-      ctx.lineTo(MAP_WIDTH, MAP_HEIGHT);
-      ctx.closePath();
-      ctx.fill();
     }
   }
 

@@ -47,7 +47,8 @@ export class RoomClient {
   public onRoomForfeitLose?: (penaltyGold: number, message: string) => void;
   public onTLMNRoomUpdated?: (room: TLMNRoomSnapshot, goldDelta?: number) => void;
   public onTLMNForfeitLose?: (penaltyGold: number, message: string) => void;
-  public onAuthRequired?: () => void;
+  public onAuthRequired?: (message?: string) => void;
+  public onSessionKicked?: (message: string) => void;
 
   public async fetchLanJoinUrls(): Promise<void> {
     if (typeof fetch !== 'function' || typeof window === 'undefined') return;
@@ -118,8 +119,8 @@ export class RoomClient {
         const res = await AuthClient.requestWsTicket();
         if (res.unauthorized) {
           this.status = 'disconnected';
-          this.lastError = 'Phiên đăng nhập hết hạn, vui lòng đăng nhập lại!';
-          this.onAuthRequired?.();
+          this.lastError = res.message || 'Phiên đăng nhập hết hạn, vui lòng đăng nhập lại!';
+          this.onAuthRequired?.(this.lastError);
           this.onStateChange?.();
           return;
         }
@@ -176,7 +177,9 @@ export class RoomClient {
       this.ws = null;
     }
     this.status = 'disconnected';
+    this.playerId = null;
     this.currentRoom = null;
+    this.tlmnCurrentRoom = null;
   }
 
   public send(msg: ClientToServerMessage): boolean {
@@ -337,6 +340,11 @@ export class RoomClient {
         }
         this.onStateChange?.();
         break;
+      case 'session_kicked':
+        this.lastError = msg.message;
+        this.disconnect();
+        this.onSessionKicked?.(msg.message);
+        return;
       case 'error':
         this.lastError = msg.message;
         break;

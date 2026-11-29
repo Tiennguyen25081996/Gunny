@@ -70,9 +70,16 @@ export class AuthStore {
     code: string,
     bindCookie: string
   ): { isNew: boolean; user: PublicAuthUser; sessionToken: string } | null;
+  addSessionListener(fn: (info: { accountId: string; jti: string; prevJti: string | null }) => void): () => void;
+  verifySessionTokenDetailed(token: string): {
+    ok: boolean;
+    reason?: 'invalid' | 'revoked' | 'session_replaced';
+    account?: Record<string, unknown>;
+    payload?: Record<string, unknown>;
+  };
   verifySessionToken(token: string): { account: Record<string, unknown>; payload: Record<string, unknown> } | null;
   revokeToken(token: string): void;
-  issueWsTicket(accountId: string): string | null;
+  issueWsTicket(accountId: string, sessionJti?: string | null): string | null;
   redeemWsTicket(ticket: string): Record<string, unknown> | null;
   getAccountById(accountId: string): Record<string, unknown> | null;
   adjustGold(accountId: string, delta: number): number | null;

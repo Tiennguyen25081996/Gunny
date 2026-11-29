@@ -151,6 +151,36 @@ export class RoomManager {
     }
     this.nextRoomSeq = 1001;
     this.nextMsgSeq = 1;
+    this.nextClientConnSeq = 1;
+
+    if (this.authStore && typeof this.authStore.addSessionListener === 'function') {
+      this._unsubscribeAuthSession = this.authStore.addSessionListener(({ accountId }) => {
+        if (this.clients.has(accountId)) {
+          this.kickAccountSession(accountId, 'Tài khoản đã đăng nhập ở thiết bị khác, bạn đã bị đăng xuất!');
+        }
+      });
+    }
+  }
+
+  kickAccountSession(accountId, reasonMessage = 'Tài khoản đã đăng nhập ở thiết bị khác, bạn đã bị đăng xuất!') {
+    const existing = this.clients.get(accountId);
+    if (!existing) return false;
+    this.sendTo(accountId, {
+      type: 'session_kicked',
+      code: 'SESSION_REPLACED',
+      message: reasonMessage
+    });
+    this.unregisterClient(accountId, existing.connId);
+    if (typeof existing.closeFn === 'function') {
+      setTimeout(() => {
+        try {
+          existing.closeFn();
+        } catch {
+          // Bỏ qua lỗi khi đóng socket cũ
+        }
+      }, 25);
+    }
+    return true;
   }
 
   registerClient(sendFn, meta = {}) {
@@ -159,18 +189,20 @@ export class RoomManager {
     const ip = normalizeIp(meta.ip);
     const location = formatPlayerLocation(ip, meta.timeZone);
 
-    // Nếu đã có kết nối cũ của cùng accountId -> ngắt phiên cũ tránh nhân bản
+    // Nếu đã có kết nối cũ của cùng accountId -> thông báo đá phiên cũ tránh nhân bản
     if (acc && this.clients.has(playerId)) {
-      this.unregisterClient(playerId);
+      this.kickAccountSession(playerId, 'Tài khoản đã đăng nhập ở thiết bị khác, bạn đã bị đăng xuất!');
     }
 
     const client = {
       id: playerId,
+      connId: this.nextClientConnSeq++,
       accountId: acc ? acc.accountId : null,
       roomId: null,
       tlmnRoomId: null,
       ip,
       send: sendFn,
+      closeFn: typeof meta.closeFn === 'function' ? meta.closeFn : null,
       profile: acc
         ? {
             name: acc.displayName,
@@ -218,9 +250,10 @@ export class RoomManager {
     this.authStore.adjustGold(accId, delta);
   }
 
-  unregisterClient(playerId) {
+  unregisterClient(playerId, expectedConnId = null) {
     const client = this.clients.get(playerId);
     if (!client) return;
+    if (expectedConnId !== null && client.connId !== expectedConnId) return;
     if (client.roomId) {
       this.leaveRoom(playerId);
     }
@@ -1342,11 +1375,18 @@ export function attachRoomWebSocketServer(
 
     const forwarded = req.headers['x-forwarded-for'];
     const remoteIp = forwarded || req.socket?.remoteAddress || '127.0.0.1';
-    const playerId = roomManager.registerClient(sendFn, { ip: remoteIp, account: authedAccount });
+    const playerId = roomManager.registerClient(sendFn, {
+      ip: remoteIp,
+      account: authedAccount,
+      closeFn: () => {
+        if (!socket.destroyed) socket.end();
+      }
+    });
+    const connId = roomManager.clients.get(playerId)?.connId ?? null;
 
     socket.on('data', (chunk) => {
       if (recvBuf.length + chunk.length > maxFrameBytes) {
-        roomManager.unregisterClient(playerId);
+        roomManager.unregisterClient(playerId, connId);
         socket.destroy();
         return;
       }
@@ -1367,7 +1407,7 @@ export function attachRoomWebSocketServer(
           msgCountInWindow += 1;
           if (msgCountInWindow > maxMsgsPerSecond) {
             roomManager.sendTo(playerId, { type: 'error', message: 'Gửi thao tác quá nhanh, kết nối bị ngắt!' });
-            roomManager.unregisterClient(playerId);
+            roomManager.unregisterClient(playerId, connId);
             socket.destroy();
             return;
           }
@@ -1381,13 +1421,13 @@ export function attachRoomWebSocketServer(
       }
 
       if (parsed.closed) {
-        roomManager.unregisterClient(playerId);
+        roomManager.unregisterClient(playerId, connId);
         socket.end();
       }
     });
 
-    socket.on('close', () => roomManager.unregisterClient(playerId));
-    socket.on('error', () => roomManager.unregisterClient(playerId));
+    socket.on('close', () => roomManager.unregisterClient(playerId, connId));
+    socket.on('error', () => roomManager.unregisterClient(playerId, connId));
   });
 
   return roomManager;

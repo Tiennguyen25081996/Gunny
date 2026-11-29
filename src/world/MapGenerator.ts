@@ -26,6 +26,7 @@ export class MapGenerator {
         MapGenerator.generateWindyCanyon(ctx, w, h);
         break;
     }
+    terrain.syncSolidMask();
   }
 
   /**

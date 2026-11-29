@@ -278,8 +278,11 @@ export function drawGlossyButton(
   ctx.save();
 
   if (opts.hovered && theme !== 'disabled') {
-    ctx.shadowColor = 'rgba(253, 224, 71, 0.75)';
-    ctx.shadowBlur = 12;
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.42)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.roundRect(x - 2, by - 2, w + 4, h + 6, r + 2);
+    ctx.stroke();
   }
 
   if (!opts.pressed) {
@@ -293,8 +296,6 @@ export function drawGlossyButton(
   ctx.beginPath();
   ctx.roundRect(x - 2, by - 2, w + 4, h + 4, r + 1);
   ctx.fill();
-
-  ctx.shadowBlur = 0;
 
   if (opts.goldBorder !== false) {
     const goldGrad = ctx.createLinearGradient(x, by, x, by + h);

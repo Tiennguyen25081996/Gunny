@@ -3,7 +3,7 @@ import {
   buildSessionCookieHeader,
   extractBearerOrCookieToken,
   parseCookies,
-  verifyHttpSession
+  verifyHttpSessionDetailed
 } from './authMiddleware.mjs';
 
 const MAX_BODY_BYTES = 16 * 1024; // 16 KB chống payload bombing
@@ -317,14 +317,19 @@ export async function handleAuthHttpRequest(req, res, authStore, opts = {}) {
     }
   }
 
-  if (method === 'POST' && pathname === '/api/auth/google/exchange') {
-    let body;
+  const readBodyOr400 = async (errMsg) => {
     try {
-      body = await readJsonBody(req);
-    } catch {
-      sendJson(res, 400, { ok: false, message: 'Dữ liệu xác thực Google không hợp lệ!' });
-      return true;
+      return await readJsonBody(req);
+    } catch (err) {
+      const code = err instanceof Error && err.message === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+      sendJson(res, code, { ok: false, message: errMsg });
+      return null;
     }
+  };
+
+  if (method === 'POST' && pathname === '/api/auth/google/exchange') {
+    const body = await readBodyOr400('Dữ liệu xác thực Google không hợp lệ!');
+    if (!body) return true;
     const cookies = parseCookies(req.headers.cookie);
     const bindCookie = cookies[OAUTH_BIND_COOKIE] || '';
     const redeemed = authStore.redeemGoogleExchangeCode(String(body.code || ''), bindCookie);
@@ -352,10 +357,27 @@ export async function handleAuthHttpRequest(req, res, authStore, opts = {}) {
     return true;
   }
 
+  const sendUnauthorizedSession = (verified, defaultMsg) => {
+    if (verified.reason === 'session_replaced') {
+      sendJson(
+        res,
+        401,
+        {
+          ok: false,
+          code: 'SESSION_REPLACED',
+          message: 'Tài khoản đã đăng nhập ở thiết bị khác, bạn đã bị đăng xuất!'
+        },
+        { 'Set-Cookie': buildSessionCookieHeader('', 0, isHttps) }
+      );
+      return;
+    }
+    sendJson(res, 401, { ok: false, message: defaultMsg });
+  };
+
   if (method === 'GET' && pathname === '/api/auth/me') {
-    const verified = verifyHttpSession(req, authStore);
-    if (!verified) {
-      sendJson(res, 401, { ok: false, message: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn!' });
+    const verified = verifyHttpSessionDetailed(req, authStore);
+    if (!verified.ok) {
+      sendUnauthorizedSession(verified, 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn!');
       return true;
     }
     sendJson(res, 200, { ok: true, user: authStore.toPublicUser(verified.account) });
@@ -363,14 +385,8 @@ export async function handleAuthHttpRequest(req, res, authStore, opts = {}) {
   }
 
   if (method === 'POST' && pathname === '/api/auth/register') {
-    let body;
-    try {
-      body = await readJsonBody(req);
-    } catch (err) {
-      const code = err instanceof Error && err.message === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
-      sendJson(res, code, { ok: false, message: 'Dữ liệu đăng ký không hợp lệ!' });
-      return true;
-    }
+    const body = await readBodyOr400('Dữ liệu đăng ký không hợp lệ!');
+    if (!body) return true;
     const result = authStore.register(body, ip);
     if (!result.ok) {
       sendJson(res, result.status, { ok: false, message: result.message });
@@ -386,14 +402,8 @@ export async function handleAuthHttpRequest(req, res, authStore, opts = {}) {
   }
 
   if (method === 'POST' && pathname === '/api/auth/login') {
-    let body;
-    try {
-      body = await readJsonBody(req);
-    } catch (err) {
-      const code = err instanceof Error && err.message === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
-      sendJson(res, code, { ok: false, message: 'Dữ liệu đăng nhập không hợp lệ!' });
-      return true;
-    }
+    const body = await readBodyOr400('Dữ liệu đăng nhập không hợp lệ!');
+    if (!body) return true;
     const result = authStore.login(body, ip);
     if (!result.ok) {
       const headers = result.retryAfterSec ? { 'Retry-After': String(result.retryAfterSec) } : {};
@@ -417,47 +427,37 @@ export async function handleAuthHttpRequest(req, res, authStore, opts = {}) {
   }
 
   if (method === 'POST' && pathname === '/api/auth/ws-ticket') {
-    const verified = verifyHttpSession(req, authStore);
-    if (!verified) {
-      sendJson(res, 401, { ok: false, message: 'Chưa đăng nhập hợp lệ để kết nối phòng!' });
+    const verified = verifyHttpSessionDetailed(req, authStore);
+    if (!verified.ok) {
+      sendUnauthorizedSession(verified, 'Chưa đăng nhập hợp lệ để kết nối phòng!');
       return true;
     }
-    const ticket = authStore.issueWsTicket(verified.account.accountId);
+    const ticket = authStore.issueWsTicket(verified.account.accountId, verified.payload?.jti || null);
     sendJson(res, 200, { ok: true, ticket, user: authStore.toPublicUser(verified.account) });
     return true;
   }
 
   if (method === 'POST' && pathname === '/api/auth/preferences') {
-    const verified = verifyHttpSession(req, authStore);
-    if (!verified) {
-      sendJson(res, 401, { ok: false, message: 'Chưa đăng nhập hợp lệ!' });
+    const verified = verifyHttpSessionDetailed(req, authStore);
+    if (!verified.ok) {
+      sendUnauthorizedSession(verified, 'Chưa đăng nhập hợp lệ!');
       return true;
     }
-    let body;
-    try {
-      body = await readJsonBody(req);
-    } catch {
-      sendJson(res, 400, { ok: false, message: 'Dữ liệu không hợp lệ!' });
-      return true;
-    }
+    const body = await readBodyOr400('Dữ liệu không hợp lệ!');
+    if (!body) return true;
     const updated = authStore.updatePreferences(verified.account.accountId, body);
     sendJson(res, 200, { ok: true, user: updated });
     return true;
   }
 
   if (method === 'POST' && pathname === '/api/auth/add-exp') {
-    const verified = verifyHttpSession(req, authStore);
-    if (!verified) {
-      sendJson(res, 401, { ok: false, message: 'Chưa đăng nhập hợp lệ!' });
+    const verified = verifyHttpSessionDetailed(req, authStore);
+    if (!verified.ok) {
+      sendUnauthorizedSession(verified, 'Chưa đăng nhập hợp lệ!');
       return true;
     }
-    let body;
-    try {
-      body = await readJsonBody(req);
-    } catch {
-      sendJson(res, 400, { ok: false, message: 'Dữ liệu không hợp lệ!' });
-      return true;
-    }
+    const body = await readBodyOr400('Dữ liệu không hợp lệ!');
+    if (!body) return true;
     const amount = Math.max(0, Math.min(250, Math.round(Number(body.amount) || 0)));
     if (amount <= 0) {
       sendJson(res, 400, { ok: false, message: 'Số EXP cộng thêm phải > 0!' });
@@ -473,18 +473,13 @@ export async function handleAuthHttpRequest(req, res, authStore, opts = {}) {
   }
 
   if (method === 'POST' && pathname === '/api/auth/farm-delta') {
-    const verified = verifyHttpSession(req, authStore);
-    if (!verified) {
-      sendJson(res, 401, { ok: false, message: 'Chưa đăng nhập hợp lệ!' });
+    const verified = verifyHttpSessionDetailed(req, authStore);
+    if (!verified.ok) {
+      sendUnauthorizedSession(verified, 'Chưa đăng nhập hợp lệ!');
       return true;
     }
-    let body;
-    try {
-      body = await readJsonBody(req);
-    } catch {
-      sendJson(res, 400, { ok: false, message: 'Dữ liệu nông trại không hợp lệ!' });
-      return true;
-    }
+    const body = await readBodyOr400('Dữ liệu nông trại không hợp lệ!');
+    if (!body) return true;
     const delta = Math.round(Number(body.delta) || 0);
     if (delta === 0) {
       sendJson(res, 200, { ok: true, gold: verified.account.gold });

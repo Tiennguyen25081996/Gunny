@@ -96,8 +96,10 @@ export class AuthStore {
     this.accountsById = new Map();
     this.accountIdByUsernameKey = new Map();
     this.accountIdByGoogleSub = new Map();
-    this.revokedJtis = new Set();
-    this.wsTickets = new Map(); // ticket -> { accountId, expiresAt }
+    this.activeSessionJtiByAccount = new Map(); // accountId -> active jti (1 phiên duy nhất/tài khoản)
+    this.sessionListeners = new Set();
+    this.revokedJtis = new Map(); // jti -> expiresAt
+    this.wsTickets = new Map(); // ticket -> { accountId, sessionJti, expiresAt }
     this.usedCaptchaIds = new Map(); // jti -> expiresAt
     this.oauthTransactions = new Map(); // stateId -> { bindSecret, codeVerifier, nonce, preferredTeam, starterWeaponId, expiresAt }
     this.oauthExchangeCodes = new Map(); // code -> { accountId, bindSecret, isNew, expiresAt }
@@ -142,6 +144,9 @@ export class AuthStore {
           this.accountIdByUsernameKey.set(acc.usernameKey, acc.accountId);
           if (acc.googleSub) {
             this.accountIdByGoogleSub.set(acc.googleSub, acc.accountId);
+          }
+          if (typeof acc.activeSessionJti === 'string' && acc.activeSessionJti) {
+            this.activeSessionJtiByAccount.set(acc.accountId, acc.activeSessionJti);
           }
         }
       }
@@ -615,42 +620,104 @@ export class AuthStore {
     };
   }
 
+  addSessionListener(fn) {
+    if (typeof fn !== 'function') return () => {};
+    this.sessionListeners.add(fn);
+    return () => {
+      this.sessionListeners.delete(fn);
+    };
+  }
+
   createSessionToken(accountId) {
     const now = Date.now();
+    const jti = crypto.randomBytes(12).toString('hex');
+    const prevJti = this.activeSessionJtiByAccount.get(accountId) || null;
+    this.activeSessionJtiByAccount.set(accountId, jti);
+
+    const acc = this.accountsById.get(accountId);
+    if (acc) {
+      acc.activeSessionJti = jti;
+      this.persistToDisk();
+    }
+
+    // Hủy các wsTicket cũ chưa dùng của tài khoản này để không kết nối được bằng phiên cũ
+    for (const [ticket, entry] of this.wsTickets.entries()) {
+      if (entry.accountId === accountId) {
+        this.wsTickets.delete(ticket);
+      }
+    }
+
+    for (const listener of this.sessionListeners) {
+      try {
+        listener({ accountId, jti, prevJti });
+      } catch {
+        // Không để lỗi listener làm hỏng luồng đăng nhập
+      }
+    }
+
     return this.signPayload({
       typ: 'session',
       sub: accountId,
-      jti: crypto.randomBytes(12).toString('hex'),
+      jti,
       iat: now,
       exp: now + this.sessionTtlMs
     });
   }
 
-  verifySessionToken(token) {
+  verifySessionTokenDetailed(token) {
     const payload = this.verifySignedPayload(token);
-    if (!payload || payload.typ !== 'session' || !payload.sub || !payload.jti) return null;
-    if (this.revokedJtis.has(payload.jti)) return null;
+    if (!payload || payload.typ !== 'session' || !payload.sub || !payload.jti) {
+      return { ok: false, reason: 'invalid' };
+    }
+    if (this.revokedJtis.has(payload.jti)) {
+      return { ok: false, reason: 'revoked' };
+    }
     const acc = this.accountsById.get(payload.sub);
-    if (!acc) return null;
-    return { account: acc, payload };
+    if (!acc) {
+      return { ok: false, reason: 'invalid' };
+    }
+    const activeJti = this.activeSessionJtiByAccount.get(payload.sub) ?? acc.activeSessionJti ?? null;
+    if (activeJti && payload.jti !== activeJti) {
+      return { ok: false, reason: 'session_replaced' };
+    }
+    return { ok: true, account: acc, payload };
+  }
+
+  verifySessionToken(token) {
+    const res = this.verifySessionTokenDetailed(token);
+    if (!res.ok) return null;
+    return { account: res.account, payload: res.payload };
   }
 
   revokeToken(token) {
+    const now = Date.now();
+    for (const [k, exp] of this.revokedJtis.entries()) {
+      if (exp < now) this.revokedJtis.delete(k);
+    }
     const payload = this.verifySignedPayload(token);
     if (payload?.jti) {
-      this.revokedJtis.add(payload.jti);
+      this.revokedJtis.set(payload.jti, typeof payload.exp === 'number' ? payload.exp : now + this.sessionTtlMs);
+      if (payload.sub && this.activeSessionJtiByAccount.get(payload.sub) === payload.jti) {
+        this.activeSessionJtiByAccount.delete(payload.sub);
+        const acc = this.accountsById.get(payload.sub);
+        if (acc) {
+          acc.activeSessionJti = null;
+          this.persistToDisk();
+        }
+      }
     }
   }
 
-  issueWsTicket(accountId) {
+  issueWsTicket(accountId, sessionJti = null) {
     const acc = this.accountsById.get(accountId);
     if (!acc) return null;
     const now = Date.now();
     for (const [k, v] of this.wsTickets.entries()) {
       if (v.expiresAt < now) this.wsTickets.delete(k);
     }
+    const activeJti = sessionJti || this.activeSessionJtiByAccount.get(accountId) || acc.activeSessionJti || null;
     const ticket = crypto.randomBytes(24).toString('hex');
-    this.wsTickets.set(ticket, { accountId, expiresAt: now + 30 * 1000 });
+    this.wsTickets.set(ticket, { accountId, sessionJti: activeJti, expiresAt: now + 30 * 1000 });
     return ticket;
   }
 
@@ -660,7 +727,13 @@ export class AuthStore {
     if (!entry) return null;
     this.wsTickets.delete(ticket); // Dùng 1 lần duy nhất
     if (Date.now() > entry.expiresAt) return null;
-    return this.accountsById.get(entry.accountId) || null;
+    const acc = this.accountsById.get(entry.accountId) || null;
+    if (!acc) return null;
+    const activeJti = this.activeSessionJtiByAccount.get(entry.accountId) ?? acc.activeSessionJti ?? null;
+    if (entry.sessionJti && activeJti && entry.sessionJti !== activeJti) {
+      return null;
+    }
+    return acc;
   }
 
   getAccountById(accountId) {

@@ -189,4 +189,5 @@ export type ServerToClientMessage =
   | { type: 'tlmn_rooms_list'; rooms: TLMNRoomSummary[] }
   | { type: 'tlmn_room_state'; room: TLMNRoomSnapshot; goldDelta?: number }
   | { type: 'tlmn_left'; forfeitLose?: boolean; penaltyGold?: number; message?: string }
+  | { type: 'session_kicked'; code: 'SESSION_REPLACED'; message: string }
   | { type: 'error'; message: string };

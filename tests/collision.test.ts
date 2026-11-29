@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { checkCircleCircleCollision, distance, isOutOfBounds } from '../src/physics/collision';
+import { Terrain } from '../src/world/Terrain';
 
 describe('Hệ thống Va chạm (Collision System)', () => {
   it('Phát hiện chính xác va chạm giữa hai hình tròn cắt nhau', () => {
@@ -33,5 +34,42 @@ describe('Hệ thống Va chạm (Collision System)', () => {
     expect(isOutOfBounds(-150, 200, 1200, 700)).toBe(true);
     expect(isOutOfBounds(1350, 200, 1200, 700)).toBe(true);
     expect(isOutOfBounds(500, 800, 1200, 700)).toBe(true);
+  });
+
+  it('Terrain.solidMask đồng bộ bitmap O(1) và cập nhật version khi clear / crater', () => {
+    const terrain = new Terrain(10, 10);
+    const buf = new Uint8ClampedArray(10 * 10 * 4);
+    // Đặt pixel (4, 5) solid (alpha = 255)
+    const idx = (5 * 10 + 4) * 4;
+    buf[idx + 3] = 255;
+    const ctx = terrain.getContext() as unknown as {
+      getImageData: (x: number, y: number, w: number, h: number) => { data: Uint8ClampedArray };
+    };
+    ctx.getImageData = (sx, sy, sw, sh) => {
+      const out = new Uint8ClampedArray(sw * sh * 4);
+      for (let r = 0; r < sh; r++) {
+        for (let c = 0; c < sw; c++) {
+          const src = ((sy + r) * 10 + (sx + c)) * 4;
+          const dst = (r * sw + c) * 4;
+          out[dst + 3] = buf[src + 3];
+        }
+      }
+      return { data: out };
+    };
+
+    const v0 = terrain.version;
+    terrain.syncSolidMask();
+    expect(terrain.version).toBe(v0 + 1);
+    expect(terrain.isSolid(4, 5)).toBe(true);
+    expect(terrain.isSolid(0, 0)).toBe(false);
+
+    // Xóa pixel (4, 5) rồi crater đồng bộ vùng nhỏ
+    buf[idx + 3] = 0;
+    terrain.crater(4, 5, 2, 2);
+    expect(terrain.version).toBe(v0 + 2);
+    expect(terrain.isSolid(4, 5)).toBe(false);
+
+    terrain.clear();
+    expect(terrain.version).toBe(v0 + 3);
   });
 });

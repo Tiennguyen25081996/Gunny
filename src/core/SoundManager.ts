@@ -27,6 +27,7 @@ export class SoundManager {
   private bgmTimer: number | null = null;
   private bgmStep: number = 0;
   private nextNoteTime: number = 0;
+  private isBgPaused: boolean = false;
 
   public isMuted: boolean = false;
   public masterVolume: number = 1.0;
@@ -869,25 +870,51 @@ export class SoundManager {
   /**
    * Dừng nhạc nền.
    */
-  public stopMusic(): void {
+  private clearBgmTimer(): void {
     if (this.bgmTimer !== null) {
       window.clearInterval(this.bgmTimer);
       this.bgmTimer = null;
     }
+  }
+
+  public setBackgroundPaused(paused: boolean): void {
+    this.isBgPaused = paused;
+    if (paused) {
+      this.stopCharge();
+      this.clearBgmTimer();
+      if (this.ctx && this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      }
+      return;
+    }
+    if (this.ctx && this.ctx.state === 'suspended' && !this.isMuted) {
+      this.ctx.resume().catch(() => {});
+    }
+    if (!this.isMuted && this.currentBgm !== 'none') {
+      this.scheduleBgmLoop();
+    }
+  }
+
+  public stopMusic(): void {
+    this.clearBgmTimer();
     this.currentBgm = 'none';
   }
 
   private scheduleBgmLoop(): void {
-    if (!this.ctx || this.currentBgm === 'none') return;
+    this.clearBgmTimer();
+    if (!this.ctx || this.currentBgm === 'none' || this.isMuted || this.isBgPaused) return;
     const tempo = this.currentBgm === 'lobby' ? 120 : 136;
     const intervalMs = (60 / tempo / 2) * 1000; // Nốt móc đơn (Eighth note)
 
     this.nextNoteTime = this.ctx.currentTime + 0.05;
 
     this.bgmTimer = window.setInterval(() => {
-      if (!this.ctx || this.isMuted || this.currentBgm === 'none') return;
+      if (!this.ctx || this.isMuted || this.isBgPaused || this.currentBgm === 'none') return;
 
       const now = this.ctx.currentTime;
+      if (now - this.nextNoteTime > 0.4) {
+        this.nextNoteTime = now + 0.05;
+      }
       while (this.nextNoteTime < now + 0.2) {
         if (this.currentBgm === 'lobby') {
           this.playLobbyBgmStep(this.bgmStep, this.nextNoteTime);
@@ -1144,6 +1171,9 @@ export class SoundManager {
     }
     if (this.isMuted) {
       this.stopCharge();
+      this.clearBgmTimer();
+    } else if (!this.isBgPaused && this.currentBgm !== 'none') {
+      this.scheduleBgmLoop();
     }
     return this.isMuted;
   }

@@ -209,4 +209,95 @@ describe('HTTP /api/auth/* & Authenticated WebSocket Anti-Attack Integration', (
 
     await new Promise((resolve) => server.close(() => resolve()));
   });
+
+  it('auto logout máy trước đó qua WebSocket (session_kicked) và HTTP 401 SESSION_REPLACED khi tài khoản login ở máy khác', async () => {
+    const authStore = new AuthStore({ storagePath: null, requireCaptcha: false });
+    const roomMgr = new RoomManager({ authStore });
+
+    const server = http.createServer(async (req, res) => {
+      if (await handleAuthHttpRequest(req, res, authStore)) return;
+      res.statusCode = 404;
+      res.end();
+    });
+    attachRoomWebSocketServer(server, roomMgr, '/ws', false, { authStore, requireAuth: true });
+
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const addr = server.address();
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    // 1. Máy A đăng ký và kết nối WebSocket
+    const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'SharedGunner', password: 'Password2026', displayName: 'Máy A' })
+    });
+    const regData = await regRes.json();
+    expect(regRes.status).toBe(201);
+
+    const tA = await (
+      await fetch(`${baseUrl}/api/auth/ws-ticket`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${regData.sessionToken}` }
+      })
+    ).json();
+    const wsA = new WebSocket(`ws://127.0.0.1:${addr.port}/ws?ticket=${encodeURIComponent(tA.ticket)}`);
+    await new Promise((resolve, reject) => {
+      wsA.addEventListener('message', (ev) => {
+        if (JSON.parse(String(ev.data)).type === 'welcome') resolve();
+      });
+      wsA.addEventListener('error', () => reject(new Error('wsA failed')));
+    });
+
+    const kickedPromise = new Promise((resolve) => {
+      wsA.addEventListener('message', (ev) => {
+        const msg = JSON.parse(String(ev.data));
+        if (msg.type === 'session_kicked') resolve(msg);
+      });
+    });
+    const closedPromise = new Promise((resolve) => {
+      wsA.addEventListener('close', () => resolve(true));
+    });
+
+    // 2. Máy B đăng nhập cùng tài khoản SharedGunner -> Máy A bị kick ngay lập tức
+    const loginBRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'SharedGunner', password: 'Password2026' })
+    });
+    const loginBData = await loginBRes.json();
+    expect(loginBRes.status).toBe(200);
+
+    const kickedMsg = await kickedPromise;
+    expect(kickedMsg.code).toBe('SESSION_REPLACED');
+    expect(await closedPromise).toBe(true);
+
+    // 3. Máy A gọi /api/auth/me bằng token cũ bị trả 401 SESSION_REPLACED
+    const meA = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${regData.sessionToken}` }
+    });
+    expect(meA.status).toBe(401);
+    const meAData = await meA.json();
+    expect(meAData.code).toBe('SESSION_REPLACED');
+
+    // 4. Máy B mở WebSocket với token mới hoạt động bình thường
+    const tB = await (
+      await fetch(`${baseUrl}/api/auth/ws-ticket`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${loginBData.sessionToken}` }
+      })
+    ).json();
+    const wsB = new WebSocket(`ws://127.0.0.1:${addr.port}/ws?ticket=${encodeURIComponent(tB.ticket)}`);
+    const welcomeB = await new Promise((resolve, reject) => {
+      wsB.addEventListener('message', (ev) => {
+        const msg = JSON.parse(String(ev.data));
+        if (msg.type === 'welcome') resolve(msg);
+      });
+      wsB.addEventListener('error', () => reject(new Error('wsB failed')));
+    });
+    expect(welcomeB.playerId).toBe(regData.user.accountId);
+    expect(roomMgr.clients.has(regData.user.accountId)).toBe(true);
+
+    wsB.close();
+    await new Promise((resolve) => server.close(() => resolve()));
+  });
 });

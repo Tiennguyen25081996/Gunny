@@ -301,8 +301,11 @@ export class LobbyUI {
     ctx.fill();
     ctx.stroke();
 
-    ctx.shadowColor = `rgba(34, 197, 94, ${0.35 + 0.45 * pulse})`;
-    ctx.shadowBlur = isStartHover ? 26 : 14 + 10 * pulse;
+    ctx.strokeStyle = `rgba(34, 197, 94, ${0.3 + 0.35 * pulse})`;
+    ctx.lineWidth = isStartHover ? 8 : 5;
+    ctx.beginPath();
+    ctx.roundRect(btnX - 3, btnY - 3, btnW + 6, btnH + 6, 14);
+    ctx.stroke();
     drawGlossyButton(ctx, btnX, btnY, btnW, btnH, {
       theme: 'green',
       label: 'VÀO TRẬN CHIẾN [SPACE]',

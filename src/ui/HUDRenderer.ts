@@ -215,23 +215,19 @@ export class HUDRenderer {
     if (this.windChangedAt > 0 && windFlashAge < 850) {
       const pulse = Math.sin((windFlashAge / 850) * Math.PI * 3) * 0.5 + 0.5;
       ctx.save();
-      ctx.shadowColor = '#38BDF8';
-      ctx.shadowBlur = 18 * pulse;
-      drawBeveledPanel(ctx, px, py, plaqueW, plaqueH, {
-        theme: 'royal',
-        radius: 12,
-        rivets: true,
-        borderWidth: 4
-      });
+      ctx.strokeStyle = `rgba(56, 189, 248, ${0.25 + 0.45 * pulse})`;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.roundRect(px - 2, py - 2, plaqueW + 4, plaqueH + 4, 14);
+      ctx.stroke();
       ctx.restore();
-    } else {
-      drawBeveledPanel(ctx, px, py, plaqueW, plaqueH, {
-        theme: 'royal',
-        radius: 12,
-        rivets: true,
-        borderWidth: 4
-      });
     }
+    drawBeveledPanel(ctx, px, py, plaqueW, plaqueH, {
+      theme: 'royal',
+      radius: 12,
+      rivets: true,
+      borderWidth: 4
+    });
 
     // Dòng gió động (Wind Stream)
     if (wind.speed > 0) {
@@ -1240,15 +1236,17 @@ export class HUDRenderer {
 
       ctx.save();
       if (hovered && canAfford) {
-        ctx.shadowColor = 'rgba(253, 224, 71, 0.7)';
-        ctx.shadowBlur = 8;
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.48)';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.roundRect(bx - 3, by - 3, btnW + 6, btnH + 6, 7);
+        ctx.stroke();
       }
 
       ctx.fillStyle = '#2B180A';
       ctx.beginPath();
       ctx.roundRect(bx - 2, by - 2, btnW + 4, btnH + 4, 6);
       ctx.fill();
-      ctx.shadowBlur = 0;
 
       const btnGrad = ctx.createLinearGradient(bx, by, bx, by + btnH);
       if (isUsed) {
@@ -1338,8 +1336,11 @@ export class HUDRenderer {
     ctx.save();
     if (isPOWReady || isPOWActive) {
       const pulse = Math.sin(Date.now() / 130) * 0.35 + 0.65;
-      ctx.shadowColor = '#EF4444';
-      ctx.shadowBlur = 16 * pulse;
+      ctx.strokeStyle = `rgba(239, 68, 68, ${0.4 + 0.45 * pulse})`;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.roundRect(powX - 3, powY - 3, powW + 6, powH + 6, 10);
+      ctx.stroke();
     }
     drawGlossyButton(ctx, powX, powY, powW, powH, {
       theme: isPOWReady || isPOWActive ? 'red' : 'disabled',
