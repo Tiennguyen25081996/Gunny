@@ -487,7 +487,7 @@ export class Farm3DRenderer {
   }
 
   public applyCameraTransform(): void {
-    const baseDist = 18.2 / Math.max(0.5, Math.min(2.2, this.zoomLevel));
+    const baseDist = 18.2 / Math.max(0.48, Math.min(2.4, this.zoomLevel));
     const sinP = Math.sin(this.orbitPolar);
     const cosP = Math.cos(this.orbitPolar);
     const cx = this.targetOffsetX + Math.sin(this.orbitAzimuth) * sinP * baseDist;

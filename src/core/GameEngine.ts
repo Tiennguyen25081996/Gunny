@@ -93,6 +93,10 @@ export class GameEngine {
   private pendingTimeouts: number[] = [];
   private lastPoseSyncAt: number = 0;
   private pendingFireCrits: boolean[] = [];
+  // Pinch zoom chỉ dùng trong Nông Trại 3D; lưu tọa độ đã chuẩn hóa theo canvas.
+  private farmTouchPointers: Map<number, { x: number; y: number }> = new Map();
+  private farmPinchDistance: number = 0;
+  private farmWasPinching: boolean = false;
 
   private isBotControlled(char: Character | undefined): boolean {
     if (!char) return false;
@@ -119,6 +123,12 @@ export class GameEngine {
     }
     this.pendingTimeouts = [];
     this.isProcessingQueue = false;
+  }
+
+  private clearFarmTouchPointers(): void {
+    this.farmTouchPointers.clear();
+    this.farmPinchDistance = 0;
+    this.farmWasPinching = false;
   }
 
   private getEffectiveDpr(): number {
@@ -1129,14 +1139,33 @@ export class GameEngine {
         return;
       }
 
-      // Xử lý click / kéo trượt camera sang 2 phía (trái = trượt, phải/Shift = xoay 3D) trong Nông Trại
+      // Nông Trại: 1 ngón kéo camera, 2 ngón pinch zoom trong khung 3D; chuột phải/Shift xoay 3D.
       if (this.phase === 'farm') {
+        if (e.pointerType === 'touch') {
+          const allowTouchTrack =
+            this.farmTouchPointers.size === 0
+              ? this.farmUI.isPointIn3DViewport(sx, sy, true)
+              : this.farmUI.isPointIn3DViewport(sx, sy, false);
+          if (allowTouchTrack) {
+            this.canvas.setPointerCapture?.(e.pointerId);
+            this.farmTouchPointers.set(e.pointerId, { x: sx, y: sy });
+            if (this.farmTouchPointers.size >= 2) {
+              const points = [...this.farmTouchPointers.values()];
+              this.farmPinchDistance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+              this.farmWasPinching = true;
+              this.farmUI.endDrag();
+              return;
+            }
+          }
+        }
         const dragMode = e.button === 2 || e.button === 1 || e.shiftKey ? 'orbit' : 'pan';
         if (this.farmUI.startDrag(sx, sy, dragMode)) {
           return;
         }
         const stillOpen = this.farmUI.handleClick(sx, sy);
         if (!stillOpen) {
+          this.clearFarmTouchPointers();
+          this.farmUI.endDrag();
           this.soundManager.playClick();
           this.phase = 'lobby';
           this.soundManager.startLobbyMusic();
@@ -1348,7 +1377,19 @@ export class GameEngine {
 
       const isMob = this.isMobileUI();
       if (this.phase === 'farm') {
-        this.farmUI.onDrag(sx, sy);
+        if (e.pointerType === 'touch' && this.farmTouchPointers.has(e.pointerId)) {
+          this.farmTouchPointers.set(e.pointerId, { x: sx, y: sy });
+        }
+        if (this.farmTouchPointers.size >= 2) {
+          const points = [...this.farmTouchPointers.values()];
+          const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+          if (this.farmPinchDistance >= 4 && distance >= 4) {
+            this.farmUI.handlePinch(distance / this.farmPinchDistance);
+          }
+          this.farmPinchDistance = distance;
+        } else {
+          this.farmUI.onDrag(sx, sy);
+        }
       } else if (this.isDraggingMinimap) {
         const mmW = isMob ? 186 : 220;
         const mmH = isMob ? 92 : 110;
@@ -1414,17 +1455,36 @@ export class GameEngine {
       { passive: false }
     );
 
+    const releaseFarmTouchPointer = (e: PointerEvent): void => {
+      if (e.pointerType !== 'touch') return;
+      if (!this.farmTouchPointers.delete(e.pointerId)) return;
+      if (this.farmTouchPointers.size < 2) {
+        this.farmPinchDistance = 0;
+      }
+      if (this.farmTouchPointers.size === 1 && this.phase === 'farm' && this.farmWasPinching) {
+        const [remaining] = this.farmTouchPointers.values();
+        this.farmUI.startDrag(remaining.x, remaining.y, 'pan');
+      }
+      if (this.farmTouchPointers.size === 0) {
+        this.farmWasPinching = false;
+      }
+    };
+
+    this.canvas.addEventListener('pointercancel', releaseFarmTouchPointer);
+    this.canvas.addEventListener('lostpointercapture', releaseFarmTouchPointer);
+
     window.addEventListener('pointerup', (e) => {
-      if (this.phase === 'farm') {
+      const wasPinching = this.farmWasPinching;
+      releaseFarmTouchPointer(e);
+      if (this.phase === 'farm' && (e.pointerType !== 'touch' || this.farmTouchPointers.size === 0)) {
         const dragState = this.farmUI.endDrag();
-        if (dragState.started && !dragState.moved && e.button === 0) {
+        if (!wasPinching && dragState.started && !dragState.moved && e.button === 0) {
           const rect = this.canvas.getBoundingClientRect();
           const scaleX = rect.width > 0 ? VIEWPORT_WIDTH / rect.width : 1;
           const scaleY = rect.height > 0 ? VIEWPORT_HEIGHT / rect.height : 1;
           const sx = (e.clientX - rect.left) * scaleX;
           const sy = (e.clientY - rect.top) * scaleY;
-          const { viewX, viewY, viewW, viewH } = this.farmUI.getLayout();
-          if (sx >= viewX && sx <= viewX + viewW && sy >= viewY && sy <= viewY + viewH) {
+          if (this.farmUI.isPointIn3DViewport(sx, sy, false)) {
             this.farmUI.handleClick(sx, sy);
           }
         }

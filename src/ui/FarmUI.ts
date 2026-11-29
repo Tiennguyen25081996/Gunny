@@ -126,13 +126,19 @@ export class FarmUI {
     }
   }
 
-  public startDrag(x: number, y: number, mode: 'pan' | 'orbit' = 'pan'): boolean {
+  public isPointIn3DViewport(x: number, y: number, excludeControls: boolean = true): boolean {
     const { viewX, viewY, viewW, viewH } = this.getLayout();
+    if (!isPointInRect(x, y, viewX, viewY, viewW, viewH)) return false;
+    if (!excludeControls) return true;
     const inToolbar = isPointInRect(x, y, viewX + viewW - 252, viewY + 6, 248, 32);
     const inFishingBtn = isPointInRect(x, y, viewX + viewW - 150, viewY + viewH - 44, 142, 36);
     const inLeftArrow = isPointInRect(x, y, viewX + 6, viewY + viewH / 2 - 22, 28, 44);
     const inRightArrow = isPointInRect(x, y, viewX + viewW - 34, viewY + viewH / 2 - 22, 28, 44);
-    if (!inToolbar && !inFishingBtn && !inLeftArrow && !inRightArrow && isPointInRect(x, y, viewX, viewY, viewW, viewH)) {
+    return !inToolbar && !inFishingBtn && !inLeftArrow && !inRightArrow;
+  }
+
+  public startDrag(x: number, y: number, mode: 'pan' | 'orbit' = 'pan'): boolean {
+    if (this.isPointIn3DViewport(x, y, true)) {
       this.isDragging3D = true;
       this.didDragMove = false;
       this.dragMode = mode;
@@ -180,6 +186,15 @@ export class FarmUI {
     this.feedbackMessage = `Thu phóng thế giới nông trại: ${Math.round(z * 100)}%`;
     this.feedbackColor = '#BAE6FD';
     return true;
+  }
+
+  /** Phóng to/thu nhỏ bằng pinch hai ngón: scale > 1 = zoom in. */
+  public handlePinch(scale: number): void {
+    if (!Number.isFinite(scale) || scale <= 0) return;
+    const boundedScale = Math.max(0.75, Math.min(1.3, scale));
+    const z = this.farm3d.setZoom(this.farm3d.zoomLevel * boundedScale);
+    this.feedbackMessage = `Thu phóng hai ngón: ${Math.round(z * 100)}%`;
+    this.feedbackColor = '#BAE6FD';
   }
 
   private isHover(x: number, y: number, w: number, h: number): boolean {
