@@ -9,19 +9,12 @@ import {
   getSeedDef
 } from '../systems/FarmSystem';
 import { FarmAnimalZoneId, FarmSeedId } from '../types/game';
-import { UIAssetManager } from './uiAssets';
 import { SoundManager } from '../core/SoundManager';
 import { Farm3DRenderer } from './Farm3DRenderer';
 import { VIEWPORT_WIDTH, VIEWPORT_HEIGHT } from '../physics/constants';
-import {
-  GUNNY_FONT,
-  GUNNY_NUM_FONT,
-  isPointInRect,
-  drawBeveledPanel,
-  drawRibbonBanner,
-  drawGlossyButton,
-  drawOutlinedText
-} from './GunnyTheme';
+import { isPointInRect } from './GunnyTheme';
+
+const ZONES = ['chicken', 'cow', 'fish'] as const;
 
 function formatFarmDuration(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
@@ -47,15 +40,8 @@ interface FarmSpark {
   maxLife: number;
 }
 
-/**
- * FarmUI.ts - Nông Trại Vua Gà 3D (Three.js góc nhìn 3/4 Isometric):
- * - Cột trái: Chọn 4 loại hạt giống + Thu hoạch tất cả.
- * - Cột phải: Cảnh 3D Three.js góc nhìn 3/4 (cối xay gió, gà vàng 3D, 6 ô đất 3D, cây 3D lớn dần + đổ bóng).
- * - Tương tác Raycaster trực tiếp lên từng ô đất 3D + thanh điều khiển ô đang chọn phía dưới vườn.
- */
 export class FarmUI {
   private store: PlayerStore;
-  private assetManager: UIAssetManager;
   private sounds: SoundManager;
   public farm: FarmSystem;
   public farm3d: Farm3DRenderer;
@@ -78,19 +64,19 @@ export class FarmUI {
   private isDragging3D: boolean = false;
   private didDragMove: boolean = false;
   private dragMode: 'pan' | 'orbit' = 'pan';
-  public feedbackMessage: string = 'Kéo chuột trượt camera sang 2 phía • Chuột phải xoay 3D • Cuộn để thu phóng!';
+  public feedbackMessage: string = 'Kéo để di chuyển  ·  Chuột phải để xoay  ·  Cuộn hoặc chụm hai ngón để thu phóng';
   public feedbackColor: string = '#FEF08A';
   private sparks: FarmSpark[] = [];
   public hoverX: number = -1;
   public hoverY: number = -1;
 
-  constructor(sounds: SoundManager, onGoldDelta?: (delta: number) => void) {
+  constructor(sounds: SoundManager, onGoldDelta?: FarmSystem['onGoldDelta']) {
     this.store = PlayerStore.getInstance();
-    this.assetManager = UIAssetManager.getInstance();
     this.sounds = sounds;
     this.farm = new FarmSystem(this.store);
     this.farm.onGoldDelta = onGoldDelta;
-    this.farm3d = new Farm3DRenderer(814, 458);
+    const { viewW, viewH } = this.getLayout();
+    this.farm3d = new Farm3DRenderer(viewW, viewH);
   }
 
   public getLayout() {
@@ -98,17 +84,17 @@ export class FarmUI {
     const ph = 648;
     const px = (VIEWPORT_WIDTH - pw) / 2;
     const py = (VIEWPORT_HEIGHT - ph) / 2;
-    const lx = px + 20;
+    const lx = px + 14;
     const ly = py + 66;
     const lw = 266;
-    const lh = ph - 114;
+    const lh = ph - 106;
     const rx = this.isExpanded3D ? lx : lx + lw + 12;
-    const rw = this.isExpanded3D ? pw - 40 : pw - 40 - lw - 12;
-    const dockH = 60;
-    const viewX = rx + 4;
-    const viewY = ly + 4;
-    const viewW = rw - 8;
-    const viewH = lh - dockH - 8;
+    const rw = px + pw - 14 - rx;
+    const dockH = 64;
+    const viewX = rx;
+    const viewY = ly;
+    const viewW = rw;
+    const viewH = lh - dockH - 2;
     return { pw, ph, px, py, lx, ly, lw, lh, rx, rw, dockH, viewX, viewY, viewW, viewH };
   }
 
@@ -116,7 +102,7 @@ export class FarmUI {
     this.hoverX = x;
     this.hoverY = y;
     const { viewX, viewY, viewW, viewH } = this.getLayout();
-    if (isPointInRect(x, y, viewX, viewY, viewW, viewH)) {
+    if (this.isPointIn3DViewport(x, y)) {
       const target = this.farm3d.pickTargetAt((x - viewX) / viewW, (y - viewY) / viewH);
       this.hoveredPlotIndex = target && target.kind === 'plot' ? target.plotIndex : -1;
       this.hoveredZoneId = target && target.kind === 'zone' ? target.zoneId : null;
@@ -131,6 +117,7 @@ export class FarmUI {
     if (!isPointInRect(x, y, viewX, viewY, viewW, viewH)) return false;
     if (!excludeControls) return true;
     const inToolbar = isPointInRect(x, y, viewX + viewW - 252, viewY + 6, 248, 32);
+    if (this.fishingPhase !== 'idle' && isPointInRect(x, y, viewX + viewW - 434, viewY + viewH - 42, 278, 34)) return false;
     const inFishingBtn = isPointInRect(x, y, viewX + viewW - 150, viewY + viewH - 44, 142, 36);
     const inLeftArrow = isPointInRect(x, y, viewX + 6, viewY + viewH / 2 - 22, 28, 44);
     const inRightArrow = isPointInRect(x, y, viewX + viewW - 34, viewY + viewH / 2 - 22, 28, 44);
@@ -227,14 +214,14 @@ export class FarmUI {
       }
     }
 
+    const { viewW, viewH } = this.getLayout();
+    this.farm3d.setViewportSize(viewW, viewH);
     this.farm3d.updateAndRender(
       this.farm,
       this.selectedZoneId ? -1 : this.selectedPlotIndex,
       this.hoveredPlotIndex,
       dt,
-      this.store.getSettings().reducedMotion,
-      this.selectedZoneId,
-      this.hoveredZoneId
+      this.store.getSettings().reducedMotion
     );
 
     for (let i = this.sparks.length - 1; i >= 0; i--) {
@@ -251,7 +238,6 @@ export class FarmUI {
   }
 
   private spawnPlotFeedback(plotIndex: number, color: string, label?: string): void {
-    this.farm3d.spawnBurst(plotIndex, color);
     if (this.store.getSettings().reducedMotion) return;
     const { viewX, viewY, viewW, viewH } = this.getLayout();
     const pt = this.farm3d.projectPlotToViewport(plotIndex, viewX, viewY, viewW, viewH);
@@ -261,7 +247,6 @@ export class FarmUI {
   }
 
   private spawnZoneFeedback(zoneId: FarmAnimalZoneId, color: string, label?: string): void {
-    this.farm3d.triggerZoneCelebrate(zoneId, color);
     if (this.store.getSettings().reducedMotion) return;
     const { viewX, viewY, viewW, viewH } = this.getLayout();
     const pt = this.farm3d.projectZoneToViewport(zoneId, viewX, viewY, viewW, viewH);
@@ -280,187 +265,9 @@ export class FarmUI {
     const pt = this.farm3d.projectPlotToViewport(plotIdx, viewX, viewY, viewW, viewH);
     const w = 26;
     const h = 26;
-    const cx = Math.max(viewX + w / 2 + 4, Math.min(viewX + viewW - w / 2 - 4, pt.x));
-    const cy = Math.max(viewY + 34, Math.min(viewY + viewH - 20, pt.y - 14));
+    const cx = pt.x;
+    const cy = pt.y - 14;
     return { x: cx - w / 2, y: cy - h / 2, w, h, cx, cy };
-  }
-
-  private drawHarvestBasketIcon(
-    ctx: CanvasRenderingContext2D,
-    cx: number,
-    cy: number,
-    hovered: boolean,
-    now: number
-  ): void {
-    const bob = this.store.getSettings().reducedMotion ? 0 : Math.sin(now / 180) * 2;
-    const y = cy + bob;
-    const r = hovered ? 14 : 12;
-
-    ctx.save();
-    // Nền tròn nhỏ phát sáng nhẹ giúp cái rổ nổi bật trên nền cây 3D
-    ctx.beginPath();
-    ctx.arc(cx, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = hovered ? 'rgba(22, 163, 74, 0.95)' : 'rgba(15, 23, 42, 0.82)';
-    ctx.fill();
-    ctx.strokeStyle = hovered ? '#FEF08A' : '#4ADE80';
-    ctx.lineWidth = hovered ? 2.2 : 1.6;
-    ctx.stroke();
-
-    // Quai rổ cong
-    ctx.beginPath();
-    ctx.arc(cx, y - 1, 5.5, Math.PI, 0, false);
-    ctx.strokeStyle = '#FDE68A';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Thân rổ đan nan màu vàng rơm
-    ctx.beginPath();
-    ctx.moveTo(cx - 7, y - 1);
-    ctx.lineTo(cx + 7, y - 1);
-    ctx.lineTo(cx + 5, y + 6.5);
-    ctx.lineTo(cx - 5, y + 6.5);
-    ctx.closePath();
-    ctx.fillStyle = '#D97706';
-    ctx.fill();
-    ctx.strokeStyle = '#FEF08A';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    // Đường nan ngang trên cái rổ
-    ctx.beginPath();
-    ctx.moveTo(cx - 6, y + 2.5);
-    ctx.lineTo(cx + 6, y + 2.5);
-    ctx.strokeStyle = '#92400E';
-    ctx.lineWidth = 1.1;
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  private drawAssetAvatarBadge(
-    ctx: CanvasRenderingContext2D,
-    key: FarmSeedId | FarmAnimalZoneId,
-    x: number,
-    y: number,
-    size: number,
-    borderColor: string
-  ): void {
-    const half = size / 2;
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(x, y, size, size, 9);
-    ctx.fillStyle = '#0F172A';
-    ctx.fill();
-
-    const thumb = this.farm3d.getAssetAvatar(key);
-    if (thumb) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(x + 1, y + 1, size - 2, size - 2, 8);
-      ctx.clip();
-      ctx.drawImage(thumb, x + 1, y + 1, size - 2, size - 2);
-      ctx.restore();
-    } else {
-      const cx = x + half;
-      const cy = y + half;
-      if (key === 'seed_clover') {
-        ctx.fillStyle = '#22C55E';
-        for (let i = 0; i < 4; i++) {
-          const a = (i * Math.PI) / 2 + Math.PI / 4;
-          ctx.beginPath();
-          ctx.arc(cx + Math.cos(a) * 6, cy + Math.sin(a) * 6, 5.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.fillStyle = '#EF4444';
-        ctx.beginPath();
-        ctx.arc(cx, cy + 2, 4.2, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (key === 'seed_carrot') {
-        ctx.fillStyle = '#22C55E';
-        ctx.beginPath();
-        ctx.moveTo(cx - 5, cy - 4);
-        ctx.lineTo(cx, cy - 15);
-        ctx.lineTo(cx + 5, cy - 4);
-        ctx.fill();
-        ctx.fillStyle = '#F97316';
-        ctx.beginPath();
-        ctx.moveTo(cx - 7, cy - 5);
-        ctx.lineTo(cx + 7, cy - 5);
-        ctx.lineTo(cx, cy + 14);
-        ctx.closePath();
-        ctx.fill();
-      } else if (key === 'seed_wheat') {
-        ctx.fillStyle = '#EAB308';
-        for (let i = -1; i <= 1; i++) {
-          ctx.beginPath();
-          ctx.ellipse(cx + i * 5, cy - 2, 2.8, 10, i * 0.16, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } else if (key === 'seed_tomato') {
-        ctx.fillStyle = '#16A34A';
-        ctx.fillRect(cx - 2, cy - 13, 4, 24);
-        ctx.fillStyle = '#EF4444';
-        ctx.beginPath();
-        ctx.arc(cx - 5, cy - 3, 5, 0, Math.PI * 2);
-        ctx.arc(cx + 5, cy + 4, 5, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (key === 'seed_pumpkin') {
-        ctx.fillStyle = '#15803D';
-        ctx.fillRect(cx - 2, cy - 12, 4, 6);
-        ctx.fillStyle = '#EA580C';
-        ctx.beginPath();
-        ctx.ellipse(cx, cy + 3, 12, 9, 0, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (key === 'seed_corn') {
-        ctx.fillStyle = '#16A34A';
-        ctx.beginPath();
-        ctx.ellipse(cx, cy + 4, 10, 12, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#FACC15';
-        ctx.beginPath();
-        ctx.ellipse(cx, cy - 1, 5.5, 11, 0, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (key === 'seed_golden') {
-        ctx.fillStyle = '#F59E0B';
-        for (let i = 0; i < 8; i++) {
-          const a = (i * Math.PI) / 4;
-          ctx.beginPath();
-          ctx.arc(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9, 4.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.fillStyle = '#92400E';
-        ctx.beginPath();
-        ctx.arc(cx, cy, 6.2, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (key === 'chicken') {
-        ctx.fillStyle = '#FACC15';
-        ctx.beginPath();
-        ctx.arc(cx, cy + 2, 10, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#EF4444';
-        ctx.fillRect(cx - 3, cy - 12, 6, 5);
-      } else if (key === 'cow') {
-        ctx.fillStyle = '#F8FAFC';
-        ctx.beginPath();
-        ctx.roundRect(cx - 10, cy - 8, 20, 16, 5);
-        ctx.fill();
-        ctx.fillStyle = '#1E293B';
-        ctx.beginPath();
-        ctx.arc(cx - 4, cy - 2, 3.5, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        ctx.fillStyle = '#FB923C';
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, 11, 6, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    ctx.strokeStyle = borderColor;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(x, y, size, size, 9);
-    ctx.stroke();
-    ctx.restore();
   }
 
   public getPlotOverlayState(plotIdx: number, now: number = Date.now()): 'none' | 'basket' | 'timer' | 'empty' | 'buy' {
@@ -481,581 +288,307 @@ export class FarmUI {
 
   public isPointInteractive(x: number, y: number): boolean {
     const { pw, ph, px, py } = this.getLayout();
-    if (isPointInRect(x, y, px + pw - 42, py + 12, 30, 30)) return true;
-    return isPointInRect(x, y, px + 20, py + 52, pw - 40, ph - 72);
+    if (isPointInRect(x, y, px + pw - 46, py + 10, 36, 36)) return true;
+    return isPointInRect(x, y, px + 14, py + 52, pw - 28, ph - 72);
   }
 
-  public render(ctx: CanvasRenderingContext2D): void {
-    ctx.save();
-    ctx.fillStyle = 'rgba(10, 6, 3, 0.82)';
-    ctx.fillRect(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+  private panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number,
+    radius: number, color: string, stroke?: string) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, radius);
+    ctx.fillStyle = color;
+    ctx.fill();
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
 
-    const { pw, ph, px, py, lx, ly, lw, lh, rx, rw, dockH, viewX, viewY, viewW, viewH } = this.getLayout();
+  private text(ctx: CanvasRenderingContext2D, value: string, x: number, y: number, size: number,
+    color: string, weight = 600, align: CanvasTextAlign = 'left', maxWidth = 1040) {
+    ctx.font = weight + ' ' + size + 'px "Segoe UI", Arial, sans-serif';
+    ctx.fillStyle = color;
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(value, x, y, maxWidth);
+  }
 
-    drawBeveledPanel(ctx, px, py, pw, ph, { theme: 'wood', radius: 14, rivets: true, borderWidth: 7 });
-    drawRibbonBanner(ctx, px + pw / 2, py - 14, 440, 42, 'NÔNG TRẠI 3D VUA GÀ • GÓC NHÌN 3/4', 'gold');
+  private button(ctx: CanvasRenderingContext2D, title: string, x: number, y: number, w: number, h: number,
+    kind: 'main' | 'glass' | 'gold' | 'light' | 'disabled' = 'main', size = 14) {
+    const hover = this.isHover(x, y, w, h);
+    const palette = {
+      main: [hover ? '#337457' : '#1d5940', '#ffffff'],
+      glass: [hover ? '#38664e' : '#142e27e6', '#fffcf2'],
+      gold: [hover ? '#ffda85' : '#f2bc57', '#39270e'],
+      light: [hover ? '#dbe8d6' : '#ecf0e3', '#2b4d35'],
+      disabled: ['#e6e7dd', '#626c5d']
+    }[kind];
+    this.panel(ctx, x, y, w, h, Math.min(11, h / 3), palette[0], kind === 'glass' ? '#ffffff44' : undefined);
+    this.text(ctx, title, x + w / 2, y + h / 2, size, palette[1], 700, 'center', w - 9);
+  }
 
-    const closeX = px + pw - 42;
-    const closeY = py + 12;
-    drawGlossyButton(ctx, closeX, closeY, 30, 30, {
-      theme: 'red',
-      iconKey: 'icon_close',
-      assetManager: this.assetManager,
-      hovered: this.isHover(closeX, closeY, 30, 30),
-      radius: 8
-    });
+  private photo(ctx: CanvasRenderingContext2D, key: Parameters<Farm3DRenderer['art']['image']>[0],
+    cx: number, cy: number, size: number) {
+    const image = this.farm3d.art.image(key);
+    if (!image) return;
+    const scale = size / Math.max(image.width, image.height);
+    const w = image.width * scale;
+    const h = image.height * scale;
+    ctx.drawImage(image, cx - w / 2, cy - h / 2, w, h);
+  }
 
-    const farmState = this.farm.getState();
-    this.assetManager.drawIcon(ctx, 'gold_coin', px + pw - 245, py + 36, 22, 22);
-    drawOutlinedText(ctx, `${this.store.profile.gold.toLocaleString()} Vàng`, px + pw - 218, py + 53, {
-      font: `800 15px ${GUNNY_NUM_FONT}`,
-      fill: '#FDE047',
-      stroke: '#2B180A',
-      lineWidth: 2.5
-    });
+  private renderCatalogue(ctx: CanvasRenderingContext2D, now: number) {
+    const { lx, ly, lw, lh } = this.getLayout();
+    const state = this.farm.getState();
+    this.panel(ctx, lx, ly, lw, lh, 18, '#fffdf5');
+    const tabW = (lw - 28) / 2;
+    const crops = this.activeLeftTab === 'crops';
+    this.button(ctx, 'Cây trồng', lx + 10, ly + 8, tabW, 30, crops ? 'main' : 'light');
+    this.button(ctx, 'Vật nuôi', lx + 18 + tabW, ly + 8, tabW, 30, crops ? 'light' : 'main');
 
-    drawOutlinedText(
-      ctx,
-      `Đất: ${this.farm.getUnlockedPlotCount()}/${farmState.plots.length} • Thu: ${farmState.totalHarvests} vụ • +${farmState.totalGoldEarned.toLocaleString()} Vàng`,
-      px + 26,
-      py + 53,
-      {
-        font: `800 12.5px ${GUNNY_FONT}`,
-        fill: '#A7F3D0',
-        stroke: '#2B180A',
-        lineWidth: 2.2
-      }
-    );
-
-    // CỘT TRÁI: 2 Tab (1. TRỒNG CÂY | 2. GÀ•BÒ•CÁ) + Thu Hoạch Tất Cả (ẩn khi Toàn Cảnh)
-    const now = Date.now();
-    if (!this.isExpanded3D) {
-      drawBeveledPanel(ctx, lx, ly, lw, lh, { theme: 'dark_wood', radius: 10, borderWidth: 4 });
-
-      const tabW = (lw - 28) / 2;
-      drawGlossyButton(ctx, lx + 10, ly + 8, tabW, 28, {
-        theme: this.activeLeftTab === 'crops' ? 'gold' : 'slate',
-        label: '1. TRỒNG CÂY',
-        hovered: this.isHover(lx + 10, ly + 8, tabW, 28),
-        fontSize: 11.5,
-        radius: 6
+    if (crops) {
+      FARM_SEEDS.forEach((seed, i) => {
+        const y = ly + 42 + i * 59;
+        const active = seed.id === this.selectedSeedId;
+        const hover = this.isHover(lx + 10, y, lw - 20, 53);
+        this.panel(ctx, lx + 10, y, lw - 20, 53, 11, active ? '#e2efd8' : hover ? '#f2f3e7' : '#fffdf5',
+          active ? '#6b945d' : undefined);
+        this.photo(ctx, seed.id, lx + 38, y + 26, 43);
+        this.text(ctx, seed.name, lx + 66, y + 16, 14, '#173b29', 700, 'left', 135);
+        const cost = seed.costGold ? seed.costGold.toLocaleString() + ' vàng' : 'Miễn phí';
+        this.text(ctx, cost + '  ·  ' + formatFarmDuration(seed.growSeconds), lx + 66, y + 37, 12, '#606a58', 500);
+        this.text(ctx, '+' + seed.harvestGold.toLocaleString(), lx + lw - 19, y + 16, 13, '#95601e', 700, 'right');
+        if (i < FARM_SEEDS.length - 1 && !active) this.panel(ctx, lx + 65, y + 55, lw - 89, 1, 0, '#efeee3');
       });
-      drawGlossyButton(ctx, lx + 18 + tabW, ly + 8, tabW, 28, {
-        theme: this.activeLeftTab === 'animals' ? 'gold' : 'slate',
-        label: '2. GÀ • BÒ • CÁ',
-        hovered: this.isHover(lx + 18 + tabW, ly + 8, tabW, 28),
-        fontSize: 11.5,
-        radius: 6
-      });
-
-      if (this.activeLeftTab === 'crops') {
-        FARM_SEEDS.forEach((seed, idx) => {
-          const sy = ly + 42 + idx * 59;
-          const sel = this.selectedSeedId === seed.id;
-          const hovered = this.isHover(lx + 10, sy, lw - 20, 53);
-          let seedFill = 'rgba(15, 23, 42, 0.58)';
-          if (sel) seedFill = 'rgba(250, 204, 21, 0.25)';
-          else if (hovered) seedFill = 'rgba(255, 255, 255, 0.08)';
-          ctx.fillStyle = seedFill;
-          ctx.beginPath();
-          ctx.roundRect(lx + 10, sy, lw - 20, 53, 8);
-          ctx.fill();
-          ctx.strokeStyle = sel ? '#FACC15' : '#64748B';
-          ctx.lineWidth = sel ? 2.2 : 1.2;
-          ctx.stroke();
-
-          this.drawAssetAvatarBadge(ctx, seed.id, lx + 14, sy + 5, 43, sel ? '#FACC15' : '#FEF08A');
-
-          ctx.font = `800 12.2px ${GUNNY_FONT}`;
-          ctx.fillStyle = '#FEF9C3';
-          ctx.textAlign = 'left';
-          ctx.fillText(seed.name, lx + 64, sy + 20);
-
-          ctx.font = `700 10.5px ${GUNNY_FONT}`;
-          ctx.fillStyle = seed.costGold === 0 ? '#4ADE80' : '#FDE047';
-          const costText = seed.costGold === 0 ? '0đ' : `${seed.costGold.toLocaleString()}đ`;
-          ctx.fillText(`${costText} • ${formatFarmDuration(seed.growSeconds)}`, lx + 64, sy + 40);
-
-          ctx.fillStyle = '#BAE6FD';
-          ctx.textAlign = 'right';
-          ctx.fillText(`+${seed.harvestGold.toLocaleString()}đ`, lx + lw - 16, sy + 40);
-          ctx.textAlign = 'left';
-        });
-      } else {
-        const zoneOrder: FarmAnimalZoneId[] = ['chicken', 'cow', 'fish'];
-        zoneOrder.forEach((zoneId, idx) => {
-          const sy = ly + 44 + idx * 140;
-          const def = FARM_ANIMAL_ZONES[zoneId];
-          const zState = farmState.animals?.[zoneId];
-          const prog = this.farm.getAnimalProgress(zState, now);
-          const sel = this.selectedZoneId === zoneId;
-          const hovered = this.isHover(lx + 10, sy, lw - 20, 128);
-
-          let cardFill = 'rgba(15, 23, 42, 0.6)';
-          if (sel) cardFill = 'rgba(250, 204, 21, 0.22)';
-          else if (hovered) cardFill = 'rgba(255, 255, 255, 0.08)';
-          ctx.fillStyle = cardFill;
-          ctx.beginPath();
-          ctx.roundRect(lx + 10, sy, lw - 20, 128, 8);
-          ctx.fill();
-          ctx.strokeStyle = prog.status === 'ready' ? '#4ADE80' : sel ? '#FACC15' : '#64748B';
-          ctx.lineWidth = sel || prog.status === 'ready' ? 2.4 : 1.4;
-          ctx.stroke();
-
-          this.drawAssetAvatarBadge(ctx, zoneId, lx + 16, sy + 12, 42, sel ? '#FACC15' : '#94A3B8');
-
-          const count = zState?.count ?? 0;
-          ctx.font = `800 13px ${GUNNY_FONT}`;
-          ctx.fillStyle = '#FEF9C3';
-          ctx.textAlign = 'left';
-          ctx.fillText(`${def.name} (${count}/${def.maxCount})`, lx + 66, sy + 28);
-
-          ctx.font = `700 10.8px ${GUNNY_FONT}`;
-          let subLine = `Mở khóa: ${def.unlockCost.toLocaleString()} Vàng`;
-          let subColor = '#CBD5E1';
-          if (prog.status === 'idle') {
-            subLine =
-              def.feedCost === 0
-                ? `Cho ăn 0đ • ${formatFarmDuration(def.produceSeconds)}`
-                : `Thức ăn ${def.feedCost}đ • ${formatFarmDuration(def.produceSeconds)}`;
-            subColor = '#FDE047';
-          } else if (prog.status === 'producing') {
-            subLine = `Đang nuôi: còn ${formatFarmDuration(prog.remainingSec)}...`;
-            subColor = '#7DD3FC';
-          } else if (prog.status === 'ready') {
-            subLine = `Sẵn sàng thu +${(def.rewardGoldPerUnit * Math.max(1, count)).toLocaleString()} Vàng!`;
-            subColor = '#4ADE80';
-          }
-          ctx.fillStyle = subColor;
-          ctx.fillText(subLine, lx + 66, sy + 50);
-
-          // Hai nút bên dưới thẻ: Hành động chính + Nâng cấp (+1 con)
-          let actTheme: 'gold' | 'green' | 'blue' | 'disabled' = 'green';
-          let actLabel = 'CHO ĂN';
-          if (prog.status === 'locked') {
-            actTheme = this.store.profile.gold >= def.unlockCost ? 'gold' : 'disabled';
-            actLabel = `MỞ (${def.unlockCost.toLocaleString()})`;
-          } else if (prog.status === 'ready') {
-            actTheme = 'gold';
-            actLabel = `THU +${(def.rewardGoldPerUnit * Math.max(1, count)).toLocaleString()}`;
-          } else if (prog.status === 'producing') {
-            actTheme = 'disabled';
-            actLabel = `CHỜ ${formatFarmDuration(prog.remainingSec)}`;
-          }
-          drawGlossyButton(ctx, lx + 16, sy + 76, 126, 38, {
-            theme: actTheme,
-            label: actLabel,
-            hovered: actTheme !== 'disabled' && this.isHover(lx + 16, sy + 76, 126, 38),
-            fontSize: 11,
-            radius: 7
-          });
-
-          if (zState?.unlocked && count < def.maxCount) {
-            const upgCost = getAnimalUnitCost(zoneId, count);
-            drawGlossyButton(ctx, lx + 148, sy + 76, 102, 38, {
-              theme: this.store.profile.gold >= upgCost ? 'blue' : 'disabled',
-              label: `+1 (${upgCost.toLocaleString()})`,
-              hovered: this.store.profile.gold >= upgCost && this.isHover(lx + 148, sy + 76, 102, 38),
-              fontSize: 10.5,
-              radius: 7
-            });
-          } else if (zState?.unlocked) {
-            drawGlossyButton(ctx, lx + 148, sy + 76, 102, 38, {
-              theme: 'disabled',
-              label: 'MAX CẤP',
-              fontSize: 10.5,
-              radius: 7
-            });
-          }
-        });
-      }
-
-      const hasReady = this.farm.hasReadyHarvest();
-      drawGlossyButton(ctx, lx + 14, ly + lh - 50, lw - 28, 40, {
-        theme: hasReady ? 'green' : 'disabled',
-        label: hasReady ? 'THU HOẠCH TẤT CẢ!' : 'CHƯA CÓ KHU NÀO CHÍN',
-        hovered: hasReady && this.isHover(lx + 14, ly + lh - 50, lw - 28, 40),
-        fontSize: 12.5,
-        radius: 8
+    } else {
+      ZONES.forEach((id, i) => {
+        const def = FARM_ANIMAL_ZONES[id];
+        const animal = state.animals?.[id];
+        const progress = this.farm.getAnimalProgress(animal, now);
+        const price = getAnimalUnitCost(id, animal?.count ?? 0);
+        const y = ly + 44 + i * 140;
+        const selected = id === this.selectedZoneId;
+        this.panel(ctx, lx + 10, y, lw - 20, 128, 12, selected ? '#e5efda' : '#f5f4ea', selected ? '#7b956a' : undefined);
+        this.photo(ctx, id, lx + 51, y + 37, 63);
+        const count = animal?.count ?? 0;
+        this.text(ctx, def.name, lx + 92, y + 19, 15, '#1f422e', 700);
+        this.text(ctx, count + ' / ' + def.maxCount + ' con', lx + 92, y + 39, 13, '#53634d');
+        this.text(ctx, '+' + (def.rewardGoldPerUnit * Math.max(count, 1)).toLocaleString() + ' vàng / lượt', lx + 92, y + 58, 12, '#936122');
+        if (progress.status === 'locked') {
+          this.button(ctx, 'Mở khu  ·  ' + def.unlockCost.toLocaleString() + ' vàng', lx + 18, y + 76, lw - 36, 38);
+        } else {
+          const label = progress.status === 'ready' ? 'Thu hoạch' : progress.status === 'producing'
+            ? formatFarmDuration(progress.remainingSec) : 'Cho ăn' + (def.feedCost ? ' · ' + def.feedCost : '');
+          this.button(ctx, label, lx + 18, y + 76, 122, 38, progress.status === 'producing' ? 'disabled' : 'main', 13);
+          this.button(ctx, count >= def.maxCount ? 'Tối đa' : 'Thêm · ' + price.toLocaleString(),
+            lx + 148, y + 76, 102, 38, count >= def.maxCount ? 'disabled' : 'gold', 13);
+        }
       });
     }
+    const ready = this.farm.hasReadyHarvest(now);
+    this.button(ctx, 'Thu hoạch tất cả', lx + 14, ly + lh - 50, lw - 28, 40, ready ? 'gold' : 'disabled', 15);
+  }
 
-    // CỘT PHẢI: KHUNG CẢNH THREE.JS 3D GÓC NHÌN 3/4
-    this.farm3d.setViewportSize(viewW, viewH);
-    drawBeveledPanel(ctx, rx, ly, rw, lh - dockH - 2, { theme: 'royal', radius: 12, borderWidth: 4 });
-    this.farm3d.updateAndRender(
-      this.farm,
-      this.selectedZoneId ? -1 : this.selectedPlotIndex,
-      this.hoveredPlotIndex,
-      0.016,
-      this.store.getSettings().reducedMotion,
-      this.selectedZoneId,
-      this.hoveredZoneId
-    );
-    const threeCanvas = this.farm3d.getDomCanvas();
+  private renderWorld(ctx: CanvasRenderingContext2D, now: number) {
+    const { viewX, viewY, viewW, viewH } = this.getLayout();
+    const state = this.farm.getState();
+    const world = this.farm3d.getDomCanvas();
     ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(viewX, viewY, viewW, viewH, 8);
+    this.panel(ctx, viewX, viewY, viewW, viewH, 16, '#658355');
     ctx.clip();
-
-    if (threeCanvas && this.farm3d.isWebGLReady()) {
-      ctx.drawImage(threeCanvas, viewX, viewY, viewW, viewH);
+    if (world) {
+      ctx.drawImage(world, viewX, viewY, viewW, viewH);
     } else {
-      ctx.fillStyle = '#0C4A6E';
+      const grass = this.farm3d.art.image('meadow');
+      if (grass) ctx.drawImage(grass, viewX, viewY, viewW, viewH);
+    }
+    if (this.farm3d.timeOfDay === 'sunset') {
+      const glow = ctx.createLinearGradient(viewX, viewY, viewX + viewW, viewY + viewH);
+      glow.addColorStop(0, 'rgba(255,159,64,.38)');
+      glow.addColorStop(1, 'rgba(84,34,78,.22)');
+      ctx.fillStyle = glow;
       ctx.fillRect(viewX, viewY, viewW, viewH);
     }
-
-    const zoomPct = Math.round(this.farm3d.zoomLevel * 100);
-    drawOutlinedText(ctx, `THREE.JS 3D (${zoomPct}%) • Kéo trượt 2 phía • Chuột phải xoay`, viewX + 12, viewY + 20, {
-      font: `800 10.5px ${GUNNY_FONT}`,
-      fill: '#FEF08A',
-      stroke: '#0F172A',
-      lineWidth: 2.5
-    });
-
-    // Cây chín: chỉ hiện icon cái rổ nhỏ (không chữ CHÍN, không số đếm). Cây đang lớn: chỉ hiện số đếm khi di chuột vào!
-    const nextUnlockCost = this.farm.getNextPlotUnlockCost();
-    farmState.plots.forEach((plot, idx) => {
-      const overlay = this.getPlotOverlayState(idx, now);
-      if (overlay === 'none') return;
-
-      if (overlay === 'basket') {
-        const b = this.getHarvestBasketRect(idx, viewX, viewY, viewW, viewH);
-        const hovBasket = this.isHover(b.x, b.y, b.w, b.h) || idx === this.hoveredPlotIndex;
-        this.drawHarvestBasketIcon(ctx, b.cx, b.cy, hovBasket, now);
-        return;
+    const next = state.plots.findIndex(plot => !plot.unlocked);
+    for (const plot of state.plots) {
+      const index = plot.index;
+      if (!plot.unlocked && next !== index) continue;
+      const pt = this.farm3d.projectPlotToViewport(index, viewX, viewY, viewW, viewH);
+      const overlay = this.getPlotOverlayState(index, now);
+      if (!world) {
+        const size = this.farm3d.zoomLevel * 35;
+        this.panel(ctx, pt.x - size / 2, pt.y - size / 3, size, size * 0.68, 5, '#67412b', '#debc8f');
+        if (plot.seedId) this.photo(ctx, plot.seedId, pt.x, pt.y - 5, size);
       }
-
-      const prog = this.farm.getPlotProgress(plot, now);
-      const isSel = !this.selectedZoneId && idx === this.selectedPlotIndex;
-      const pt = this.farm3d.projectPlotToViewport(idx, viewX, viewY, viewW, viewH);
-      let pillText = `#${idx + 1}`;
-      let pillColor = '#E2E8F0';
-      if (overlay === 'buy') {
-        pillText = `MUA #${idx + 1} (${nextUnlockCost.toLocaleString()})`;
-        pillColor = '#FDE047';
+      if (!plot.unlocked) {
+        this.panel(ctx, pt.x - 28, pt.y - 14, 56, 23, 10, '#fff4d4', '#895d24');
+        this.text(ctx, 'Mở ' + this.farm.getNextPlotUnlockCost().toLocaleString(), pt.x, pt.y - 3, 12, '#784815', 700, 'center', 51);
+      } else if (overlay === 'basket') {
+        const basket = this.getHarvestBasketRect(index, viewX, viewY, viewW, viewH);
+        this.panel(ctx, basket.x, basket.y, basket.w, basket.h, 13, '#fff6d9');
+        this.photo(ctx, 'basket', basket.cx, basket.cy, 23);
       } else if (overlay === 'timer') {
-        pillText = formatFarmDuration(prog.remainingSec);
-        pillColor = '#FEF08A';
+        const timer = formatFarmDuration(this.farm.getPlotProgress(plot, now).remainingSec);
+        this.panel(ctx, pt.x - 31, pt.y - 34, 62, 22, 8, '#102f25ee');
+        this.text(ctx, timer, pt.x, pt.y - 23, 12, '#fff', 700, 'center');
+      } else if (overlay === 'empty') {
+        this.text(ctx, '+', pt.x, pt.y - 4, 21, '#fff4ce', 700, 'center');
       }
-
-      const tagW = overlay === 'buy' ? 88 : overlay === 'timer' ? 54 : 34;
-      const pillX = Math.max(viewX + tagW / 2 + 4, Math.min(viewX + viewW - tagW / 2 - 4, pt.x));
-      const pillY = Math.max(viewY + 34, Math.min(viewY + viewH - 22, pt.y + 8));
-      ctx.fillStyle = isSel ? 'rgba(180, 83, 9, 0.92)' : 'rgba(15, 23, 42, 0.8)';
-      ctx.beginPath();
-      ctx.roundRect(pillX - tagW / 2, pillY, tagW, 17, 5);
-      ctx.fill();
-      ctx.strokeStyle = isSel ? '#FACC15' : '#475569';
-      ctx.lineWidth = isSel ? 1.8 : 1;
-      ctx.stroke();
-
-      ctx.font = `800 9.5px ${GUNNY_NUM_FONT}`;
-      ctx.fillStyle = pillColor;
-      ctx.textAlign = 'center';
-      ctx.fillText(pillText, pillX, pillY + 12);
-    });
-
-    (['chicken', 'cow', 'fish'] as FarmAnimalZoneId[]).forEach((zoneId) => {
-      const def = FARM_ANIMAL_ZONES[zoneId];
-      const zState = farmState.animals?.[zoneId];
-      const prog = this.farm.getAnimalProgress(zState, now);
-      const pt = this.farm3d.projectZoneToViewport(zoneId, viewX, viewY, viewW, viewH);
-      const isSel = this.selectedZoneId === zoneId;
-      const shortName = zoneId === 'chicken' ? 'Gà' : zoneId === 'cow' ? 'Bò' : 'Cá';
-
-      let pillText = `${shortName} (${zState?.count ?? 0}) Ăn`;
-      let pillColor = '#FDE047';
-      if (prog.status === 'locked') {
-        pillText = `${shortName} (${def.unlockCost.toLocaleString()})`;
-        pillColor = '#94A3B8';
-      } else if (prog.status === 'producing') {
-        pillText = `${shortName} ${formatFarmDuration(prog.remainingSec)}`;
-        pillColor = '#7DD3FC';
-      } else if (prog.status === 'ready') {
-        pillText = `${shortName} THU NGAY!`;
-        pillColor = '#4ADE80';
-      }
-
-      const pillX = Math.max(viewX + 54, Math.min(viewX + viewW - 54, pt.x));
-      const pillY = Math.max(viewY + 36, Math.min(viewY + viewH - 24, pt.y + 12));
-      ctx.fillStyle = isSel ? 'rgba(180, 83, 9, 0.92)' : 'rgba(15, 23, 42, 0.82)';
-      ctx.beginPath();
-      ctx.roundRect(pillX - 50, pillY, 100, 20, 6);
-      ctx.fill();
-      ctx.strokeStyle = prog.status === 'ready' ? '#4ADE80' : isSel ? '#FACC15' : '#475569';
-      ctx.lineWidth = isSel || prog.status === 'ready' ? 2 : 1;
-      ctx.stroke();
-
-      ctx.font = `800 10px ${GUNNY_NUM_FONT}`;
-      ctx.fillStyle = pillColor;
-      ctx.textAlign = 'center';
-      ctx.fillText(pillText, pillX, pillY + 14);
-    });
-
-    // Thanh nút Sáng/Hoàng Hôn + Zoom + / - / 1:1 / Mở rộng góc trên phải khung 3D
-    const tbY = viewY + 6;
-    const tbRight = viewX + viewW - 6;
-    drawGlossyButton(ctx, tbRight - 242, tbY, 50, 28, {
-      theme: this.farm3d.timeOfDay === 'sunset' ? 'orange' : 'gold',
-      label: this.farm3d.timeOfDay === 'sunset' ? 'CHIỀU' : 'SÁNG',
-      hovered: this.isHover(tbRight - 242, tbY, 50, 28),
-      fontSize: 10.5,
-      radius: 6
-    });
-    drawGlossyButton(ctx, tbRight - 188, tbY, 34, 28, {
-      theme: 'slate',
-      label: '-',
-      hovered: this.isHover(tbRight - 188, tbY, 34, 28),
-      fontSize: 15,
-      radius: 6
-    });
-    drawGlossyButton(ctx, tbRight - 150, tbY, 34, 28, {
-      theme: 'slate',
-      label: '+',
-      hovered: this.isHover(tbRight - 150, tbY, 34, 28),
-      fontSize: 15,
-      radius: 6
-    });
-    drawGlossyButton(ctx, tbRight - 112, tbY, 44, 28, {
-      theme: 'blue',
-      label: '1:1',
-      hovered: this.isHover(tbRight - 112, tbY, 44, 28),
-      fontSize: 11.5,
-      radius: 6
-    });
-    drawGlossyButton(ctx, tbRight - 64, tbY, 64, 28, {
-      theme: this.isExpanded3D ? 'orange' : 'gold',
-      label: this.isExpanded3D ? 'THU GỌN' : 'TOÀN CẢNH',
-      hovered: this.isHover(tbRight - 64, tbY, 64, 28),
-      fontSize: 9.5,
-      radius: 6
-    });
-
-    // Hai nút mũi tên ◀ / ▶ lướt camera sang trái / phải nhanh
-    const arrowY = viewY + viewH / 2 - 22;
-    drawGlossyButton(ctx, viewX + 6, arrowY, 28, 44, {
-      theme: 'slate',
-      label: '◀',
-      hovered: this.isHover(viewX + 6, arrowY, 28, 44),
-      fontSize: 14,
-      radius: 8
-    });
-    drawGlossyButton(ctx, viewX + viewW - 34, arrowY, 28, 44, {
-      theme: 'slate',
-      label: '▶',
-      hovered: this.isHover(viewX + viewW - 34, arrowY, 28, 44),
-      fontSize: 14,
-      radius: 8
-    });
-
-    // Nút Thả Câu / Giật Cần nhanh ngay trên góc phải dưới Hồ Câu Cá 3D
-    const fishBtnX = viewX + viewW - 148;
-    const fishBtnY = viewY + viewH - 42;
-    let fishTheme: 'blue' | 'orange' | 'green' = 'blue';
-    let fishLabel = `CÂU CÁ (${this.store.profile.gold >= FISHING_BAIT_COST ? FISHING_BAIT_COST : '0'})`;
-    if (this.fishingPhase === 'waiting') {
-      fishTheme = 'orange';
-      fishLabel = 'ĐANG ĐỢI CÁ...';
-    } else if (this.fishingPhase === 'biting') {
-      fishTheme = 'green';
-      fishLabel = 'GIẬT CẦN NGAY!';
-    }
-    drawGlossyButton(ctx, fishBtnX, fishBtnY, 140, 34, {
-      theme: fishTheme,
-      label: fishLabel,
-      hovered: this.isHover(fishBtnX, fishBtnY, 140, 34),
-      fontSize: 11.5,
-      radius: 8
-    });
-
-    if (this.fishingCombo > 0) {
-      drawOutlinedText(ctx, `COMBO CÂU x${this.fishingCombo} (+${this.fishingCombo * 10}% Vàng)`, fishBtnX + 70, fishBtnY - 26, {
-        font: `800 10px ${GUNNY_NUM_FONT}`,
-        fill: '#FDE047',
-        stroke: '#0F172A',
-        lineWidth: 2.2,
-        align: 'center'
-      });
     }
 
-    if (this.fishingPhase === 'biting') {
-      const gx = fishBtnX - 10;
-      const gy = fishBtnY - 18;
-      const gw = 150;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-      ctx.beginPath();
-      ctx.roundRect(gx, gy, gw, 12, 5);
-      ctx.fill();
-      // Vùng xanh bắt cá (15%..85%) & Vùng vàng Hoàn Hảo x1.5 (35%..65%)
-      ctx.fillStyle = '#22C55E';
-      ctx.fillRect(gx + gw * 0.15, gy + 2, gw * 0.7, 8);
-      ctx.fillStyle = '#FACC15';
-      ctx.fillRect(gx + gw * 0.35, gy + 1, gw * 0.3, 10);
-      // Kim chạy
-      const needleX = gx + 2 + (gw - 4) * Math.max(0, Math.min(1, this.fishingGaugePos));
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(needleX - 2, gy - 2, 4, 16);
-      ctx.strokeStyle = '#0F172A';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(needleX - 2, gy - 2, 4, 16);
+    for (const id of ZONES) {
+      const pt = this.farm3d.projectZoneToViewport(id, viewX, viewY, viewW, viewH);
+      const zone = state.animals?.[id];
+      const progress = this.farm.getAnimalProgress(zone, now);
+      const label = id === 'cow' ? 'Bò' : id === 'chicken' ? 'Gà' : 'Cá';
+      const status = progress.status === 'ready' ? 'Thu hoạch' : progress.status === 'producing'
+        ? formatFarmDuration(progress.remainingSec) : progress.status === 'locked'
+          ? 'Mở ' + FARM_ANIMAL_ZONES[id].unlockCost.toLocaleString() : 'Cho ăn';
+      const active = this.selectedZoneId === id || this.hoveredZoneId === id;
+      if (!world) this.photo(ctx, id, pt.x, pt.y - 22, 64);
+      const y = pt.y + 24 * this.farm3d.zoomLevel;
+      this.panel(ctx, pt.x - 54, y - 12, 108, 24, 12, active ? '#ffe8ae' : '#142c23df', '#ffffff73');
+      this.text(ctx, label + '  ·  ' + status, pt.x, y, 12, active ? '#3c3213' : '#fffdf5', 700, 'center', 100);
     }
 
+    for (const spark of this.sparks) {
+      ctx.globalAlpha = Math.max(0, 1 - spark.life / spark.maxLife);
+      ctx.shadowColor = '#102716';
+      ctx.shadowBlur = 5;
+      this.text(ctx, spark.text ?? '', spark.x, spark.y, 16, spark.color, 800, 'center');
+    }
     ctx.restore();
+    this.renderControls(ctx);
+  }
 
-    // THANH ĐIỀU KHIỂN ĐỐI TƯỢNG ĐANG CHỌN (Ô Đất #1..6 hoặc Khu Nuôi Gà / Bò / Cá)
-    const dockY = ly + lh - dockH + 6;
-    drawBeveledPanel(ctx, rx, dockY, rw, dockH - 6, { theme: 'dark_wood', radius: 10, borderWidth: 3 });
+  private renderControls(ctx: CanvasRenderingContext2D) {
+    const { viewX, viewY, viewW, viewH } = this.getLayout();
+    const top = viewY + 6;
+    const right = viewX + viewW - 6;
+    this.button(ctx, this.farm3d.timeOfDay === 'day' ? 'Sáng' : 'Chiều', right - 242, top, 50, 28, 'glass', 13);
+    this.button(ctx, '−', right - 188, top, 34, 28, 'glass', 19);
+    this.button(ctx, '+', right - 150, top, 34, 28, 'glass', 19);
+    this.button(ctx, '1:1', right - 112, top, 44, 28, 'glass', 13);
+    this.button(ctx, this.isExpanded3D ? 'Thu gọn' : 'Mở rộng', right - 64, top, 64, 28, 'glass', 12);
+    this.button(ctx, '‹', viewX + 6, viewY + viewH / 2 - 22, 28, 44, 'glass', 24);
+    this.button(ctx, '›', viewX + viewW - 34, viewY + viewH / 2 - 22, 28, 44, 'glass', 24);
 
-    if (this.selectedZoneId) {
-      const def = FARM_ANIMAL_ZONES[this.selectedZoneId];
-      const zState = farmState.animals?.[this.selectedZoneId];
-      const prog = this.farm.getAnimalProgress(zState, now);
-      const count = zState?.count ?? 0;
+    const biting = this.fishingPhase === 'biting';
+    const idle = this.fishingPhase === 'idle';
+    if (idle && this.farm3d.zoomLevel !== 1) {
+      this.panel(ctx, viewX + 8, top, 54, 26, 10, '#17291fc9');
+      this.text(ctx, Math.round(this.farm3d.zoomLevel * 100) + '%', viewX + 35, top + 13, 13, '#fff', 700, 'center');
+    }
+    const bait = this.store.profile.gold >= FISHING_BAIT_COST ? FISHING_BAIT_COST : 0;
+    const title = idle ? 'Câu cá  ·  ' + bait + ' vàng' : biting ? 'Giật cần!' : 'Chờ cá cắn…';
+    const y = viewY + viewH - 42;
+    this.button(ctx, title, right - 142, y, 140, 34, biting ? 'gold' : 'glass', 14);
+    if (!idle) {
+      this.panel(ctx, right - 428, y, 278, 34, 10, '#142e27ec');
+      this.text(ctx, 'Chuỗi ' + this.fishingCombo, right - 418, y + 17, 13, '#fff6da');
+      this.panel(ctx, right - 350, y + 12, 184, 10, 5, '#97c5a0');
+      this.panel(ctx, right - 350 + 184 * 0.35, y + 12, 184 * 0.3, 10, 3, '#f9bd41');
+      if (biting) this.panel(ctx, right - 352 + this.fishingGaugePos * 184, y + 6, 4, 22, 2, '#fff');
+    }
+  }
 
-      drawOutlinedText(ctx, `${def.name} (${count}/${def.maxCount}):`, rx + 16, dockY + 24, {
-        font: `800 13px ${GUNNY_FONT}`,
-        fill: '#FACC15',
-        stroke: '#0F172A',
-        lineWidth: 2.2
-      });
-      let zDesc = `Mở khu chỉ ${def.unlockCost.toLocaleString()} Vàng để thu ${def.productName}!`;
-      if (prog.status === 'idle') zDesc = `Sẵn sàng cho ăn (${def.feedCost === 0 ? 'Miễn phí' : `${def.feedCost} Vàng`}) -> +${(def.rewardGoldPerUnit * Math.max(1, count)).toLocaleString()} Vàng`;
-      else if (prog.status === 'producing') zDesc = `Đang sản xuất ${def.productName} • còn ${prog.remainingSec}s`;
-      else if (prog.status === 'ready') zDesc = `Thu ngay +${(def.rewardGoldPerUnit * Math.max(1, count)).toLocaleString()} Vàng (+${def.rewardExp} EXP)!`;
-
-      ctx.font = `700 11.5px ${GUNNY_FONT}`;
-      ctx.fillStyle = '#E2E8F0';
-      ctx.textAlign = 'left';
-      ctx.fillText(zDesc, rx + 16, dockY + 44, rw - 260);
-
-      if (prog.status === 'locked') {
-        drawGlossyButton(ctx, rx + rw - 196, dockY + 9, 182, 38, {
-          theme: this.store.profile.gold >= def.unlockCost ? 'gold' : 'disabled',
-          label: `MỞ KHU (${def.unlockCost.toLocaleString()})`,
-          hovered: this.isHover(rx + rw - 196, dockY + 9, 182, 38),
-          fontSize: 12,
-          radius: 8
-        });
+  private renderDock(ctx: CanvasRenderingContext2D, now: number) {
+    const { rx, rw, ly, lh, dockH } = this.getLayout();
+    const y = ly + lh - dockH + 6;
+    this.panel(ctx, rx, y, rw, dockH - 6, 14, '#fffdf6');
+    const state = this.farm.getState();
+    const zone = this.selectedZoneId;
+    const right = rx + rw;
+    let title: string;
+    let detail: string;
+    if (zone) {
+      const animal = state.animals?.[zone];
+      const def = FARM_ANIMAL_ZONES[zone];
+      const progress = this.farm.getAnimalProgress(animal, now);
+      const count = animal?.count ?? 0;
+      this.photo(ctx, zone, rx + 34, y + 28, 45);
+      title = def.name + '  ·  ' + count + ' con';
+      detail = def.productName + '  ·  ' + formatFarmDuration(def.produceSeconds) + ' mỗi lượt';
+      if (progress.status === 'locked') {
+        this.button(ctx, 'Mở khu · ' + def.unlockCost.toLocaleString() + ' vàng', right - 196, y + 9, 182, 38);
       } else {
-        const mainTheme = prog.status === 'ready' ? 'gold' : prog.status === 'idle' ? 'green' : 'disabled';
-        const mainLabel = prog.status === 'ready' ? 'THU HOẠCH' : prog.status === 'idle' ? 'CHO ĂN' : `CHỜ ${prog.remainingSec}s`;
-        drawGlossyButton(ctx, rx + rw - 236, dockY + 9, 114, 38, {
-          theme: mainTheme,
-          label: mainLabel,
-          hovered: mainTheme !== 'disabled' && this.isHover(rx + rw - 236, dockY + 9, 114, 38),
-          fontSize: 11.5,
-          radius: 8
-        });
-        if (count < def.maxCount) {
-          const upgCost = getAnimalUnitCost(this.selectedZoneId, count);
-          drawGlossyButton(ctx, rx + rw - 114, dockY + 9, 100, 38, {
-            theme: this.store.profile.gold >= upgCost ? 'blue' : 'disabled',
-            label: `+1 (${upgCost.toLocaleString()})`,
-            hovered: this.store.profile.gold >= upgCost && this.isHover(rx + rw - 114, dockY + 9, 100, 38),
-            fontSize: 11,
-            radius: 8
-          });
-        } else {
-          drawGlossyButton(ctx, rx + rw - 114, dockY + 9, 100, 38, {
-            theme: 'disabled',
-            label: 'MAX CẤP',
-            fontSize: 11,
-            radius: 8
-          });
-        }
+        const action = progress.status === 'ready' ? 'Thu hoạch' : progress.status === 'producing'
+          ? formatFarmDuration(progress.remainingSec) : 'Cho ăn' + (def.feedCost ? ' · ' + def.feedCost : '');
+        this.button(ctx, action, right - 236, y + 9, 114, 38, progress.status === 'producing' ? 'disabled' : 'main');
+        this.button(ctx, count < def.maxCount ? 'Thêm · ' + getAnimalUnitCost(zone, count).toLocaleString() : 'Tối đa',
+          right - 114, y + 9, 100, 38, count < def.maxCount ? 'gold' : 'disabled', 13);
       }
     } else {
-      const activePlot = farmState.plots[this.selectedPlotIndex] ?? farmState.plots[0];
-      const activeProg = this.farm.getPlotProgress(activePlot, now);
-      const activeSeed = getSeedDef(activePlot.seedId);
-
-      drawOutlinedText(ctx, `Ô #${activePlot.index + 1}:`, rx + 16, dockY + 24, {
-        font: `800 13px ${GUNNY_FONT}`,
-        fill: '#FACC15',
-        stroke: '#0F172A',
-        lineWidth: 2.2
-      });
-      let statusDesc = 'Đất trống — sẵn sàng gieo hạt';
-      if (activeProg.status === 'locked') statusDesc = `Chưa mở (${nextUnlockCost.toLocaleString()} Vàng)`;
-      else if (activeProg.status === 'ready') statusDesc = `${activeSeed?.name} chín! Thu +${activeSeed?.harvestGold.toLocaleString()} Vàng`;
-      else if (activeProg.status === 'growing') statusDesc = `${activeSeed?.name} còn ${activeProg.remainingSec}s${activePlot.watered ? ' (Đã tưới)' : ''}`;
-      ctx.font = `700 11.5px ${GUNNY_FONT}`;
-      ctx.fillStyle = '#E2E8F0';
-      ctx.textAlign = 'left';
-      ctx.fillText(statusDesc, rx + 16, dockY + 44, rw - 260);
-
-      if (activeProg.status === 'locked') {
-        drawGlossyButton(ctx, rx + rw - 196, dockY + 9, 182, 38, {
-          theme: this.store.profile.gold >= nextUnlockCost ? 'gold' : 'disabled',
-          label: `MỞ Ô (${nextUnlockCost.toLocaleString()})`,
-          hovered: this.isHover(rx + rw - 196, dockY + 9, 182, 38),
-          fontSize: 12.5,
-          radius: 8
-        });
-      } else if (activeProg.status === 'empty') {
-        const selSeed = getSeedDef(this.selectedSeedId);
-        drawGlossyButton(ctx, rx + rw - 196, dockY + 9, 182, 38, {
-          theme: 'green',
-          label: `TRỒNG ${selSeed?.name.toUpperCase() ?? 'CÂY'}`,
-          hovered: this.isHover(rx + rw - 196, dockY + 9, 182, 38),
-          fontSize: 12,
-          radius: 8
-        });
-      } else if (activeProg.status === 'ready') {
-        drawGlossyButton(ctx, rx + rw - 196, dockY + 9, 182, 38, {
-          theme: 'gold',
-          label: `THU HOẠCH (+${activeSeed?.harvestGold.toLocaleString()})`,
-          hovered: this.isHover(rx + rw - 196, dockY + 9, 182, 38),
-          fontSize: 12,
-          radius: 8
-        });
+      const plot = state.plots[this.selectedPlotIndex] ?? state.plots[0];
+      const seed = getSeedDef(plot.seedId ?? this.selectedSeedId)!;
+      const prog = this.farm.getPlotProgress(plot, now);
+      this.photo(ctx, seed.id, rx + 34, y + 28, 44);
+      title = 'Ô đất ' + (plot.index + 1) + '  ·  ' + seed.name;
+      if (prog.status === 'locked') {
+        title = 'Ô đất ' + (plot.index + 1);
+        detail = 'Mở thêm đất để gieo hạt';
+        this.button(ctx, 'Mở · ' + this.farm.getNextPlotUnlockCost().toLocaleString() + ' vàng', right - 196, y + 9, 182, 38);
+      } else if (prog.status === 'growing') {
+        detail = 'Còn ' + formatFarmDuration(prog.remainingSec) + '  ·  ' + Math.floor(prog.ratio * 100) + '%';
+        this.button(ctx, plot.watered ? 'Đã tưới' : 'Tưới nước', right - 236, y + 9, 108, 38, plot.watered ? 'disabled' : 'main');
+        this.button(ctx, 'Bón · ' + FERTILIZE_COST_GOLD, right - 120, y + 9, 106, 38, 'gold');
       } else {
-        drawGlossyButton(ctx, rx + rw - 236, dockY + 9, 108, 38, {
-          theme: activePlot.watered ? 'disabled' : 'blue',
-          label: activePlot.watered ? 'ĐÃ TƯỚI' : 'TƯỚI (-35%)',
-          hovered: !activePlot.watered && this.isHover(rx + rw - 236, dockY + 9, 108, 38),
-          fontSize: 11.5,
-          radius: 8
-        });
-        drawGlossyButton(ctx, rx + rw - 120, dockY + 9, 106, 38, {
-          theme: this.store.profile.gold >= FERTILIZE_COST_GOLD ? 'orange' : 'disabled',
-          label: `BÓN (${FERTILIZE_COST_GOLD})`,
-          hovered: this.store.profile.gold >= FERTILIZE_COST_GOLD && this.isHover(rx + rw - 120, dockY + 9, 106, 38),
-          fontSize: 11.5,
-          radius: 8
-        });
+        const ready = prog.status === 'ready';
+        detail = ready ? 'Đã chín  ·  +' + seed.harvestGold.toLocaleString() + ' vàng'
+          : formatFarmDuration(seed.growSeconds) + '  ·  Thu về ' + seed.harvestGold.toLocaleString() + ' vàng';
+        const label = ready ? 'Thu hoạch' : seed.costGold ? 'Gieo · ' + seed.costGold.toLocaleString() + ' vàng' : 'Gieo miễn phí';
+        this.button(ctx, label, right - 196, y + 9, 182, 38, ready ? 'gold' : 'main', 15);
       }
     }
+    this.text(ctx, title, rx + 66, y + 18, 16, '#173827', 700);
+    this.text(ctx, detail, rx + 66, y + 40, 13, '#5a6654', 500);
+  }
 
-    for (const s of this.sparks) {
-      const alpha = Math.max(0, 1 - s.life / s.maxLife);
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      if (s.text) {
-        drawOutlinedText(ctx, s.text, s.x, s.y, {
-          font: `800 15px ${GUNNY_NUM_FONT}`,
-          fill: s.color,
-          stroke: '#052E16',
-          lineWidth: 3,
-          align: 'center'
-        });
-      }
-      ctx.restore();
+  public render(ctx: CanvasRenderingContext2D) {
+    const { px, py, pw, ph } = this.getLayout();
+    ctx.save();
+    ctx.fillStyle = '#10291f';
+    ctx.fillRect(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+    const meadow = this.farm3d.art.image('meadow');
+    if (meadow) {
+      ctx.globalAlpha = 0.16;
+      ctx.drawImage(meadow, 0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+      ctx.globalAlpha = 1;
     }
-
-    drawOutlinedText(ctx, this.feedbackMessage, px + pw / 2, py + ph - 18, {
-      font: `800 13px ${GUNNY_FONT}`,
-      fill: this.feedbackColor,
-      stroke: '#2B180A',
-      lineWidth: 2.5,
-      align: 'center'
+    this.panel(ctx, px, py, pw, ph, 24, '#16372c', '#6a8260');
+    this.photo(ctx, 'basket', px + 47, py + 31, 50);
+    ctx.fillStyle = '#fff9e7';
+    ctx.font = 'bold 32px Georgia, serif';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText('Nông trại', px + 82, py + 31);
+    const state = this.farm.getState();
+    const metrics = [
+      ['Ô đất', this.farm.getUnlockedPlotCount() + ' / ' + state.plots.length],
+      ['Đã thu', state.totalHarvests.toLocaleString() + ' vụ'],
+      ['Doanh thu', '+' + state.totalGoldEarned.toLocaleString()]
+    ];
+    metrics.forEach(([label, value], i) => {
+      const x = px + 336 + i * 161;
+      this.panel(ctx, x - 20, py + 17, 1, 29, 0, '#486653');
+      this.text(ctx, label, x, py + 21, 12, '#c4d7bc', 500);
+      this.text(ctx, value, x, py + 41, 16, '#fffbee', 700, 'left', 134);
     });
-
+    this.panel(ctx, px + pw - 240, py + 13, 170, 36, 18, '#284c37', '#708353');
+    this.text(ctx, this.store.profile.gold.toLocaleString() + ' vàng', px + pw - 155, py + 31, 17, '#ffda85', 700, 'center', 155);
+    this.button(ctx, '×', px + pw - 46, py + 10, 36, 36, 'glass', 24);
+    const now = Date.now();
+    if (!this.isExpanded3D) this.renderCatalogue(ctx, now);
+    this.renderWorld(ctx, now);
+    this.renderDock(ctx, now);
+    const pending = this.store.profile.pendingFarm?.length ? '  ·  Chờ đồng bộ' : '';
+    this.text(ctx, this.feedbackMessage + pending, px + pw / 2, py + ph - 20, 14, this.feedbackColor, 600, 'center');
     ctx.restore();
   }
 
   public handleFishingTrigger(rngFn: () => number = Math.random): void {
+    this.activeLeftTab = 'animals';
     this.selectedZoneId = 'fish';
     if (this.fishingPhase === 'idle') {
       const cast = this.farm.startFishingCast();
@@ -1147,6 +680,7 @@ export class FarmUI {
 
   private performPrimaryPlotAction(plotIndex: number): void {
     this.selectedZoneId = null;
+    this.activeLeftTab = 'crops';
     this.selectedPlotIndex = plotIndex;
     const now = Date.now();
     const plot = this.farm.getState().plots[plotIndex];
@@ -1185,7 +719,6 @@ export class FarmUI {
       this.feedbackColor = res.ok ? '#4ADE80' : '#FCA5A5';
       if (res.ok) {
         this.sounds.playGemProc();
-        this.farm3d.triggerChickenCelebrate();
         this.spawnPlotFeedback(plotIndex, '#FACC15', `+${res.gold.toLocaleString()}`);
       }
       return;
@@ -1211,20 +744,20 @@ export class FarmUI {
   public handleClick(screenX: number, screenY: number): boolean {
     const { pw, px, py, lx, ly, lw, lh, rx, rw, dockH, viewX, viewY, viewW, viewH } = this.getLayout();
 
-    if (isPointInRect(screenX, screenY, px + pw - 42, py + 12, 30, 30)) {
+    if (isPointInRect(screenX, screenY, px + pw - 46, py + 10, 36, 36)) {
       return false;
     }
 
     // 1. Tab Trồng Cây vs Chăn Nuôi (Gà•Bò•Cá) bên trái (khi không ở Toàn Cảnh)
     if (!this.isExpanded3D) {
       const tabW = (lw - 28) / 2;
-      if (isPointInRect(screenX, screenY, lx + 10, ly + 8, tabW, 28)) {
+      if (isPointInRect(screenX, screenY, lx + 10, ly + 8, tabW, 30)) {
         this.activeLeftTab = 'crops';
         this.selectedZoneId = null;
         this.sounds.playClick();
         return true;
       }
-      if (isPointInRect(screenX, screenY, lx + 18 + tabW, ly + 8, tabW, 28)) {
+      if (isPointInRect(screenX, screenY, lx + 18 + tabW, ly + 8, tabW, 30)) {
         this.activeLeftTab = 'animals';
         if (!this.selectedZoneId) this.selectedZoneId = 'chicken';
         this.sounds.playClick();
@@ -1237,20 +770,20 @@ export class FarmUI {
           if (isPointInRect(screenX, screenY, lx + 10, sy, lw - 20, 53)) {
             this.selectedSeedId = FARM_SEEDS[idx].id;
             this.selectedZoneId = null;
-            this.feedbackMessage = `Đã chọn hạt ${FARM_SEEDS[idx].name}. Click ô đất 3D để gieo trồng!`;
+            this.feedbackMessage = `Đã chọn hạt ${FARM_SEEDS[idx].name}. Chọn ô đất để gieo.`;
             this.feedbackColor = '#FEF08A';
             this.sounds.playClick();
             return true;
           }
         }
       } else {
-        const zoneOrder: FarmAnimalZoneId[] = ['chicken', 'cow', 'fish'];
-        for (let idx = 0; idx < zoneOrder.length; idx++) {
-          const zoneId = zoneOrder[idx];
+        for (let idx = 0; idx < ZONES.length; idx++) {
+          const zoneId = ZONES[idx];
           const sy = ly + 44 + idx * 140;
           if (!isPointInRect(screenX, screenY, lx + 10, sy, lw - 20, 128)) continue;
-          if (isPointInRect(screenX, screenY, lx + 148, sy + 76, 102, 38)) {
-            this.selectedZoneId = zoneId;
+          this.selectedZoneId = zoneId;
+          const unlocked = this.farm.getState().animals?.[zoneId].unlocked;
+          if (unlocked && isPointInRect(screenX, screenY, lx + 148, sy + 76, 102, 38)) {
             const res = this.farm.unlockOrUpgradeAnimalZone(zoneId);
             this.feedbackMessage = res.message;
             this.feedbackColor = res.ok ? '#4ADE80' : '#FCA5A5';
@@ -1262,19 +795,21 @@ export class FarmUI {
             }
             return true;
           }
-          this.performPrimaryZoneAction(zoneId);
+          if (isPointInRect(screenX, screenY, lx + 18, sy + 76, unlocked ? 122 : lw - 36, 38)) {
+            this.performPrimaryZoneAction(zoneId);
+          }
           return true;
         }
       }
 
       // 2. Nút Thu Hoạch Tất Cả (gom cả cây trồng lẫn Gà/Bò/Cá)
       if (isPointInRect(screenX, screenY, lx + 14, ly + lh - 50, lw - 28, 40)) {
+        if (!this.farm.hasReadyHarvest()) return true;
         const res = this.farm.harvestAll();
         this.feedbackMessage = res.message;
         this.feedbackColor = res.count > 0 ? '#4ADE80' : '#FCA5A5';
         if (res.count > 0) {
           this.sounds.playGemProc();
-          this.farm3d.triggerChickenCelebrate();
           this.spawnPlotFeedback(this.selectedPlotIndex, '#FACC15', `+${res.totalGold.toLocaleString()} Vàng`);
         } else {
           this.sounds.playTimerBeep();
@@ -1345,6 +880,7 @@ export class FarmUI {
 
     // 3. Click trực tiếp vào icon cái rổ thu hoạch hoặc raycast 3D vào Ô đất / Khu Gà / Bò / Cá
     if (isPointInRect(screenX, screenY, viewX, viewY, viewW, viewH)) {
+      if (!this.isPointIn3DViewport(screenX, screenY)) return true;
       const nowClick = Date.now();
       const plots = this.farm.getState().plots;
       for (let i = 0; i < plots.length; i++) {
@@ -1352,6 +888,23 @@ export class FarmUI {
         const b = this.getHarvestBasketRect(i, viewX, viewY, viewW, viewH);
         if (isPointInRect(screenX, screenY, b.x, b.y, b.w, b.h)) {
           this.performPrimaryPlotAction(i);
+          return true;
+        }
+      }
+
+      for (const id of ZONES) {
+        const pt = this.farm3d.projectZoneToViewport(id, viewX, viewY, viewW, viewH);
+        const labelY = pt.y + 24 * this.farm3d.zoomLevel;
+        if (isPointInRect(screenX, screenY, pt.x - 54, labelY - 12, 108, 24)) {
+          this.performPrimaryZoneAction(id);
+          return true;
+        }
+      }
+      const next = plots.findIndex(plot => !plot.unlocked);
+      if (next >= 0) {
+        const pt = this.farm3d.projectPlotToViewport(next, viewX, viewY, viewW, viewH);
+        if (isPointInRect(screenX, screenY, pt.x - 28, pt.y - 14, 56, 23)) {
+          this.performPrimaryPlotAction(next);
           return true;
         }
       }

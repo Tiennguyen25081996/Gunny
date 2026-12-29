@@ -472,7 +472,7 @@ export async function handleAuthHttpRequest(req, res, authStore, opts = {}) {
     return true;
   }
 
-  if (method === 'POST' && pathname === '/api/auth/farm-delta') {
+  if (method === 'POST' && (pathname === '/api/auth/farm-delta' || pathname === '/api/auth/shop')) {
     const verified = verifyHttpSession(req, authStore);
     if (!verified) {
       sendJson(res, 401, { ok: false, message: 'Chưa đăng nhập hợp lệ!' });
@@ -482,20 +482,17 @@ export async function handleAuthHttpRequest(req, res, authStore, opts = {}) {
     try {
       body = await readJsonBody(req);
     } catch {
-      sendJson(res, 400, { ok: false, message: 'Dữ liệu nông trại không hợp lệ!' });
+      sendJson(res, 400, { ok: false, message: 'Dữ liệu giao dịch không hợp lệ!' });
       return true;
     }
-    const delta = Math.round(Number(body.delta) || 0);
-    if (delta === 0) {
-      sendJson(res, 200, { ok: true, gold: verified.account.gold });
+    const accountId = verified.account.accountId;
+    if (pathname === '/api/auth/shop') {
+      const result = authStore.buyShopOffer(accountId, body?.offerId, body?.expectedCount);
+      sendJson(res, result.status, result);
       return true;
     }
-    const farmRes = authStore.applyFarmGoldDelta(verified.account.accountId, delta);
-    if (!farmRes || !farmRes.ok) {
-      sendJson(res, 400, { ok: false, message: farmRes?.message || 'Không thể cập nhật Vàng!' });
-      return true;
-    }
-    sendJson(res, 200, { ok: true, gold: farmRes.gold });
+    const result = authStore.applyFarmGoldDelta(accountId, body?.delta, body?.exp, body?.operationId);
+    sendJson(res, result?.status ?? (result?.ok ? 200 : 400), result ?? { ok: false, message: 'Giao dịch không hợp lệ!' });
     return true;
   }
 

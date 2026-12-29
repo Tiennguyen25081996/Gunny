@@ -1,3 +1,4 @@
+import { appearance } from '../data/equipmentVisuals';
 import {
   ClientToServerMessage,
   OnlineRoomMode,
@@ -87,9 +88,7 @@ export class RoomClient {
       level: prof.level,
       weaponId: prof.equipped.weapon?.weaponId ?? 'bazooka',
       enhanceLevel: prof.equipped.weapon?.enhanceLevel ?? 0,
-      hatStyle: prof.equipped.hat?.cosmeticStyle,
-      clothStyle: prof.equipped.cloth?.cosmeticStyle,
-      wingStyle: prof.equipped.wing?.cosmeticStyle,
+      ...appearance(prof.equipped),
       preferredTeam: prof.preferredTeam ?? 1,
       timeZone,
       stats
@@ -248,16 +247,17 @@ export class RoomClient {
   }
 
   private handleServerMessage(msg: ServerToClientMessage): void {
+    const wallet = 'gold' in msg && typeof msg.gold === 'number' ? { ...msg, gold: msg.gold } : null;
+    if (wallet) {
+      const store = PlayerStore.getInstance();
+      store.applyWallet(wallet);
+      store.save();
+    }
     switch (msg.type) {
       case 'welcome':
         this.playerId = msg.playerId;
         this.onlineCount = msg.onlineCount;
         this.rooms = msg.rooms;
-        if (typeof msg.gold === 'number') {
-          const store = PlayerStore.getInstance();
-          store.profile.gold = msg.gold;
-          store.save();
-        }
         break;
       case 'rooms_list':
         this.onlineCount = msg.onlineCount;
@@ -271,9 +271,11 @@ export class RoomClient {
       case 'room_left':
         this.currentRoom = null;
         if (msg.forfeitLose && msg.penaltyGold && msg.penaltyGold > 0) {
-          const store = PlayerStore.getInstance();
-          store.profile.gold = Math.max(0, store.profile.gold - msg.penaltyGold);
-          store.save();
+          if (!wallet) {
+            const store = PlayerStore.getInstance();
+            store.profile.gold = Math.max(0, store.profile.gold - msg.penaltyGold);
+            store.save();
+          }
           const errText = msg.message || `Bạn đã thoát trận giữa chừng! Bị xử thua và trừ ${msg.penaltyGold} Vàng.`;
           this.lastError = errText;
           this.onRoomForfeitLose?.(msg.penaltyGold, errText);
@@ -313,7 +315,7 @@ export class RoomClient {
         break;
       case 'tlmn_room_state': {
         this.tlmnCurrentRoom = msg.room;
-        if (typeof msg.goldDelta === 'number' && msg.goldDelta !== 0) {
+        if (!wallet && typeof msg.goldDelta === 'number' && msg.goldDelta !== 0) {
           const store = PlayerStore.getInstance();
           store.profile.gold = Math.max(0, store.profile.gold + msg.goldDelta);
           store.save();
@@ -326,7 +328,7 @@ export class RoomClient {
         this.tlmnCurrentRoom = null;
         if (msg.forfeitLose) {
           const penalty = msg.penaltyGold ?? 0;
-          if (penalty > 0) {
+          if (!wallet && penalty > 0) {
             const store = PlayerStore.getInstance();
             store.profile.gold = Math.max(0, store.profile.gold - penalty);
             store.save();

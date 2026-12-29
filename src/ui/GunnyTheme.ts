@@ -1,4 +1,6 @@
-import { EquipmentCosmeticStyle, WeaponId } from '../types/game';
+import { getArt } from './SceneArt';
+import { drawHero } from './HeroRenderer';
+import { EquipmentCosmeticStyle, WeaponId, WeaponSkin } from '../types/game';
 import { UIAssetManager } from './uiAssets';
 
 export const GUNNY_FONT = '"Baloo 2", "Nunito", "Arial Black", sans-serif';
@@ -464,6 +466,13 @@ export function drawGunnyChicken(
   ctx.ellipse(0, 22 + hop, 18, 5, 0, 0, Math.PI * 2);
   ctx.fill();
 
+  const mascot = getArt('mascot');
+  if (mascot) {
+    ctx.drawImage(mascot, -33, -36, 66, 66);
+    ctx.restore();
+    return;
+  }
+
   // Chân gà cam
   ctx.strokeStyle = '#2B180A';
   ctx.lineWidth = 2;
@@ -561,6 +570,8 @@ export interface ChibiDrawOptions {
   facing?: 1 | -1;
   team?: 1 | 2;
   weaponId?: WeaponId;
+  weaponSkin?: WeaponSkin;
+  reducedMotion?: boolean;
   enhanceLevel?: number;
   hasHat?: boolean;
   hasCloth?: boolean;
@@ -588,7 +599,7 @@ export function drawChibiGunner(ctx: CanvasRenderingContext2D, opts: ChibiDrawOp
   const hasHat = opts.hasHat !== false;
   const hasCloth = opts.hasCloth !== false;
   const hasWing = opts.hasWing !== false;
-  const now = Date.now();
+  const now = opts.reducedMotion ? 0 : Date.now();
   const teamMain = team === 1 ? '#EF4444' : '#3B82F6';
   const teamDark = team === 1 ? '#991B1B' : '#1E40AF';
   const teamLight = team === 1 ? '#FCA5A5' : '#93C5FD';
@@ -663,6 +674,11 @@ export function drawChibiGunner(ctx: CanvasRenderingContext2D, opts: ChibiDrawOp
     ctx.strokeStyle = '#38BDF8';
     ctx.lineWidth = 2;
     ctx.stroke();
+  }
+
+  if (!opts.isBoss && drawHero(ctx, opts, now)) {
+    ctx.restore();
+    return;
   }
 
   // 2. Đôi cánh sau lưng (2 tầng lông vũ theo wingStyle)

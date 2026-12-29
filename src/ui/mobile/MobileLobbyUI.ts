@@ -1,3 +1,6 @@
+import { drawScene } from '../SceneArt';
+import { drawStage } from '../GearTheme';
+import { previewOutfit } from '../../data/equipmentVisuals';
 import { AIDifficulty, GameMode, MapId, WeaponId } from '../../types/game';
 import { WEAPONS_DATA } from '../../data/weapons';
 import { PlayerStore } from '../../systems/PlayerStore';
@@ -107,6 +110,8 @@ export class MobileLobbyUI {
     ctx.fillStyle = '#D97706';
     ctx.fillRect(0, height - 120, width, 8);
 
+    drawScene(ctx, 'chicken_island', width, height);
+
     const prof = this.store.profile;
     const stats = this.store.calculateStats();
 
@@ -192,7 +197,7 @@ export class MobileLobbyUI {
 
     // Cột 2: Nhân vật Chibi & Vũ khí
     const col2X = 20 + cardW + 19;
-    drawBeveledPanel(ctx, col2X, cardY, cardW, cardH, { theme: 'royal', radius: 12, borderWidth: 5 });
+    drawStage(ctx, col2X, cardY, cardW, cardH);
     drawOutlinedText(ctx, 'ĐẤU SĨ XUẤT TRẬN', col2X + cardW / 2, cardY + 30, {
       font: `800 18px ${GUNNY_FONT}`,
       fill: '#FEF08A',
@@ -201,21 +206,15 @@ export class MobileLobbyUI {
       align: 'center'
     });
 
-    const breath = Math.sin(Date.now() / 320) * 3;
+    const reducedMotion = this.store.getSettings().reducedMotion;
     drawChibiGunner(ctx, {
       x: col2X + cardW / 2,
-      y: cardY + 150 + breath,
-      scale: 1.75,
+      y: cardY + 148,
+      scale: 2.45,
       facing: 1,
       team: 1,
-      weaponId: this.config.weaponId,
-      enhanceLevel: prof.equipped.weapon?.enhanceLevel ?? 0,
-      hasHat: Boolean(prof.equipped.hat),
-      hasCloth: Boolean(prof.equipped.cloth),
-      hasWing: Boolean(prof.equipped.wing),
-      hatStyle: prof.equipped.hat?.cosmeticStyle,
-      clothStyle: prof.equipped.cloth?.cosmeticStyle,
-      wingStyle: prof.equipped.wing?.cosmeticStyle,
+      ...previewOutfit(prof.equipped),
+      reducedMotion,
       expression: 'happy',
       assetManager: this.assetManager
     });
@@ -348,14 +347,18 @@ export class MobileLobbyUI {
 
     // Cột 2: Vũ khí
     const col2X = 20 + cardW + 19;
-    if (isPointInRect(screenX, screenY, col2X + 20, cardY + 252, 60, 62)) {
+    const prev = isPointInRect(screenX, screenY, col2X + 20, cardY + 252, 60, 62);
+    const next = isPointInRect(screenX, screenY, col2X + cardW - 80, cardY + 252, 60, 62);
+    if (prev || next) {
       const idx = WEAPON_ORDER.indexOf(this.config.weaponId);
-      this.config.weaponId = WEAPON_ORDER[(idx - 1 + WEAPON_ORDER.length) % WEAPON_ORDER.length];
-      return 'handled';
-    }
-    if (isPointInRect(screenX, screenY, col2X + cardW - 20 - 60, cardY + 252, 60, 62)) {
-      const idx = WEAPON_ORDER.indexOf(this.config.weaponId);
-      this.config.weaponId = WEAPON_ORDER[(idx + 1) % WEAPON_ORDER.length];
+      const n = WEAPON_ORDER.length;
+      for (let step = 1; step <= n; step++) {
+        const id = WEAPON_ORDER[(idx + (prev ? -step : step) + n) % n];
+        if (this.store.selectWeapon(id)) {
+          this.config.weaponId = id;
+          break;
+        }
+      }
       return 'handled';
     }
 

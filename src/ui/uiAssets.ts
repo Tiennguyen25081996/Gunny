@@ -1258,6 +1258,22 @@ export class UIAssetManager {
       img.src = `data:image/svg+xml;utf8,${encoded}`;
       this.iconImages.set(key, img);
     }
+    // Keep the vector fallback visible until the corresponding sprite is ready.
+    for (const key of ['weapon_brick', 'weapon_thunder', 'weapon_fridge', 'weapon_bazooka', 'weapon_boomerang', 'gold_coin']) {
+      const sprite = new Image();
+      sprite.onload = () => this.iconImages.set(key, sprite);
+      sprite.src = '/art/' + key + '.webp';
+    }
+    for (const key of [
+      'equip_hat', 'hat_royal', 'hat_boss_tyrant', 'equip_cloth', 'cloth_mage',
+      'equip_wing', 'wing_angel', 'wing_phoenix', 'equip_ring', 'ring_dragon_1',
+      'equip_bracelet', 'bracelet_phoenix_1', 'equip_necklace', 'treasure_key',
+      'wp_golden_chicken', 'wp_storm_boomerang'
+    ]) {
+      const sprite = new Image();
+      sprite.onload = () => this.iconImages.set(key, sprite);
+      sprite.src = '/art/gear/' + key + '.webp';
+    }
     this.loaded = true;
   }
 

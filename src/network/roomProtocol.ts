@@ -1,4 +1,4 @@
-import { EquipmentCosmeticStyle, ItemId, MapId, PlayerStats, WeaponId, WindState } from '../types/game';
+import { EquipmentCosmeticStyle, ItemId, MapId, PlayerStats, WeaponId, WeaponSkin, WindState } from '../types/game';
 
 export type OnlineRoomMode = '1v1' | '2v2';
 export type OnlineRoomStatus = 'waiting' | 'playing';
@@ -8,6 +8,7 @@ export interface RoomPlayerProfile {
   level: number;
   weaponId: WeaponId;
   enhanceLevel: number;
+  weaponSkin?: WeaponSkin;
   hatStyle?: EquipmentCosmeticStyle;
   clothStyle?: EquipmentCosmeticStyle;
   wingStyle?: EquipmentCosmeticStyle;
@@ -174,12 +175,18 @@ export type ClientToServerMessage =
   | { type: 'tlmn_play'; cards: TLMNCardWire[] }
   | { type: 'tlmn_pass' };
 
+interface WalletSnapshot {
+  accountId?: string;
+  gold?: number;
+  walletVersion?: number;
+}
+
 export type ServerToClientMessage =
-  | { type: 'welcome'; playerId: string; onlineCount: number; rooms: RoomSummary[]; location?: string; accountId?: string; gold?: number }
+  | ({ type: 'welcome'; playerId: string; onlineCount: number; rooms: RoomSummary[]; location?: string } & WalletSnapshot)
   | { type: 'rooms_list'; onlineCount: number; rooms: RoomSummary[] }
   | { type: 'room_joined'; room: RoomState }
   | { type: 'room_updated'; room: RoomState }
-  | { type: 'room_left'; forfeitLose?: boolean; penaltyGold?: number; message?: string }
+  | ({ type: 'room_left'; forfeitLose?: boolean; penaltyGold?: number; message?: string } & WalletSnapshot)
   | { type: 'room_chat'; message: RoomChatMessage }
   | { type: 'match_started'; room: RoomState }
   | { type: 'match_action'; actorId: string; seq: number; action: RoomMatchAction }
@@ -187,6 +194,6 @@ export type ServerToClientMessage =
   | { type: 'match_forfeit_win'; winnerTeam: 1 | 2; leftPlayerId: string; leftPlayerName: string; room: RoomState }
   | { type: 'match_player_left'; leftPlayerId: string; leftPlayerName: string; nextActorId: string | null; room: RoomState }
   | { type: 'tlmn_rooms_list'; rooms: TLMNRoomSummary[] }
-  | { type: 'tlmn_room_state'; room: TLMNRoomSnapshot; goldDelta?: number }
-  | { type: 'tlmn_left'; forfeitLose?: boolean; penaltyGold?: number; message?: string }
+  | ({ type: 'tlmn_room_state'; room: TLMNRoomSnapshot; goldDelta?: number } & WalletSnapshot)
+  | ({ type: 'tlmn_left'; forfeitLose?: boolean; penaltyGold?: number; message?: string } & WalletSnapshot)
   | { type: 'error'; message: string };

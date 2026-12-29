@@ -1,3 +1,4 @@
+import { getArt } from '../ui/SceneArt';
 import { Terrain } from './Terrain';
 import { MapId } from '../types/game';
 
@@ -8,6 +9,20 @@ import { MapId } from '../types/game';
  * 3. Hẻm Núi Gió (Windy Canyon): Địa hình đồi núi lượn sóng liên tục.
  */
 export class MapGenerator {
+  private static textureSoil(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+    const earth = getArt('earth');
+    if (!earth) return;
+    const pattern = ctx.createPattern(earth, 'repeat');
+    if (!pattern) return;
+    ctx.save();
+    // Preserve the alpha mask used by collision detection and destructible terrain.
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.globalAlpha = 0.78;
+    ctx.fillStyle = pattern;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
   public static generate(terrain: Terrain, mapId: MapId): void {
     terrain.clear();
     const ctx = terrain.getContext();
@@ -58,6 +73,8 @@ export class MapGenerator {
     ctx.closePath();
     ctx.fillStyle = dirtGradLeft;
     ctx.fill();
+
+    MapGenerator.textureSoil(ctx, w, h);
 
     // Cây cầu đá mỏng bắc qua vực sâu (rộng 20px)
     ctx.beginPath();
@@ -240,7 +257,11 @@ export class MapGenerator {
     ctx.fillStyle = dirtGrad;
     ctx.fill();
 
-    // Các dải tầng địa chất hẻm núi (Geological Strata Layers)
+    MapGenerator.textureSoil(ctx, w, h);
+
+    // Các dải tầng địa chất chỉ nằm trong phần đất.
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-atop';
     ctx.strokeStyle = 'rgba(180, 83, 9, 0.4)';
     ctx.lineWidth = 4;
     for (let sy = baseHeight; sy < h; sy += 45) {
@@ -251,6 +272,8 @@ export class MapGenerator {
       }
       ctx.stroke();
     }
+
+    ctx.restore();
 
     // Viền cỏ
     ctx.beginPath();

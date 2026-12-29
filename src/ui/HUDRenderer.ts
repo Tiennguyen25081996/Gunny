@@ -410,8 +410,10 @@ export class HUDRenderer {
         team: lead.team,
         isBoss: lead.isBoss,
         hasWing: false,
-        hasHat: true,
-        hasCloth: true
+        hasHat: !!lead.hatStyle,
+        hasCloth: !!lead.clothStyle,
+        hatStyle: lead.hatStyle,
+        clothStyle: lead.clothStyle
       });
     }
 

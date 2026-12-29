@@ -8,6 +8,8 @@ export interface PublicAuthUser {
   exp: number;
   expToNext: number;
   gold: number;
+  walletVersion?: number;
+  shopPurchases?: Record<string, number>;
   preferredTeam: 1 | 2;
   weaponId: 'brick' | 'thunder' | 'fridge' | 'bazooka' | 'boomerang';
   enhanceLevel: number;
@@ -76,7 +78,12 @@ export class AuthStore {
   redeemWsTicket(ticket: string): Record<string, unknown> | null;
   getAccountById(accountId: string): Record<string, unknown> | null;
   adjustGold(accountId: string, delta: number): number | null;
-  applyFarmGoldDelta(accountId: string, delta: number): { ok: boolean; message?: string; gold: number } | null;
+  buyShopOffer(accountId: string, offerId: string, expectedCount: number): {
+    ok: boolean; status: number; message: string; user?: PublicAuthUser;
+  };
+  applyFarmGoldDelta(accountId: string, delta: number, exp?: number, operationId?: string): {
+    ok: boolean; message?: string; gold: number; user?: PublicAuthUser;
+  } | null;
   grantExp(accountId: string, amount: number): {
     user: PublicAuthUser;
     oldLevel: number;

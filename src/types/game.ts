@@ -49,7 +49,8 @@ export interface EquipmentStats {
   hp?: number;
 }
 
-export type EquipmentCosmeticStyle = 'knight' | 'dragon' | 'demon' | 'royal' | 'mage' | 'angel';
+export type EquipmentCosmeticStyle = 'knight' | 'dragon' | 'demon' | 'royal' | 'mage' | 'angel' | 'tyrant' | 'phoenix' | 'paladin';
+export type WeaponSkin = 'wp_golden_chicken' | 'wp_storm_boomerang';
 
 export interface EquipmentItem {
   id: string;

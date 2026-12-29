@@ -1,3 +1,4 @@
+import { AuthClient } from '../network/AuthClient';
 import { PlayerStore, SHOP_CATALOG, ShopOffer } from '../systems/PlayerStore';
 import { UIAssetManager } from './uiAssets';
 import { SoundManager } from '../core/SoundManager';
@@ -18,6 +19,7 @@ import {
  * Cho phép dùng Vàng kiếm được từ chiến đấu để mua Đá Cường Hóa, Bùa May Mắn, Bùa Bảo Hộ, Mũi Khoan & Châu Báu.
  */
 export class ShopUI {
+  private purchasing = false;
   private store: PlayerStore;
   private assetManager: UIAssetManager;
   private sounds: SoundManager;
@@ -40,6 +42,34 @@ export class ShopUI {
 
   private isHover(x: number, y: number, w: number, h: number): boolean {
     return isPointInRect(this.hoverX, this.hoverY, x, y, w, h);
+  }
+
+  private showPurchase(success: boolean, message: string): void {
+    this.feedbackMessage = message;
+    this.feedbackColor = success ? '#4ADE80' : '#FCA5A5';
+    if (success) this.sounds.playGemProc();
+    else this.sounds.playTimerBeep();
+  }
+
+  private async purchase(offer: ShopOffer): Promise<void> {
+    if (this.purchasing) return;
+    if (!this.store.getSessionToken()) {
+      const result = this.store.buyShopOffer(offer.id);
+      this.showPurchase(result.success, result.message);
+      return;
+    }
+    this.purchasing = true;
+    this.feedbackMessage = 'Đang xác nhận giao dịch…';
+    this.feedbackColor = '#FEF08A';
+    const profile = this.store.profile;
+    try {
+      await AuthClient.resumeFarmSync();
+      if (profile !== this.store.profile) return;
+      const result = await AuthClient.buyShopOffer(offer.id);
+      if (profile === this.store.profile) this.showPurchase(result.ok, result.message ?? 'Không thể mua vật phẩm.');
+    } finally {
+      this.purchasing = false;
+    }
   }
 
   private getFilteredOffers(): ShopOffer[] {
@@ -276,14 +306,7 @@ export class ShopUI {
       const cx = startX + col * (cardW + gap);
       const cy = startY + row * (cardH + gap);
       if (isPointInRect(screenX, screenY, cx + 20, cy + 140, cardW - 40, 34)) {
-        const res = this.store.buyShopOffer(offers[idx].id);
-        this.feedbackMessage = res.message;
-        this.feedbackColor = res.success ? '#4ADE80' : '#FCA5A5';
-        if (res.success) {
-          this.sounds.playGemProc();
-        } else {
-          this.sounds.playTimerBeep();
-        }
+        void this.purchase(offers[idx]);
         return true;
       }
     }

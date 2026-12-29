@@ -14,107 +14,12 @@ import {
   FarmAnimalZoneState
 } from '../types/game';
 import { STARTER_EQUIPMENT, STARTER_CONSUMABLES, DROP_ONLY_EQUIPMENT } from '../data/equipmentData';
+import { equipmentIcon } from '../data/equipmentVisuals';
 import { GEMS_CATALOG } from '../data/gemsData';
 import { applyExpGain, getExpRequiredForNextLevel, getLevelBonusStats } from '../../shared/levelProgression.mjs';
+import { SHOP_CATALOG, type ShopOffer } from '../../shared/shopCatalog.mjs';
 
-export interface ShopOffer {
-  id: string;
-  category: 'consumable' | 'gem';
-  name: string;
-  description: string;
-  priceGold: number;
-  icon: string;
-  consumableType?: ConsumableItem['type'];
-  rateBonus?: number;
-  drillLevel?: number;
-  amount?: number;
-  gemTemplateIndex?: number;
-}
-
-export const SHOP_CATALOG: ShopOffer[] = [
-  {
-    id: 'shop_stone_5',
-    category: 'consumable',
-    name: 'Đá Cường Hóa (x5)',
-    description: 'Gói 5 viên Đá Cường Hóa nâng cấp trang bị +1 đến +12.',
-    priceGold: 2200,
-    icon: 'enhance_stone',
-    consumableType: 'enhance_stone',
-    amount: 5
-  },
-  {
-    id: 'shop_lucky_15',
-    category: 'consumable',
-    name: 'Bùa May Mắn 15%',
-    description: 'Cộng thêm +15% tỉ lệ thành công khi cường hóa.',
-    priceGold: 1200,
-    icon: 'lucky_charm_15',
-    consumableType: 'lucky_charm',
-    rateBonus: 15,
-    amount: 1
-  },
-  {
-    id: 'shop_lucky_25',
-    category: 'consumable',
-    name: 'Bùa May Mắn 25%',
-    description: 'Bùa cao cấp cộng +25% tỉ lệ thành công khi cường hóa.',
-    priceGold: 2400,
-    icon: 'lucky_charm_25',
-    consumableType: 'lucky_charm',
-    rateBonus: 25,
-    amount: 1
-  },
-  {
-    id: 'shop_protect',
-    category: 'consumable',
-    name: 'Bùa Bảo Hộ (x2)',
-    description: 'Chống rớt cấp khi cường hóa thất bại từ +6 trở lên.',
-    priceGold: 3000,
-    icon: 'protection_charm',
-    consumableType: 'protection_charm',
-    amount: 2
-  },
-  {
-    id: 'shop_drill_1',
-    category: 'consumable',
-    name: 'Mũi Khoan Cấp 1',
-    description: 'Mở lỗ khảm ngọc thứ 3 trên vũ khí, nón và áo.',
-    priceGold: 1500,
-    icon: 'drill_1',
-    consumableType: 'drill',
-    drillLevel: 1,
-    amount: 1
-  },
-  {
-    id: 'shop_drill_2',
-    category: 'consumable',
-    name: 'Mũi Khoan Cấp 2',
-    description: 'Mở lỗ khảm ngọc thứ 4 trên trang bị.',
-    priceGold: 2800,
-    icon: 'drill_2',
-    consumableType: 'drill',
-    drillLevel: 2,
-    amount: 1
-  },
-  {
-    id: 'shop_gem_atk',
-    category: 'gem',
-    name: 'Ngọc Sát Thương Lv2',
-    description: 'Châu báu Đỏ tăng mạnh sát thương khi bắn trúng.',
-    priceGold: 3200,
-    icon: 'gem_atk',
-    gemTemplateIndex: 1
-  },
-  {
-    id: 'shop_gem_def',
-    category: 'gem',
-    name: 'Ngọc Giảm Thương Lv2',
-    description: 'Châu báu Xanh giảm sát thương nhận vào trong trận.',
-    priceGold: 3000,
-    icon: 'gem_def',
-    gemTemplateIndex: 9
-  }
-];
+export { SHOP_CATALOG, type ShopOffer };
 
 export interface LevelUpSummary {
   expAdded: number;
@@ -145,6 +50,9 @@ export interface PlayerProfileData {
   achievements?: PlayerAchievements;
   farm?: FarmState;
   lastDailyClaimDate?: string;
+  shopPurchases?: Record<string, number>;
+  walletVersion?: number;
+  pendingFarm?: Array<{ operationId: string; delta: number; exp: number }>;
 }
 
 export interface SavedAccountSummary {
@@ -325,6 +233,8 @@ export class PlayerStore {
       level: number;
       exp?: number;
       gold: number;
+      walletVersion?: number;
+      shopPurchases?: Record<string, number>;
       preferredTeam: 1 | 2;
       weaponId: WeaponId;
     },
@@ -350,6 +260,8 @@ export class PlayerStore {
     this.profile.level = Math.max(1, user.level);
     this.profile.exp = Math.max(0, user.exp ?? 0);
     this.profile.gold = user.gold;
+    this.profile.walletVersion = user.walletVersion ?? 0;
+    this.deliverPurchases(user.shopPurchases);
     this.profile.preferredTeam = user.preferredTeam;
 
     if (isNewAccount) {
@@ -783,9 +695,13 @@ export class PlayerStore {
     return { atk, def, agi, luk, dmg, arm, hp, cp };
   }
 
-  /**
-   * Mặc trang bị từ kho đồ vào slot tương ứng
-   */
+  /** Chọn vũ khí trong sảnh, giữ nguyên phiên bản hiếm nếu đang sử dụng. */
+  public selectWeapon(id: WeaponId): boolean {
+    if (this.profile.equipped.weapon?.weaponId === id) return true;
+    const owned = this.profile.inventoryEquipment.find(item => item.weaponId === id);
+    return owned ? this.equipItem(owned) : false;
+  }
+
   public equipItem(item: EquipmentItem): boolean {
     const slot = item.slot;
     const currentEquipped = this.profile.equipped[slot];
@@ -829,6 +745,9 @@ export class PlayerStore {
     luckyCharmId: string | null,
     useProtection: boolean
   ): { success: boolean; newLevel: number; message: string } {
+    if (targetItem.enhanceLevel >= 12) {
+      return { success: false, newLevel: targetItem.enhanceLevel, message: 'Trang bị đã đạt cấp tối đa.' };
+    }
     // 1. Kiểm tra đá cường hóa
     const stoneConsumable = this.profile.inventoryConsumables.find((c) => c.type === 'enhance_stone');
     if (!stoneConsumable || stoneConsumable.count < stoneCount) {
@@ -1100,10 +1019,7 @@ export class PlayerStore {
         const item = this.cloneDropEquipment(tpl);
         this.profile.inventoryEquipment.push(item);
         const qColor = item.quality === 'legendary' ? '#F59E0B' : '#A855F7';
-        let dropIcon = `equip_${item.slot}`;
-        if (item.slot === 'weapon') dropIcon = `weapon_${item.weaponId ?? 'bazooka'}`;
-        else if (item.slot === 'ring2') dropIcon = 'equip_ring';
-        else if (item.slot === 'bracelet2') dropIcon = 'equip_bracelet';
+        const dropIcon = equipmentIcon(item);
         rewards.push({
           name: item.name,
           kind: 'equipment',
@@ -1243,7 +1159,16 @@ export class PlayerStore {
     };
   }
 
+  public applyWallet(snapshot: { accountId?: string; gold: number; walletVersion?: number }): void {
+    if (snapshot.accountId && snapshot.accountId !== this.profile.accountId) return;
+    const version = snapshot.walletVersion ?? 0;
+    if (version < (this.profile.walletVersion ?? 0)) return;
+    this.profile.walletVersion = version;
+    this.profile.gold = snapshot.gold;
+  }
+
   public buyShopOffer(offerId: string): { success: boolean; message: string } {
+    if (this.getSessionToken()) return { success: false, message: 'Vui lòng mua qua máy chủ.' };
     const offer = SHOP_CATALOG.find((o) => o.id === offerId);
     if (!offer) return { success: false, message: 'Vật phẩm không tồn tại!' };
     if (this.profile.gold < offer.priceGold) {
@@ -1251,36 +1176,36 @@ export class PlayerStore {
     }
 
     this.profile.gold -= offer.priceGold;
+    this.grantShopOffer(offer, 1);
+    this.save();
+    return { success: true, message: 'Mua thành công ' + offer.name + '!' };
+  }
 
-    if (offer.category === 'consumable' && offer.consumableType) {
-      const qty = offer.amount ?? 1;
-      const existing = this.profile.inventoryConsumables.find(
-        (c) =>
-          c.type === offer.consumableType &&
-          (offer.rateBonus === undefined || c.rateBonus === offer.rateBonus) &&
-          (offer.drillLevel === undefined || c.level === offer.drillLevel)
-      );
-      if (existing) {
-        existing.count += qty;
-      } else {
-        this.profile.inventoryConsumables.push({
-          id: `cons_${offer.id}_${Date.now()}`,
-          type: offer.consumableType,
-          name: offer.name,
-          rateBonus: offer.rateBonus,
-          level: offer.drillLevel,
-          count: qty,
-          description: offer.description
-        });
-      }
-    } else if (offer.category === 'gem' && offer.gemTemplateIndex !== undefined) {
+  // Receipts and inventory are saved together. A login can recover a lost purchase response.
+  public deliverPurchases(purchases?: Record<string, number>): void {
+    if (!purchases) return;
+    const delivered = this.profile.shopPurchases ??= {};
+    for (const offer of SHOP_CATALOG) {
+      const count = purchases[offer.id] ?? 0;
+      const previous = delivered[offer.id] ?? 0;
+      if (count <= previous) continue;
+      this.grantShopOffer(offer, count - previous);
+      delivered[offer.id] = count;
+    }
+  }
+
+  private grantShopOffer(offer: ShopOffer, count: number): void {
+    if (offer.consumableType) {
+      this.grantConsumable(offer.consumableType, offer.name, count * (offer.amount ?? 1), {
+        rateBonus: offer.rateBonus,
+        level: offer.drillLevel,
+        description: offer.description
+      });
+    } else if (offer.gemTemplateIndex !== undefined) {
       const tpl = GEMS_CATALOG[offer.gemTemplateIndex];
-      if (tpl) {
-        this.profile.inventoryGems.push({ ...tpl, id: `gem_${Date.now()}_${Math.floor(Math.random() * 1000)}` });
+      for (let i = 0; i < count; i++) {
+        this.profile.inventoryGems.push({ ...tpl, id: 'gem_' + Date.now() + '_' + i + '_' + Math.random() });
       }
     }
-
-    this.save();
-    return { success: true, message: `Mua thành công ${offer.name}!` };
   }
 }

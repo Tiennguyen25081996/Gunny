@@ -91,7 +91,7 @@ export interface FarmSeedDef {
 export const FARM_SEEDS: FarmSeedDef[] = [
   {
     id: 'seed_clover',
-    name: 'Dâu May Mắn',
+    name: 'Cỏ ba lá',
     costGold: 0,
     growSeconds: 225, // x5: 3p45s
     harvestGold: 90,
@@ -103,7 +103,7 @@ export const FARM_SEEDS: FarmSeedDef[] = [
   },
   {
     id: 'seed_wheat',
-    name: 'Lúa Mì Vàng',
+    name: 'Lúa mì',
     costGold: 120,
     growSeconds: 450, // x5: 7p30s
     harvestGold: 260,
@@ -115,7 +115,7 @@ export const FARM_SEEDS: FarmSeedDef[] = [
   },
   {
     id: 'seed_carrot',
-    name: 'Cà Rốt Gà',
+    name: 'Cà rốt',
     costGold: 280,
     growSeconds: 750, // x5: 12p30s
     harvestGold: 540,
@@ -127,7 +127,7 @@ export const FARM_SEEDS: FarmSeedDef[] = [
   },
   {
     id: 'seed_tomato',
-    name: 'Cà Chua Giàn',
+    name: 'Cà chua',
     costGold: 550,
     growSeconds: 1200, // x5: 20 phút
     harvestGold: 1020,
@@ -139,7 +139,7 @@ export const FARM_SEEDS: FarmSeedDef[] = [
   },
   {
     id: 'seed_corn',
-    name: 'Bắp Vàng',
+    name: 'Bắp ngọt',
     costGold: 900,
     growSeconds: 1800, // x5: 30 phút
     harvestGold: 1650,
@@ -151,7 +151,7 @@ export const FARM_SEEDS: FarmSeedDef[] = [
   },
   {
     id: 'seed_pumpkin',
-    name: 'Bí Ngô Hoàng Kim',
+    name: 'Bí ngô',
     costGold: 1500,
     growSeconds: 2700, // x5: 45 phút
     harvestGold: 2700,
@@ -163,7 +163,7 @@ export const FARM_SEEDS: FarmSeedDef[] = [
   },
   {
     id: 'seed_golden',
-    name: 'Cây Vàng Thần',
+    name: 'Hướng dương',
     costGold: 2500,
     growSeconds: 4500, // x5: 1 giờ 15 phút
     harvestGold: 4400,
@@ -206,7 +206,13 @@ export function getSeedDef(seedId: FarmSeedId | null): FarmSeedDef | null {
 
 export class FarmSystem {
   private store: PlayerStore;
-  public onGoldDelta?: (delta: number) => void;
+  public onGoldDelta?: (delta: number, exp?: number) => void;
+
+  private commitReward(gold: number, exp: number): string {
+    const result = this.store.addExp(exp, { skipServerSync: !!this.onGoldDelta });
+    this.onGoldDelta?.(gold, exp);
+    return result.leveledUpCount ? ' • THĂNG CẤP Lv.' + result.newLevel + '!' : '';
+  }
 
   constructor(store: PlayerStore) {
     this.store = store;
@@ -320,7 +326,8 @@ export class FarmSystem {
   public collectAnimalZone(
     zoneId: FarmAnimalZoneId,
     now: number = Date.now(),
-    rngFn: () => number = Math.random
+    rngFn: () => number = Math.random,
+    batch = false
   ): { ok: boolean; gold: number; exp: number; bonusStone: boolean; message: string } {
     const farm = this.getState();
     const zone = farm.animals?.[zoneId];
@@ -347,11 +354,9 @@ export class FarmSystem {
     zone.fedAt = 0;
     zone.durationMs = 0;
 
-    const expRes = this.store.addExp(def.rewardExp);
-    this.onGoldDelta?.(totalGold);
+    const lvNote = batch ? '' : this.commitReward(totalGold, def.rewardExp);
 
     const extra = bonusStone ? ' + 1 Đá Cường Hóa!' : '';
-    const lvNote = expRes.leveledUpCount > 0 ? ` • THĂNG CẤP Lv.${expRes.newLevel}!` : '';
     return {
       ok: true,
       gold: totalGold,
@@ -450,7 +455,8 @@ export class FarmSystem {
   public harvestPlot(
     plotIndex: number,
     now: number = Date.now(),
-    rngFn: () => number = Math.random
+    rngFn: () => number = Math.random,
+    batch = false
   ): { ok: boolean; gold: number; exp: number; bonusStone: boolean; message: string } {
     const farm = this.getState();
     const plot = farm.plots[plotIndex];
@@ -478,11 +484,9 @@ export class FarmSystem {
     plot.durationMs = 0;
     plot.watered = false;
 
-    const expRes = this.store.addExp(seed.harvestExp);
-    this.onGoldDelta?.(seed.harvestGold);
+    const lvNote = batch ? '' : this.commitReward(seed.harvestGold, seed.harvestExp);
 
     const extra = bonusStone ? ' + 1 Đá Cường Hóa!' : '';
-    const lvNote = expRes.leveledUpCount > 0 ? ` • THĂNG CẤP Lv.${expRes.newLevel}!` : '';
     return {
       ok: true,
       gold: seed.harvestGold,
@@ -506,7 +510,7 @@ export class FarmSystem {
     let stones = 0;
     for (let i = 0; i < farm.plots.length; i++) {
       if (this.getPlotProgress(farm.plots[i], now).status === 'ready') {
-        const res = this.harvestPlot(i, now, rngFn);
+        const res = this.harvestPlot(i, now, rngFn, true);
         if (res.ok) {
           count += 1;
           totalGold += res.gold;
@@ -518,7 +522,7 @@ export class FarmSystem {
     if (farm.animals) {
       for (const id of ['chicken', 'cow', 'fish'] as FarmAnimalZoneId[]) {
         if (this.getAnimalProgress(farm.animals[id], now).status === 'ready') {
-          const res = this.collectAnimalZone(id, now, rngFn);
+          const res = this.collectAnimalZone(id, now, rngFn, true);
           if (res.ok) {
             count += 1;
             totalGold += res.gold;
@@ -531,13 +535,14 @@ export class FarmSystem {
     if (count === 0) {
       return { count: 0, totalGold: 0, totalExp: 0, stones: 0, message: 'Chưa có cây hay vật nuôi nào sẵn sàng thu hoạch!' };
     }
+    const lvNote = this.commitReward(totalGold, totalExp);
     const stoneTxt = stones > 0 ? ` & +${stones} Đá` : '';
     return {
       count,
       totalGold,
       totalExp,
       stones,
-      message: `Thu hoạch ${count} khu: +${totalGold.toLocaleString()} Vàng, +${totalExp} EXP${stoneTxt}!`
+      message: `Thu hoạch ${count} khu: +${totalGold.toLocaleString()} Vàng, +${totalExp} EXP${stoneTxt}!${lvNote}`
     };
   }
 
@@ -622,13 +627,11 @@ export class FarmSystem {
     if (bonusStone) {
       this.store.grantConsumable('enhance_stone', 'Đá Cường Hóa', 1);
     }
-    const expRes = this.store.addExp(exp);
-    this.onGoldDelta?.(gold);
+    const lvNote = this.commitReward(gold, exp);
 
     const perfNote = isPerfect ? ' [HOÀN HẢO x1.5]' : '';
     const comboNote = combo > 0 ? ` [Combo +${combo * 10}%]` : '';
     const extra = bonusStone ? ' + 1 Đá Cường Hóa!' : '';
-    const lvNote = expRes.leveledUpCount > 0 ? ` • THĂNG CẤP Lv.${expRes.newLevel}!` : '';
     return {
       ok: true,
       fishName,

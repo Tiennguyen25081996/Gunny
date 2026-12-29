@@ -6,21 +6,20 @@ import {
   GUNNY_FONT,
   GUNNY_NUM_FONT,
   isPointInRect,
-  drawBeveledPanel,
-  drawRibbonBanner,
-  drawGlossyButton,
   drawOutlinedText,
   drawChibiGunner,
   drawTooltip
 } from './GunnyTheme';
 
-/**
- * InventoryUI.ts - Popup Túi Đồ 2 Cột chuẩn Gunny PC Cổ Điển:
- * - Khung gỗ đồng chạm nổi có đinh tán & ruy-băng đỏ vàng.
- * - Cột Trái: Nhân vật Chibi Live Preview + Lực Chiến + 8 Ô Trang Bị + Bảng 7 Chỉ Số nền giấy da ấm.
- * - Cột Phải: Kho đồ 7x7 (49 ô) chia 3 Tab: Trang Bị | Châu Báu | Đạo Cụ + Hover Tooltip.
- */
-const CELLS_PER_PAGE = 49;
+import { equipmentIcon, previewOutfit } from '../data/equipmentVisuals';
+import { drawGearWindow, drawGearButton, drawGearPanel, drawStage } from './GearTheme';
+
+const COLUMNS = 7;
+const ROWS = 5;
+const CELL = 52;
+const STEP_X = 66;
+const STEP_Y = 60;
+const CELLS_PER_PAGE = COLUMNS * ROWS;
 
 export interface StageGlowProfile {
   tier: ItemQuality;
@@ -216,10 +215,11 @@ export class InventoryUI {
       if (isPointInRect(x, y, tabStartX + i * 115, py + 52, 110, 32)) return true;
     }
     const gridStartX = px + 440 + 16;
-    const gridStartY = py + 52 + 36 + 16;
-    if (isPointInRect(x, y, gridStartX, gridStartY, 7 * 47, 7 * 47)) return true;
+    const gridStartY = py + 52 + 36 + 14;
+    if (isPointInRect(x, y, gridStartX, gridStartY, (COLUMNS - 1) * STEP_X + CELL, (ROWS - 1) * STEP_Y + CELL)) return true;
     const gridBottomY = py + 52 + 36 + 340 - 28;
     if (isPointInRect(x, y, px + 440 + 360, gridBottomY, 84, 20)) return true;
+    if (this.activeTab === 'equip' && isPointInRect(x, y, px + 454, gridBottomY, 220, 20)) return true;
     for (const s of this.getEquipSlotsLayout(px + 20, py + 52, 390)) {
       if (isPointInRect(x, y, s.sx, s.sy, 48, 48)) return true;
     }
@@ -252,6 +252,7 @@ export class InventoryUI {
     ctx.roundRect(x + 5, y + 5, boxW - 10, boxH - 10, 7);
     ctx.clip();
 
+    ctx.globalAlpha *= 0.35;
     // 1. Quầng sáng trung tâm theo cấp bậc cao nhất / phụ kiện đang chọn
     const pulse = reduced ? 0.5 : (Math.sin(now / 480) + 1) / 2;
     const glowRadius = (glow.tier === 'legendary' ? 148 : 130) + pulse * 14;
@@ -373,15 +374,6 @@ export class InventoryUI {
       ctx.fill();
     }
 
-    // Nhãn cấp bậc hiệu ứng phụ kiện dưới đáy khung sân khấu
-    drawOutlinedText(ctx, glow.summaryLabel, charX, y + boxH - 12, {
-      font: `800 9.5px ${GUNNY_FONT}`,
-      fill: `rgb(${coreRgb})`,
-      stroke: '#0F172A',
-      lineWidth: 2.2,
-      align: 'center'
-    });
-
     ctx.restore();
   }
 
@@ -398,16 +390,7 @@ export class InventoryUI {
     ];
   }
 
-  public getEquipmentIcon(item: EquipmentItem): string {
-    if (item.slot === 'weapon' && item.weaponId) return `weapon_${item.weaponId}`;
-    if (item.slot === 'hat') return 'equip_hat';
-    if (item.slot === 'cloth') return 'equip_cloth';
-    if (item.slot === 'wing') return 'equip_wing';
-    if (item.slot === 'ring1' || item.slot === 'ring2') return 'equip_ring';
-    if (item.slot === 'bracelet1' || item.slot === 'bracelet2') return 'equip_bracelet';
-    if ((item.slot as string) === 'necklace') return 'equip_necklace';
-    return 'equip_hat';
-  }
+  public getEquipmentIcon = equipmentIcon;
 
   public getConsumableIcon(item: ConsumableItem): string {
     if (item.type === 'enhance_stone') return 'enhance_stone';
@@ -420,32 +403,24 @@ export class InventoryUI {
 
   public render(ctx: CanvasRenderingContext2D): void {
     ctx.save();
-
-    // Lớp phủ mờ nền ấm
-    ctx.fillStyle = 'rgba(12, 8, 4, 0.78)';
-    ctx.fillRect(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+    // A lobby weapon change or account switch can invalidate an earlier preview.
+    if (this.selectedItem && 'enhanceLevel' in this.selectedItem) {
+      const profile = this.store.profile;
+      const valid = this.selectedSlot
+        ? profile.equipped[this.selectedSlot] === this.selectedItem
+        : profile.inventoryEquipment.includes(this.selectedItem);
+      if (!valid) {
+        this.selectedItem = null;
+        this.selectedSlot = null;
+      }
+    }
 
     const pw = 960;
     const ph = 580;
     const px = (VIEWPORT_WIDTH - pw) / 2;
     const py = (VIEWPORT_HEIGHT - ph) / 2;
 
-    drawBeveledPanel(ctx, px, py, pw, ph, { theme: 'wood', radius: 14, rivets: true, borderWidth: 7 });
-
-    // Ruy-băng tiêu đề trên đỉnh Popup
-    drawRibbonBanner(ctx, px + pw / 2, py - 14, 380, 42, 'TÚI ĐỒ & TRANG BỊ', 'red');
-
-    // Nút đóng (X) góc trên phải
-    const closeX = px + pw - 42;
-    const closeY = py + 12;
-    drawGlossyButton(ctx, closeX, closeY, 30, 30, {
-      theme: 'red',
-      iconKey: 'icon_close',
-      assetManager: this.assetManager,
-      hovered: this.isHover(closeX, closeY, 30, 30),
-      radius: 8,
-      goldBorder: true
-    });
+    drawGearWindow(ctx, px, py, pw, ph, 'TÚI ĐỒ & TRANG BỊ', this.isHover(px + pw - 42, py + 12, 30, 30));
 
     // VẼ 2 CỘT CHÍNH
     this.renderLeftColumn(ctx, px + 20, py + 52);
@@ -458,25 +433,26 @@ export class InventoryUI {
   }
 
   private renderLeftColumn(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-    const stats = this.store.calculateStats();
     const prof = this.store.profile;
+    const current = this.store.calculateStats();
+    const trial = !this.selectedSlot && this.selectedItem && 'enhanceLevel' in this.selectedItem
+      ? this.selectedItem : null;
+    const equipped = trial ? { ...prof.equipped, [trial.slot]: trial } : prof.equipped;
+    const stats = trial ? this.store.computeStatsForProfile({ ...prof, equipped }) : current;
+    const delta = stats.cp - current.cp;
     const boxW = 390;
     const boxH = 260;
 
-    // 1. Sân khấu Nhân vật Live Preview (Royal Blue Stage)
-    drawBeveledPanel(ctx, x, y, boxW, boxH, { theme: 'royal', radius: 10, borderWidth: 4 });
-
+    drawStage(ctx, x, y, boxW, boxH);
     const charX = x + boxW / 2;
     const charY = y + 148;
-    const focusedEq =
-      this.selectedItem && 'enhanceLevel' in this.selectedItem ? (this.selectedItem as EquipmentItem) : null;
-    const glowProfile = computeStageGlowProfile(prof.equipped, focusedEq);
+    const glowProfile = computeStageGlowProfile(equipped, trial);
     this.renderStageBackdropGlow(ctx, x, y, boxW, boxH, charX, charY, glowProfile);
 
-    drawOutlinedText(ctx, `LỰC CHIẾN: ${stats.cp.toLocaleString()}`, x + boxW / 2, y + 30, {
+    drawOutlinedText(ctx, `LỰC CHIẾN  ${stats.cp.toLocaleString()}`, charX, y + 29, {
       font: `800 22px ${GUNNY_NUM_FONT}`,
       fill: '#FDE047',
-      stroke: '#2B180A',
+      stroke: '#061123',
       lineWidth: 4,
       align: 'center'
     });
@@ -496,7 +472,7 @@ export class InventoryUI {
         {
           font: `800 15px ${GUNNY_NUM_FONT}`,
           fill: isUp ? '#4ADE80' : '#F87171',
-          stroke: '#2B180A',
+          stroke: '#061123',
           lineWidth: 3,
           align: 'center'
         }
@@ -509,62 +485,41 @@ export class InventoryUI {
     drawOutlinedText(ctx, `${prof.name} (Lv.${prof.level} • EXP ${expLabel})`, x + boxW / 2, y + 50, {
       font: `700 12px ${GUNNY_FONT}`,
       fill: '#BAE6FD',
-      stroke: '#2B180A',
+      stroke: '#061123',
       lineWidth: 2.5,
       align: 'center'
     });
 
-    // Bệ đứng hoàng gia phát sáng
-    const pedGrad = ctx.createLinearGradient(charX - 48, charY + 26, charX - 48, charY + 46);
-    pedGrad.addColorStop(0, '#FEF08A');
-    pedGrad.addColorStop(0.5, '#D97706');
-    pedGrad.addColorStop(1, '#78350F');
-    ctx.fillStyle = pedGrad;
+    ctx.fillStyle = '#06122f85';
     ctx.beginPath();
-    ctx.ellipse(charX, charY + 34, 48, 12, 0, 0, Math.PI * 2);
+    ctx.ellipse(charX, charY + 49, 48, 7, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Vòng hào quang trên mặt bệ
-    ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(charX, charY + 33, 56, 15, 0, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
-
-    const breath = Math.sin(Date.now() / 320) * 2;
     drawChibiGunner(ctx, {
       x: charX,
-      y: charY + breath,
-      scale: 1.32,
-      facing: 1,
-      team: 1,
-      weaponId: prof.equipped.weapon?.weaponId ?? 'bazooka',
-      enhanceLevel: prof.equipped.weapon?.enhanceLevel ?? 0,
-      hasHat: Boolean(prof.equipped.hat),
-      hasCloth: Boolean(prof.equipped.cloth),
-      hasWing: Boolean(prof.equipped.wing),
-      hatStyle: prof.equipped.hat?.cosmeticStyle,
-      clothStyle: prof.equipped.cloth?.cosmeticStyle,
-      wingStyle: prof.equipped.wing?.cosmeticStyle,
+      y: charY,
+      scale: 2.25,
+      ...previewOutfit(equipped),
+      reducedMotion: this.store.getSettings().reducedMotion,
       expression: 'happy',
       assetManager: this.assetManager
+    });
+
+    drawOutlinedText(ctx, trial ? `MẶC THỬ   ${delta > 0 ? '+' : ''}${delta.toLocaleString()} LC` : 'ĐANG TRANG BỊ', charX, y + 237, {
+      font: `800 11px ${GUNNY_FONT}`,
+      fill: trial ? (delta < 0 ? '#ff998f' : '#80ffe4') : '#fff0c3',
+      stroke: '#0b1831', lineWidth: 3, align: 'center'
     });
 
     // 2. TÁM Ô TRANG BỊ BAO QUANH NHÂN VẬT
     const slots = this.getEquipSlotsLayout(x, y, boxW);
     for (const s of slots) {
-      const eq = prof.equipped[s.slot];
-      const isSel = this.selectedSlot === s.slot;
+      const eq = equipped[s.slot];
+      const isSel = this.selectedSlot === s.slot || trial?.slot === s.slot;
       const hovered = this.isHover(s.sx, s.sy, 48, 48);
 
-      let slotBg = '#261207';
+      let slotBg = '#0a1932';
       if (isSel) slotBg = 'rgba(56, 189, 248, 0.35)';
-      else if (hovered) slotBg = '#4A2511';
+      else if (hovered) slotBg = '#254771';
       ctx.fillStyle = slotBg;
       ctx.beginPath();
       ctx.roundRect(s.sx, s.sy, 48, 48, 7);
@@ -607,7 +562,7 @@ export class InventoryUI {
           drawOutlinedText(ctx, `+${eq.enhanceLevel}`, s.sx + 45, s.sy + 13, {
             font: `800 12px ${GUNNY_NUM_FONT}`,
             fill: '#FACC15',
-            stroke: '#2B180A',
+            stroke: '#061123',
             lineWidth: 2.5,
             align: 'right'
           });
@@ -636,7 +591,7 @@ export class InventoryUI {
           });
         }
       } else {
-        ctx.strokeStyle = isSel ? '#38BDF8' : '#78350F';
+        ctx.strokeStyle = isSel ? '#38BDF8' : '#3d5c82';
         ctx.lineWidth = 1.4;
         ctx.stroke();
 
@@ -658,34 +613,30 @@ export class InventoryUI {
       }
     }
 
-    // 3. BẢNG 7 CHỈ SỐ RPG NỀN GIẤY DA KEM ẤM GUNNY
+    // So sánh trực tiếp cả bảy thuộc tính, kể cả ngọc khảm.
     const statBoxY = y + boxH + 12;
     const statBoxH = 224;
-    drawBeveledPanel(ctx, x, statBoxY, boxW, statBoxH, { theme: 'parchment', radius: 10, borderWidth: 4 });
+    drawGearPanel(ctx, x, statBoxY, boxW, statBoxH);
 
-    drawOutlinedText(ctx, 'THUỘC TÍNH NHÂN VẬT (7 CHỈ SỐ)', x + boxW / 2, statBoxY + 23, {
-      font: `800 13.5px ${GUNNY_FONT}`,
-      fill: '#FEF08A',
-      stroke: '#7C2D12',
-      lineWidth: 3,
-      align: 'center'
+    drawOutlinedText(ctx, trial ? 'THUỘC TÍNH KHI MẶC THỬ' : 'THUỘC TÍNH NHÂN VẬT', x + boxW / 2, statBoxY + 23, {
+      font: `800 14px ${GUNNY_FONT}`, fill: '#ffe3a8', stroke: '#0a1832', lineWidth: 2, align: 'center'
     });
 
     const statRows = [
-      { key: 'icon_sword', label: 'Tấn Công (ATK)', val: stats.atk, max: 600, color: '#DC2626' },
-      { key: 'icon_shield', label: 'Phòng Thủ (DEF)', val: stats.def, max: 600, color: '#0284C7' },
-      { key: 'icon_boot', label: 'Nhanh Nhẹn (AGI)', val: stats.agi, max: 600, color: '#16A34A' },
-      { key: 'icon_clover', label: 'May Mắn (LUK)', val: stats.luk, max: 600, color: '#CA8A04' },
-      { key: 'icon_fire_dmg', label: 'Sát Thương (DMG)', val: stats.dmg, max: 700, color: '#EA580C' },
-      { key: 'icon_armor', label: 'Hộ Giáp (ARM)', val: stats.arm, max: 400, color: '#7E22CE' },
-      { key: 'icon_heart', label: 'Máu Tối Đa (HP)', val: stats.hp, max: 4000, color: '#15803D' }
+      { key: 'icon_sword', label: 'Tấn Công (ATK)', val: stats.atk, diff: stats.atk - current.atk, max: 600, color: '#ff8583' },
+      { key: 'icon_shield', label: 'Phòng Thủ (DEF)', val: stats.def, diff: stats.def - current.def, max: 600, color: '#64caff' },
+      { key: 'icon_boot', label: 'Nhanh Nhẹn (AGI)', val: stats.agi, diff: stats.agi - current.agi, max: 600, color: '#48e2b0' },
+      { key: 'icon_clover', label: 'May Mắn (LUK)', val: stats.luk, diff: stats.luk - current.luk, max: 600, color: '#ffd370' },
+      { key: 'icon_fire_dmg', label: 'Sát Thương (DMG)', val: stats.dmg, diff: stats.dmg - current.dmg, max: 700, color: '#ffac6b' },
+      { key: 'icon_armor', label: 'Hộ Giáp (ARM)', val: stats.arm, diff: stats.arm - current.arm, max: 400, color: '#bf9bff' },
+      { key: 'icon_heart', label: 'Máu Tối Đa (HP)', val: stats.hp, diff: stats.hp - current.hp, max: 4000, color: '#7ce29a' }
     ];
 
     statRows.forEach((r, idx) => {
       const sy = statBoxY + 46 + idx * 24;
 
       if (idx % 2 === 0) {
-        ctx.fillStyle = 'rgba(180, 83, 9, 0.09)';
+        ctx.fillStyle = 'rgba(100, 164, 255, 0.075)';
         ctx.beginPath();
         ctx.roundRect(x + 12, sy - 14, boxW - 24, 21, 4);
         ctx.fill();
@@ -694,7 +645,7 @@ export class InventoryUI {
       this.assetManager.drawIcon(ctx, r.key, x + 16, sy - 13, 18, 18);
 
       ctx.font = `700 12.5px ${GUNNY_FONT}`;
-      ctx.fillStyle = '#451A03';
+      ctx.fillStyle = '#dceaff';
       ctx.textAlign = 'left';
       ctx.fillText(r.label, x + 40, sy);
 
@@ -702,7 +653,7 @@ export class InventoryUI {
       const sBarX = x + 195;
       const sBarW = 105;
       const sRatio = Math.min(1, r.val / r.max);
-      ctx.fillStyle = 'rgba(120, 53, 15, 0.2)';
+      ctx.fillStyle = '#061020';
       ctx.beginPath();
       ctx.roundRect(sBarX, sy - 9, sBarW, 8, 4);
       ctx.fill();
@@ -715,6 +666,11 @@ export class InventoryUI {
       ctx.fillStyle = r.color;
       ctx.textAlign = 'right';
       ctx.fillText(r.val.toLocaleString(), x + boxW - 18, sy);
+      if (r.diff) {
+        ctx.font = `800 12px ${GUNNY_NUM_FONT}`;
+        ctx.fillStyle = r.diff > 0 ? '#67fdd4' : '#ff948c';
+        ctx.fillText(`${r.diff > 0 ? '+' : ''}${r.diff}`, x + 186, sy);
+      }
     });
   }
 
@@ -730,7 +686,7 @@ export class InventoryUI {
     const prof = this.store.profile;
     const colW = 480;
 
-    // 1. THANH CHUYỂN TAB NỔI 3D
+    // Danh mục kho đồ
     const tabs: { id: 'equip' | 'gems' | 'consumables'; label: string }[] = [
       { id: 'equip', label: 'Trang Bị' },
       { id: 'gems', label: 'Châu Báu' },
@@ -741,31 +697,8 @@ export class InventoryUI {
       const tx = x + idx * 115;
       const isAct = this.activeTab === t.id;
       const hovered = this.isHover(tx, y, 110, 32);
-
-      const tGrad = ctx.createLinearGradient(tx, y, tx, y + 32);
-      if (isAct) {
-        tGrad.addColorStop(0, '#FEF08A');
-        tGrad.addColorStop(0.5, '#F59E0B');
-        tGrad.addColorStop(1, '#B45309');
-      } else {
-        tGrad.addColorStop(0, hovered ? '#6B3819' : '#4A2511');
-        tGrad.addColorStop(1, '#261207');
-      }
-      ctx.fillStyle = tGrad;
-      ctx.beginPath();
-      ctx.roundRect(tx, y, 110, 32, [8, 8, 0, 0]);
-      ctx.fill();
-      ctx.strokeStyle = isAct ? '#FEF9C3' : '#78350F';
-      ctx.lineWidth = isAct ? 2 : 1.4;
-      ctx.stroke();
-
-      drawOutlinedText(ctx, t.label, tx + 55, y + 18, {
-        font: `800 12.5px ${GUNNY_FONT}`,
-        fill: isAct ? '#FFFFFF' : '#FDE68A',
-        stroke: '#2B180A',
-        lineWidth: 2.5,
-        align: 'center',
-        baseline: 'middle'
+      drawGearButton(ctx, tx, y, 110, 30, {
+        theme: isAct ? 'gold' : 'slate', label: t.label, hovered, radius: 7, fontSize: 13
       });
     });
 
@@ -774,17 +707,15 @@ export class InventoryUI {
     drawOutlinedText(ctx, `${prof.gold.toLocaleString()} Vàng`, x + colW - 104, y + 21, {
       font: `800 15px ${GUNNY_NUM_FONT}`,
       fill: '#FDE047',
-      stroke: '#2B180A',
+      stroke: '#061123',
       lineWidth: 3
     });
 
-    // 2. KHUNG KHO ĐỒ LƯỚI 7x7 (49 Ô / Trang)
     const gridY = y + 36;
     const gridH = 340;
-    drawBeveledPanel(ctx, x, gridY, colW, gridH, { theme: 'dark_wood', radius: 10, borderWidth: 4 });
+    drawGearPanel(ctx, x, gridY, colW, gridH);
 
-    const cellSize = 42;
-    const gap = 5;
+    const cellSize = CELL;
     const gridStartX = x + 16;
     const gridStartY = gridY + 14;
 
@@ -796,20 +727,20 @@ export class InventoryUI {
     const totalPages = Math.max(1, Math.ceil(itemsToRender.length / CELLS_PER_PAGE));
     this.gridPage = Math.max(0, Math.min(totalPages - 1, this.gridPage));
 
-    for (let row = 0; row < 7; row++) {
-      for (let col = 0; col < 7; col++) {
-        const slotIdx = this.gridPage * CELLS_PER_PAGE + row * 7 + col;
-        const cx = gridStartX + col * (cellSize + gap);
-        const cy = gridStartY + row * (cellSize + gap);
+    for (let row = 0; row < ROWS; row++) {
+      for (let col = 0; col < COLUMNS; col++) {
+        const slotIdx = this.gridPage * CELLS_PER_PAGE + row * COLUMNS + col;
+        const cx = gridStartX + col * STEP_X;
+        const cy = gridStartY + row * STEP_Y;
         const item = itemsToRender[slotIdx];
         const hovered = this.isHover(cx, cy, cellSize, cellSize);
 
-        // Rãnh ô đồ gỗ sẫm
-        ctx.fillStyle = hovered ? '#3B1E0E' : '#1E0F07';
+        // Khung vật phẩm
+        ctx.fillStyle = hovered ? '#213c62' : '#0a172d';
         ctx.beginPath();
         ctx.roundRect(cx, cy, cellSize, cellSize, 6);
         ctx.fill();
-        ctx.strokeStyle = hovered ? '#FACC15' : '#5C2E14';
+        ctx.strokeStyle = hovered ? '#FACC15' : '#2c4669';
         ctx.lineWidth = hovered ? 1.8 : 1.2;
         ctx.stroke();
 
@@ -828,7 +759,7 @@ export class InventoryUI {
             drawOutlinedText(ctx, `Lv${item.level}`, cx + cellSize - 3, cy + cellSize - 3, {
               font: `800 10px ${GUNNY_NUM_FONT}`,
               fill: '#FFFFFF',
-              stroke: '#2B180A',
+              stroke: '#061123',
               lineWidth: 2,
               align: 'right'
             });
@@ -846,7 +777,7 @@ export class InventoryUI {
               drawOutlinedText(ctx, `+${item.enhanceLevel}`, cx + cellSize - 2, cy + 12, {
                 font: `800 11px ${GUNNY_NUM_FONT}`,
                 fill: '#FACC15',
-                stroke: '#2B180A',
+                stroke: '#061123',
                 lineWidth: 2.5,
                 align: 'right'
               });
@@ -855,7 +786,7 @@ export class InventoryUI {
               drawOutlinedText(ctx, 'K', cx + 4, cy + 12, {
                 font: `800 9.5px ${GUNNY_NUM_FONT}`,
                 fill: '#FCA5A5',
-                stroke: '#2B180A',
+                stroke: '#061123',
                 lineWidth: 2
               });
             }
@@ -865,7 +796,7 @@ export class InventoryUI {
             drawOutlinedText(ctx, `x${item.count}`, cx + cellSize - 2, cy + cellSize - 3, {
               font: `800 11px ${GUNNY_NUM_FONT}`,
               fill: '#FFFFFF',
-              stroke: '#2B180A',
+              stroke: '#061123',
               lineWidth: 2.5,
               align: 'right'
             });
@@ -886,7 +817,7 @@ export class InventoryUI {
       filters.forEach((f, idx) => {
         const fx = x + 14 + idx * 56;
         const active = this.equipFilter === f.id;
-        drawGlossyButton(ctx, fx, pgY, 52, 20, {
+        drawGearButton(ctx, fx, pgY, 52, 20, {
           theme: active ? 'orange' : 'slate',
           label: f.label,
           hovered: this.isHover(fx, pgY, 52, 20),
@@ -896,7 +827,7 @@ export class InventoryUI {
       });
     }
 
-    drawGlossyButton(ctx, x + 360, pgY, 26, 20, {
+    drawGearButton(ctx, x + 360, pgY, 26, 20, {
       theme: this.gridPage > 0 ? 'orange' : 'disabled',
       label: '◀',
       hovered: this.gridPage > 0 && this.isHover(x + 360, pgY, 26, 20),
@@ -906,12 +837,12 @@ export class InventoryUI {
     drawOutlinedText(ctx, `${this.gridPage + 1}/${totalPages}`, x + 402, pgY + 11, {
       font: `800 11px ${GUNNY_NUM_FONT}`,
       fill: '#FEF08A',
-      stroke: '#2B180A',
+      stroke: '#061123',
       lineWidth: 2,
       align: 'center',
       baseline: 'middle'
     });
-    drawGlossyButton(ctx, x + 418, pgY, 26, 20, {
+    drawGearButton(ctx, x + 418, pgY, 26, 20, {
       theme: this.gridPage < totalPages - 1 ? 'orange' : 'disabled',
       label: '▶',
       hovered: this.gridPage < totalPages - 1 && this.isHover(x + 418, pgY, 26, 20),
@@ -922,7 +853,7 @@ export class InventoryUI {
     drawOutlinedText(ctx, `Kho: ${itemsToRender.length} vật phẩm`, x + 350, pgY + 14, {
       font: `700 11px ${GUNNY_FONT}`,
       fill: '#FDE68A',
-      stroke: '#2B180A',
+      stroke: '#061123',
       lineWidth: 2,
       align: 'right'
     });
@@ -930,7 +861,7 @@ export class InventoryUI {
     // 3. KHUNG CHI TIẾT ITEM & NÚT THAO TÁC BÊN DƯỚI
     const detailY = gridY + gridH + 12;
     const detailH = 124;
-    drawBeveledPanel(ctx, x, detailY, colW, detailH, { theme: 'parchment', radius: 10, borderWidth: 4 });
+    drawGearPanel(ctx, x, detailY, colW, detailH, true);
 
     if (this.selectedItem) {
       const it = this.selectedItem;
@@ -940,7 +871,7 @@ export class InventoryUI {
 
       const itemQualityColor = 'quality' in it ? this.getQualityColor(it.quality) : null;
 
-      ctx.fillStyle = '#2B180A';
+      ctx.fillStyle = '#061123';
       ctx.beginPath();
       ctx.roundRect(prevX, prevY, prevSize, prevSize, 8);
       ctx.fill();
@@ -960,7 +891,7 @@ export class InventoryUI {
         drawOutlinedText(ctx, `+${(it as EquipmentItem).enhanceLevel}`, prevX + prevSize - 4, prevY + 15, {
           font: `800 13px ${GUNNY_NUM_FONT}`,
           fill: '#FACC15',
-          stroke: '#2B180A',
+          stroke: '#061123',
           lineWidth: 3,
           align: 'right'
         });
@@ -971,12 +902,10 @@ export class InventoryUI {
       if ('enhanceLevel' in it && (it as EquipmentItem).enhanceLevel > 0) {
         title += ` (+${(it as EquipmentItem).enhanceLevel})`;
       }
-      drawOutlinedText(ctx, title, textX, detailY + 28, {
-        font: `800 15px ${GUNNY_FONT}`,
-        fill: itemQualityColor ?? '#B45309',
-        stroke: '#2B180A',
-        lineWidth: 2.5
-      });
+      ctx.font = `800 15px ${GUNNY_FONT}`;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = itemQualityColor ?? '#fadd9b';
+      ctx.fillText(title, textX, detailY + 28, 264);
 
       ctx.font = `700 12px ${GUNNY_FONT}`;
       ctx.textAlign = 'left';
@@ -990,52 +919,36 @@ export class InventoryUI {
         if (eq.baseStats.def) statParts.push(`Thủ: +${eq.baseStats.def}`);
         if (eq.baseStats.agi) statParts.push(`Nhanh: +${eq.baseStats.agi}`);
         if (eq.baseStats.luk) statParts.push(`May: +${eq.baseStats.luk}`);
-        ctx.fillStyle = '#0369A1';
+        ctx.fillStyle = '#9adfff';
         ctx.fillText(statParts.slice(0, 3).join('  |  '), textX, detailY + 48);
         if (statParts.length > 3) {
-          ctx.fillStyle = '#7E22CE';
+          ctx.fillStyle = '#c8b3ff';
           ctx.fillText(statParts.slice(3).join('  |  '), textX, detailY + 66);
         }
-
-        // So sánh với trang bị đang mặc cùng slot (Compare side-by-side)
-        if (!this.selectedSlot) {
-          const equippedSame = this.store.profile.equipped[eq.slot];
-          if (equippedSame) {
-            const multNew = 1 + eq.enhanceLevel * 0.1;
-            const multOld = 1 + equippedSame.enhanceLevel * 0.1;
-            const dDmg = Math.round((eq.baseStats.dmg ?? 0) * multNew) - Math.round((equippedSame.baseStats.dmg ?? 0) * multOld);
-            const dArm = Math.round((eq.baseStats.arm ?? 0) * multNew) - Math.round((equippedSame.baseStats.arm ?? 0) * multOld);
-            const dHp = Math.round((eq.baseStats.hp ?? 0) * multNew) - Math.round((equippedSame.baseStats.hp ?? 0) * multOld);
-            const diffs: string[] = [];
-            if (dDmg !== 0) diffs.push(`${dDmg > 0 ? '+' : ''}${dDmg} DMG`);
-            if (dArm !== 0) diffs.push(`${dArm > 0 ? '+' : ''}${dArm} ARM`);
-            if (dHp !== 0) diffs.push(`${dHp > 0 ? '+' : ''}${dHp} HP`);
-            if (diffs.length > 0) {
-              ctx.font = `800 11px ${GUNNY_FONT}`;
-              ctx.fillStyle = dDmg + dArm + dHp >= 0 ? '#15803D' : '#DC2626';
-              ctx.fillText(`So sánh: ${diffs.join('  ')}`, textX, detailY + 80);
-            }
-          }
-        }
+        ctx.font = `700 11px ${GUNNY_FONT}`;
+        ctx.fillStyle = '#f8d697';
+        const open = eq.sockets.filter(s => s.isOpen);
+        const socketLabel = eq.sockets.length ? `   ·   Đã khảm ${open.filter(s => s.gem).length}/${open.length} ô mở` : '';
+        ctx.fillText((this.selectedSlot ? 'Đang dùng' : 'Mặc thử') + socketLabel, textX, detailY + 86);
       } else if ('procChance' in it) {
         const gem = it as GemItem;
-        ctx.fillStyle = '#0369A1';
+        ctx.fillStyle = '#9adfff';
         ctx.fillText(`Cấp: Lv${gem.level}  |  Tỉ lệ: ${Math.round(gem.procChance * 100)}%  |  Giá trị: +${gem.value}`, textX, detailY + 48);
       } else if ('count' in it) {
         const cons = it as ConsumableItem;
-        ctx.fillStyle = '#0369A1';
+        ctx.fillStyle = '#9adfff';
         ctx.fillText(`Số lượng sở hữu: x${cons.count}`, textX, detailY + 48);
       }
 
       ctx.font = `600 11px ${GUNNY_FONT}`;
-      ctx.fillStyle = '#78350F';
-      ctx.fillText(it.description, textX, detailY + 92);
+      ctx.fillStyle = '#b2c9e9';
+      ctx.fillText(it.description, x + 14, detailY + 105, 'enhanceLevel' in it ? 340 : 445);
 
       // Nút MẶC ĐỒ / THÁO ĐỒ + KHÓA ĐỒ + PHÂN RÃ
       const bx = x + colW - 100 - 14;
       const by = detailY + 14;
       if ('enhanceLevel' in it && !this.selectedSlot) {
-        drawGlossyButton(ctx, bx, by, 100, 32, {
+        drawGearButton(ctx, bx, by, 100, 32, {
           theme: 'green',
           label: 'MẶC ĐỒ',
           hovered: this.isHover(bx, by, 100, 32),
@@ -1043,7 +956,7 @@ export class InventoryUI {
           radius: 7
         });
       } else if (this.selectedSlot) {
-        drawGlossyButton(ctx, bx, by, 100, 32, {
+        drawGearButton(ctx, bx, by, 100, 32, {
           theme: 'red',
           label: 'THÁO ĐỒ',
           hovered: this.isHover(bx, by, 100, 32),
@@ -1053,7 +966,7 @@ export class InventoryUI {
       }
       if ('enhanceLevel' in it) {
         const eq = it as EquipmentItem;
-        drawGlossyButton(ctx, bx, by + 36, 100, 24, {
+        drawGearButton(ctx, bx, by + 36, 100, 24, {
           theme: eq.locked ? 'orange' : 'slate',
           label: eq.locked ? 'MỞ KHÓA' : 'KHÓA ĐỒ',
           hovered: this.isHover(bx, by + 36, 100, 24),
@@ -1061,7 +974,7 @@ export class InventoryUI {
           radius: 6
         });
         if (!this.selectedSlot) {
-          drawGlossyButton(ctx, bx, by + 64, 100, 24, {
+          drawGearButton(ctx, bx, by + 64, 100, 24, {
             theme: eq.locked ? 'disabled' : 'red',
             label: 'PHÂN RÃ',
             hovered: !eq.locked && this.isHover(bx, by + 64, 100, 24),
@@ -1071,17 +984,20 @@ export class InventoryUI {
         }
       }
     } else {
-      ctx.font = `700 13px ${GUNNY_FONT}`;
-      ctx.fillStyle = '#92400E';
       ctx.textAlign = 'center';
-      ctx.fillText('Chọn hoặc nhấp đúp một vật phẩm để mặc / tháo / phân rã', x + colW / 2, detailY + 66);
+      ctx.font = `800 16px ${GUNNY_FONT}`;
+      ctx.fillStyle = '#ffe5a9';
+      ctx.fillText(this.activeTab === 'equip' ? 'Chọn trang bị để mặc thử' : 'Chọn vật phẩm để xem chi tiết', x + colW / 2, detailY + 54);
+      ctx.font = `600 13px ${GUNNY_FONT}`;
+      ctx.fillStyle = '#b8d3f5';
+      ctx.fillText(this.activeTab === 'equip' ? 'Nhấp đúp để mặc hoặc tháo nhanh' : 'Mở tiệm rèn để sử dụng vật phẩm', x + colW / 2, detailY + 78);
     }
 
     if (this.feedbackText && Date.now() < this.feedbackUntil) {
       drawOutlinedText(ctx, this.feedbackText, x + colW / 2, detailY + detailH - 8, {
         font: `800 11.5px ${GUNNY_FONT}`,
-        fill: '#16A34A',
-        stroke: '#FFFBEB',
+        fill: '#9bf9e0',
+        stroke: '#0a172d',
         lineWidth: 2,
         align: 'center'
       });
@@ -1110,7 +1026,6 @@ export class InventoryUI {
       }
     }
 
-    // Check 7x7 grid
     let list: (EquipmentItem | GemItem | ConsumableItem)[] = [];
     if (this.activeTab === 'equip') list = this.getFilteredEquipment();
     else if (this.activeTab === 'gems') list = prof.inventoryGems;
@@ -1118,14 +1033,14 @@ export class InventoryUI {
 
     const gridStartX = px + 440 + 16;
     const gridStartY = py + 52 + 36 + 14;
-    for (let row = 0; row < 7; row++) {
-      for (let col = 0; col < 7; col++) {
-        const idx = this.gridPage * CELLS_PER_PAGE + row * 7 + col;
+    for (let row = 0; row < ROWS; row++) {
+      for (let col = 0; col < COLUMNS; col++) {
+        const idx = this.gridPage * CELLS_PER_PAGE + row * COLUMNS + col;
         const item = list[idx];
         if (!item) continue;
-        const cx = gridStartX + col * 47;
-        const cy = gridStartY + row * 47;
-        if (this.isHover(cx, cy, 42, 42)) {
+        const cx = gridStartX + col * STEP_X;
+        const cy = gridStartY + row * STEP_Y;
+        if (this.isHover(cx, cy, CELL, CELL)) {
           drawTooltip(ctx, this.hoverX, this.hoverY, item.name, [item.description], VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
           return;
         }
@@ -1136,13 +1051,13 @@ export class InventoryUI {
   private getQualityColor(quality: string): string {
     switch (quality) {
       case 'uncommon':
-        return '#16A34A';
+        return '#60e9b5';
       case 'rare':
-        return '#0284C7';
+        return '#62ceff';
       case 'epic':
-        return '#9333EA';
+        return '#c495ff';
       case 'legendary':
-        return '#F59E0B';
+        return '#ffbd56';
       default:
         return '#E2E8F0';
     }
@@ -1157,6 +1072,8 @@ export class InventoryUI {
     const closeX = px + pw - 42;
     const closeY = py + 12;
     if (screenX >= closeX && screenX <= closeX + 30 && screenY >= closeY && screenY <= closeY + 30) {
+      this.selectedItem = null;
+      this.selectedSlot = null;
       return false;
     }
 
@@ -1193,7 +1110,6 @@ export class InventoryUI {
       }
     }
 
-    // Click phân trang & lọc kho đồ 7x7
     const pgY = py + 52 + 36 + 340 - 28;
     if (this.activeTab === 'equip') {
       const filters: ('all' | 'weapon' | 'armor' | 'accessory')[] = ['all', 'weapon', 'armor', 'accessory'];
@@ -1202,6 +1118,8 @@ export class InventoryUI {
         if (isPointInRect(screenX, screenY, fx, pgY, 52, 20)) {
           this.equipFilter = filters[idx];
           this.gridPage = 0;
+          this.selectedSlot = null;
+          this.selectedItem = null;
           return true;
         }
       }
@@ -1224,16 +1142,15 @@ export class InventoryUI {
 
     const gridStartX = px + 440 + 16;
     const gridStartY = py + 52 + 36 + 14;
-    const cellSize = 42;
-    const gap = 5;
+    const cellSize = CELL;
 
-    for (let row = 0; row < 7; row++) {
-      for (let col = 0; col < 7; col++) {
-        const cx = gridStartX + col * (cellSize + gap);
-        const cy = gridStartY + row * (cellSize + gap);
+    for (let row = 0; row < ROWS; row++) {
+      for (let col = 0; col < COLUMNS; col++) {
+        const cx = gridStartX + col * STEP_X;
+        const cy = gridStartY + row * STEP_Y;
 
         if (screenX >= cx && screenX <= cx + cellSize && screenY >= cy && screenY <= cy + cellSize) {
-          const idx = this.gridPage * CELLS_PER_PAGE + row * 7 + col;
+          const idx = this.gridPage * CELLS_PER_PAGE + row * COLUMNS + col;
           let list: (EquipmentItem | GemItem | ConsumableItem)[] = [];
           if (this.activeTab === 'equip') list = this.getFilteredEquipment();
           else if (this.activeTab === 'gems') list = this.store.profile.inventoryGems;

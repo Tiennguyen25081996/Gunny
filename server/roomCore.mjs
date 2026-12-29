@@ -195,7 +195,7 @@ export class RoomManager {
       type: 'welcome',
       playerId,
       location,
-      ...(acc ? { accountId: acc.accountId, gold: acc.gold } : {}),
+      ...(acc ? { accountId: acc.accountId, gold: acc.gold, walletVersion: acc.walletVersion ?? 0 } : {}),
       onlineCount: this.clients.size,
       rooms: this.listRooms()
     });
@@ -209,6 +209,12 @@ export class RoomManager {
       if (acc) return acc.gold;
     }
     return Number.isFinite(fallbackGold) ? fallbackGold : 0;
+  }
+
+  walletSnapshot(playerId) {
+    const account = this.authStore?.getAccountById(playerId);
+    if (!account) return {};
+    return { accountId: playerId, gold: account.gold, walletVersion: account.walletVersion ?? 0 };
   }
 
   applyServerGoldDelta(playerId, delta) {
@@ -291,9 +297,11 @@ export class RoomManager {
       level: Math.max(1, Math.min(99, Number(raw?.level) || 1)),
       weaponId,
       enhanceLevel: Math.max(0, Math.min(12, Number(raw?.enhanceLevel) || 0)),
-      hatStyle: raw?.hatStyle,
-      clothStyle: raw?.clothStyle,
-      wingStyle: raw?.wingStyle,
+      hatStyle: ['knight', 'royal', 'tyrant'].includes(raw?.hatStyle) ? raw.hatStyle : undefined,
+      clothStyle: ['dragon', 'mage'].includes(raw?.clothStyle) ? raw.clothStyle : undefined,
+      wingStyle: ['demon', 'angel', 'phoenix'].includes(raw?.wingStyle) ? raw.wingStyle : undefined,
+      weaponSkin: (weaponId === 'bazooka' && raw?.weaponSkin === 'wp_golden_chicken') ||
+        (weaponId === 'boomerang' && raw?.weaponSkin === 'wp_storm_boomerang') ? raw.weaponSkin : undefined,
       preferredTeam: raw?.preferredTeam === 2 ? 2 : 1,
       timeZone,
       location,
@@ -447,6 +455,7 @@ export class RoomManager {
             type: 'room_left',
             forfeitLose: true,
             penaltyGold,
+            ...this.walletSnapshot(playerId),
             message: `Bạn đã thoát trận giữa chừng! Bị xử THUA và trừ ${penaltyGold} Vàng.`
           }
         : { type: 'room_left' }
@@ -539,6 +548,10 @@ export class RoomManager {
             slot.level = client.profile.level;
             slot.weaponId = client.profile.weaponId;
             slot.enhanceLevel = client.profile.enhanceLevel;
+            slot.hatStyle = client.profile.hatStyle;
+            slot.clothStyle = client.profile.clothStyle;
+            slot.wingStyle = client.profile.wingStyle;
+            slot.weaponSkin = client.profile.weaponSkin;
             slot.preferredTeam = client.profile.preferredTeam;
             slot.location = client.profile.location;
             slot.stats = { ...client.profile.stats };
@@ -802,7 +815,7 @@ export class RoomManager {
       this.sendTo(p.id, {
         type: 'tlmn_room_state',
         room: this.buildTLMNClientSnapshot(room, p.id),
-        ...(typeof delta === 'number' && delta !== 0 ? { goldDelta: delta } : {})
+        ...(typeof delta === 'number' && delta !== 0 ? { goldDelta: delta, ...this.walletSnapshot(p.id) } : {})
       });
     }
   }
@@ -929,6 +942,7 @@ export class RoomManager {
             type: 'tlmn_left',
             forfeitLose: true,
             penaltyGold,
+            ...this.walletSnapshot(playerId),
             message: `Bạn đã thoát giữa ván! Bị xử THUA và trừ ${penaltyGold.toLocaleString()} Vàng.`
           }
         : { type: 'tlmn_left' }

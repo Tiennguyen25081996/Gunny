@@ -1,4 +1,5 @@
 import { GamePhase, ItemId, ProjectileType } from '../types/game';
+import { appearance } from '../data/equipmentVisuals';
 import {
   VIEWPORT_WIDTH,
   VIEWPORT_HEIGHT,
@@ -28,8 +29,10 @@ import { BlacksmithUI } from '../ui/BlacksmithUI';
 import { ShopUI } from '../ui/ShopUI';
 import { SettingsUI } from '../ui/SettingsUI';
 import { TreasureUI } from '../ui/TreasureUI';
-import { CardGameUI } from '../ui/CardGameUI';
-import { FarmUI } from '../ui/FarmUI';
+import { getArt } from '../ui/SceneArt';
+import { BattleScenery } from '../ui/BattleScenery';
+import type { CardGameUI } from '../ui/CardGameUI';
+import type { FarmUI } from '../ui/FarmUI';
 import { RoomLobbyUI } from '../ui/RoomLobbyUI';
 import { RoomClient } from '../network/RoomClient';
 import { AuthClient } from '../network/AuthClient';
@@ -60,8 +63,10 @@ export class GameEngine {
   private shopUI: ShopUI;
   private settingsUI: SettingsUI;
   private treasureUI: TreasureUI;
-  private cardGameUI: CardGameUI;
-  private farmUI: FarmUI;
+  private readonly scenery = new BattleScenery();
+  private cardGameUI?: CardGameUI;
+  private farmUI?: FarmUI;
+  private loadingGame?: { target: 'farm' | 'card_game' };
   private roomClient: RoomClient;
   private roomLobbyUI: RoomLobbyUI;
 
@@ -149,6 +154,7 @@ export class GameEngine {
     this.ctx = ctx;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+    getArt('earth');
     this.terrain = new Terrain(MAP_WIDTH, MAP_HEIGHT);
     this.camera = new Camera();
     this.soundManager = new SoundManager();
@@ -179,13 +185,14 @@ export class GameEngine {
     this.loginUI = new LoginUI();
     this.loginUI.onRequestNameModal = () => this.openRenameModal();
     this.loginUI.onLoginSuccess = (_team, weaponId) => {
-      this.lobbyUI.config.weaponId = weaponId;
+      this.lobbyUI.config.weaponId = this.playerStore.profile.equipped.weapon?.weaponId ?? weaponId;
       this.phase = 'lobby';
       this.soundManager.startLobbyMusic();
       this.roomClient.syncProfile();
       this.syncDomAccessibility();
     };
     if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => void AuthClient.resumeFarmSync());
       const params = new URLSearchParams(window.location.search);
       const oauthCode = params.get('oauth_code');
       const authError = params.get('auth_error');
@@ -228,10 +235,6 @@ export class GameEngine {
     this.settingsUI.syncSoundVolumes();
     this.treasureUI = new TreasureUI(this.soundManager);
     this.roomClient = new RoomClient();
-    this.cardGameUI = new CardGameUI(this.soundManager, this.roomClient);
-    this.farmUI = new FarmUI(this.soundManager, (delta) => {
-      void AuthClient.syncFarmGoldDelta(delta);
-    });
     this.roomLobbyUI = new RoomLobbyUI(this.roomClient);
     this.setupRoomCallbacks();
     this.turnManager = new TurnManager([]);
@@ -454,6 +457,7 @@ export class GameEngine {
       c.hatStyle = p.hatStyle;
       c.clothStyle = p.clothStyle;
       c.wingStyle = p.wingStyle;
+      c.weaponSkin = p.weaponSkin;
       c.stats = p.stats;
       c.hp = p.stats.hp;
       c.maxHp = p.stats.hp;
@@ -930,9 +934,7 @@ export class GameEngine {
     const equippedWeapon = this.playerStore.profile.equipped.weapon;
     const weaponId = equippedWeapon?.weaponId ?? cfg.weaponId;
     const enhanceLevel = equippedWeapon?.enhanceLevel ?? 0;
-    const hatStyle = this.playerStore.profile.equipped.hat?.cosmeticStyle;
-    const clothStyle = this.playerStore.profile.equipped.cloth?.cosmeticStyle;
-    const wingStyle = this.playerStore.profile.equipped.wing?.cosmeticStyle;
+    const outfit = appearance(this.playerStore.profile.equipped);
 
     this.matchRng = new SeededRNG(Date.now());
     this.replayLog = [];
@@ -942,9 +944,7 @@ export class GameEngine {
     if (cfg.mode === 'ai_2v2') {
       const p1 = new Character('p1', this.playerStore.profile.name, 1, '#ef4444', 350, weaponId, this.terrain);
       p1.enhanceLevel = enhanceLevel;
-      p1.hatStyle = hatStyle;
-      p1.clothStyle = clothStyle;
-      p1.wingStyle = wingStyle;
+      Object.assign(p1, outfit);
       p1.stats = playerStats;
       p1.hp = playerStats.hp;
       p1.maxHp = playerStats.hp;
@@ -964,9 +964,7 @@ export class GameEngine {
     } else if (cfg.mode === 'pve_boss') {
       const p1 = new Character('p1', this.playerStore.profile.name, 1, '#ef4444', 340, weaponId, this.terrain);
       p1.enhanceLevel = enhanceLevel;
-      p1.hatStyle = hatStyle;
-      p1.clothStyle = clothStyle;
-      p1.wingStyle = wingStyle;
+      Object.assign(p1, outfit);
       p1.stats = playerStats;
       p1.hp = playerStats.hp;
       p1.maxHp = playerStats.hp;
@@ -995,9 +993,7 @@ export class GameEngine {
     } else {
       const p1 = new Character('p1', this.playerStore.profile.name, 1, '#ef4444', 400, weaponId, this.terrain);
       p1.enhanceLevel = enhanceLevel;
-      p1.hatStyle = hatStyle;
-      p1.clothStyle = clothStyle;
-      p1.wingStyle = wingStyle;
+      Object.assign(p1, outfit);
       p1.stats = playerStats;
       p1.hp = playerStats.hp;
       p1.maxHp = playerStats.hp;
@@ -1055,11 +1051,42 @@ export class GameEngine {
     this.syncDomAccessibility();
   }
 
+  private async openMinigame(target: 'farm' | 'card_game'): Promise<void> {
+    const previous = this.phase;
+    const request = { target };
+    this.loadingGame = request;
+    try {
+      if (target === 'farm' && !this.farmUI) {
+        const { FarmUI } = await import('../ui/FarmUI');
+        this.farmUI ??= new FarmUI(this.soundManager, (delta, exp) => {
+          void AuthClient.syncFarmGoldDelta(delta, exp);
+        });
+      }
+      if (target === 'card_game' && !this.cardGameUI) {
+        const { CardGameUI } = await import('../ui/CardGameUI');
+        this.cardGameUI ??= new CardGameUI(this.soundManager, this.roomClient);
+      }
+      if (this.loadingGame !== request || this.phase !== previous) return;
+      if (target === 'card_game') {
+        this.roomClient.connect();
+        this.roomClient.tlmnListRooms();
+      }
+      this.phase = target;
+    } catch {
+      if (this.loadingGame !== request) return;
+      this.levelUpBannerText = 'Không tải được trò chơi. Hãy thử lại.';
+      this.levelUpBannerTimer = 4;
+    } finally {
+      if (this.loadingGame === request) this.loadingGame = undefined;
+    }
+  }
+
   private setupEventListeners(): void {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
 
     this.canvas.addEventListener('pointerdown', (e) => {
+      if (this.loadingGame) return;
       const rect = this.canvas.getBoundingClientRect();
       const scaleX = rect.width > 0 ? VIEWPORT_WIDTH / rect.width : 1;
       const scaleY = rect.height > 0 ? VIEWPORT_HEIGHT / rect.height : 1;
@@ -1077,6 +1104,7 @@ export class GameEngine {
       if (this.phase === 'inventory') {
         this.soundManager.playClick();
         const stillOpen = this.inventoryUI.handleClick(sx, sy);
+        this.lobbyUI.config.weaponId = this.playerStore.profile.equipped.weapon?.weaponId ?? 'bazooka';
         if (!stillOpen) {
           this.phase = 'lobby';
           this.soundManager.startLobbyMusic();
@@ -1129,7 +1157,7 @@ export class GameEngine {
       }
 
       // Xử lý click trong Sòng Bài Vua Gà
-      if (this.phase === 'card_game') {
+      if (this.phase === 'card_game' && this.cardGameUI) {
         this.soundManager.playClick();
         const stillOpen = this.cardGameUI.handleClick(sx, sy);
         if (!stillOpen) {
@@ -1140,7 +1168,7 @@ export class GameEngine {
       }
 
       // Nông Trại: 1 ngón kéo camera, 2 ngón pinch zoom trong khung 3D; chuột phải/Shift xoay 3D.
-      if (this.phase === 'farm') {
+      if (this.phase === 'farm' && this.farmUI) {
         if (e.pointerType === 'touch') {
           const allowTouchTrack =
             this.farmTouchPointers.size === 0
@@ -1213,12 +1241,10 @@ export class GameEngine {
           this.phase = 'treasure';
         } else if (action === 'card_game') {
           this.soundManager.playClick();
-          this.phase = 'card_game';
-          this.roomClient.connect();
-          this.roomClient.tlmnListRooms();
+          void this.openMinigame('card_game');
         } else if (action === 'farm') {
           this.soundManager.playClick();
-          this.phase = 'farm';
+          void this.openMinigame('farm');
         } else if (action === 'online_room') {
           this.soundManager.playClick();
           this.phase = 'online_room';
@@ -1370,13 +1396,13 @@ export class GameEngine {
       this.shopUI.setHover(sx, sy);
       this.settingsUI.setHover(sx, sy);
       this.treasureUI.setHover(sx, sy);
-      this.cardGameUI.setHover(sx, sy);
-      this.farmUI.setHover(sx, sy);
+      if (this.phase === 'card_game') this.cardGameUI?.setHover(sx, sy);
+      if (this.phase === 'farm') this.farmUI?.setHover(sx, sy);
       this.hudRenderer.setHover(sx, sy);
       this.mobileHudRenderer.setHover(sx, sy);
 
       const isMob = this.isMobileUI();
-      if (this.phase === 'farm') {
+      if (this.phase === 'farm' && this.farmUI) {
         if (e.pointerType === 'touch' && this.farmTouchPointers.has(e.pointerId)) {
           this.farmTouchPointers.set(e.pointerId, { x: sx, y: sy });
         }
@@ -1419,9 +1445,9 @@ export class GameEngine {
         pointer = this.settingsUI.isPointInteractive(sx, sy);
       } else if (this.phase === 'treasure') {
         pointer = this.treasureUI.isPointInteractive(sx, sy);
-      } else if (this.phase === 'card_game') {
+      } else if (this.phase === 'card_game' && this.cardGameUI) {
         pointer = this.cardGameUI.isPointInteractive(sx, sy);
-      } else if (this.phase === 'farm') {
+      } else if (this.phase === 'farm' && this.farmUI) {
         pointer = this.farmUI.isPointInteractive(sx, sy);
       } else if (this.phase === 'online_room') {
         pointer = this.roomLobbyUI.isPointInteractive(sx, sy);
@@ -1434,7 +1460,7 @@ export class GameEngine {
     });
 
     this.canvas.addEventListener('contextmenu', (e) => {
-      if (this.phase === 'farm') {
+      if (this.phase === 'farm' && this.farmUI) {
         e.preventDefault();
       }
     });
@@ -1442,7 +1468,7 @@ export class GameEngine {
     this.canvas.addEventListener(
       'wheel',
       (e) => {
-        if (this.phase !== 'farm') return;
+        if (this.phase !== 'farm' || !this.farmUI) return;
         const rect = this.canvas.getBoundingClientRect();
         const scaleX = rect.width > 0 ? VIEWPORT_WIDTH / rect.width : 1;
         const scaleY = rect.height > 0 ? VIEWPORT_HEIGHT / rect.height : 1;
@@ -1461,7 +1487,7 @@ export class GameEngine {
       if (this.farmTouchPointers.size < 2) {
         this.farmPinchDistance = 0;
       }
-      if (this.farmTouchPointers.size === 1 && this.phase === 'farm' && this.farmWasPinching) {
+      if (this.farmTouchPointers.size === 1 && this.phase === 'farm' && this.farmUI && this.farmWasPinching) {
         const [remaining] = this.farmTouchPointers.values();
         this.farmUI.startDrag(remaining.x, remaining.y, 'pan');
       }
@@ -1476,7 +1502,7 @@ export class GameEngine {
     window.addEventListener('pointerup', (e) => {
       const wasPinching = this.farmWasPinching;
       releaseFarmTouchPointer(e);
-      if (this.phase === 'farm' && (e.pointerType !== 'touch' || this.farmTouchPointers.size === 0)) {
+      if (this.phase === 'farm' && this.farmUI && (e.pointerType !== 'touch' || this.farmTouchPointers.size === 0)) {
         const dragState = this.farmUI.endDrag();
         if (!wasPinching && dragState.started && !dragState.moved && e.button === 0) {
           const rect = this.canvas.getBoundingClientRect();
@@ -1509,6 +1535,10 @@ export class GameEngine {
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
+    if (this.loadingGame) {
+      if (e.code === 'Escape') this.loadingGame = undefined;
+      return;
+    }
     // Bỏ qua phím tắt game khi người chơi đang nhập trong input modal (đổi tên / auth / phòng)
     if (typeof document !== 'undefined' && document.activeElement?.tagName === 'INPUT') {
       if (e.code === 'Escape') {
@@ -1549,10 +1579,10 @@ export class GameEngine {
         this.phase = 'treasure';
       } else if (e.code === 'KeyJ') {
         this.soundManager.playClick();
-        this.phase = 'card_game';
+        void this.openMinigame('card_game');
       } else if (e.code === 'KeyF') {
         this.soundManager.playClick();
-        this.phase = 'farm';
+        void this.openMinigame('farm');
       } else if (e.code === 'KeyM') {
         this.soundManager.playClick();
         this.phase = 'online_room';
@@ -1593,11 +1623,13 @@ export class GameEngine {
         this.phase = this.phase === 'treasure' ? 'lobby' : 'treasure';
       } else if (e.code === 'KeyJ') {
         this.soundManager.playClick();
-        this.phase = this.phase === 'card_game' ? 'lobby' : 'card_game';
+        if (this.phase === 'card_game') this.phase = 'lobby';
+        else void this.openMinigame('card_game');
       } else if (e.code === 'KeyF') {
         this.soundManager.playClick();
-        this.phase = this.phase === 'farm' ? 'lobby' : 'farm';
-      } else if (e.code === 'Space' && this.phase === 'farm') {
+        if (this.phase === 'farm') this.phase = 'lobby';
+        else void this.openMinigame('farm');
+      } else if (e.code === 'Space' && this.phase === 'farm' && this.farmUI) {
         this.farmUI.handleFishingTrigger();
       } else if (e.code === 'KeyM') {
         this.soundManager.playClick();
@@ -1923,6 +1955,16 @@ export class GameEngine {
 
     this.update(dt);
     this.render();
+    if (this.loadingGame) {
+      this.ctx.save();
+      this.ctx.fillStyle = 'rgba(22, 12, 30, 0.7)';
+      this.ctx.fillRect(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+      this.ctx.fillStyle = '#FFF3B0';
+      this.ctx.font = 'bold 24px ' + GUNNY_FONT;
+      this.ctx.textAlign = 'center';
+      this.ctx.fillText(this.loadingGame.target === 'farm' ? 'Đang tải nông trại…' : 'Đang tải bàn bài…', VIEWPORT_WIDTH / 2, VIEWPORT_HEIGHT / 2);
+      this.ctx.restore();
+    }
 
     requestAnimationFrame(this.loop);
   };
@@ -1931,11 +1973,11 @@ export class GameEngine {
     if (this.levelUpBannerTimer > 0) {
       this.levelUpBannerTimer = Math.max(0, this.levelUpBannerTimer - dt);
     }
-    if (this.phase === 'card_game') {
+    if (this.phase === 'card_game' && this.cardGameUI) {
       this.cardGameUI.tick(dt);
       return;
     }
-    if (this.phase === 'farm') {
+    if (this.phase === 'farm' && this.farmUI) {
       const panSpeed = 320 * dt;
       if (this.keysDown.has('ArrowLeft') || this.keysDown.has('KeyA')) {
         this.farmUI.farm3d.panByScreenDelta(panSpeed, 0);
@@ -2308,13 +2350,13 @@ export class GameEngine {
       return;
     }
 
-    if (this.phase === 'card_game') {
+    if (this.phase === 'card_game' && this.cardGameUI) {
       this.cardGameUI.render(ctx);
       this.renderLevelUpToast(ctx);
       return;
     }
 
-    if (this.phase === 'farm') {
+    if (this.phase === 'farm' && this.farmUI) {
       this.farmUI.render(ctx);
       this.renderLevelUpToast(ctx);
       return;
@@ -2339,9 +2381,9 @@ export class GameEngine {
     const shake = settings.screenShake ? this.camera.getShakeOffset() : { x: 0, y: 0 };
     ctx.translate(-this.camera.x + shake.x, -this.camera.y + shake.y);
 
-    this.renderMapBackground(ctx, this.lobbyUI.config.mapId);
+    this.scenery.renderMapBackground(ctx, this.lobbyUI.config.mapId);
     if (settings.ambientWind) {
-      this.renderAmbientWind(ctx);
+      this.scenery.renderAmbientWind(ctx, this.turnManager.wind);
     }
     this.terrain.getContext();
     ctx.drawImage(this.terrain.getCanvas(), 0, 0);
@@ -2381,7 +2423,7 @@ export class GameEngine {
     }
 
     // Vẽ biển nước / vực sâu tử thần ở đáy bản đồ (Water / Abyss Hazard)
-    this.renderBottomHazard(ctx, this.lobbyUI.config.mapId);
+    this.scenery.renderBottomHazard(ctx, this.lobbyUI.config.mapId);
 
     ctx.restore();
 
@@ -2550,222 +2592,6 @@ export class GameEngine {
         ctx.fill();
       }
       ctx.restore();
-    }
-  }
-
-  private renderAmbientWind(ctx: CanvasRenderingContext2D): void {
-    const wind = this.turnManager.wind;
-    if (wind.speed <= 0.1) return;
-
-    ctx.save();
-    const now = Date.now();
-    const speedPx = (45 + wind.speed * 55) * wind.direction;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-    ctx.lineWidth = 1.6;
-    ctx.lineCap = 'round';
-
-    for (let i = 0; i < 14; i++) {
-      const seedX = (i * 157) % MAP_WIDTH;
-      const y = 70 + ((i * 53) % 440);
-      const rawX = (seedX + (now / 1000) * speedPx) % MAP_WIDTH;
-      const x = rawX < 0 ? rawX + MAP_WIDTH : rawX;
-      const len = (18 + wind.speed * 6) * wind.direction;
-
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.quadraticCurveTo(x + len * 0.5, y - 3, x + len, y + 1);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  private renderMapBackground(ctx: CanvasRenderingContext2D, mapId: string): void {
-    const now = Date.now();
-    if (mapId === 'chicken_island') {
-      // 1. ĐẢO GÀ: Trời xanh trong vắt, mặt trời tỏa nắng, mây bồng bềnh & đảo lơ lửng phía xa
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, MAP_HEIGHT);
-      skyGrad.addColorStop(0, '#0284c7');
-      skyGrad.addColorStop(0.55, '#38bdf8');
-      skyGrad.addColorStop(1, '#bae6fd');
-      ctx.fillStyle = skyGrad;
-      ctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
-
-      // Mặt trời & tia nắng Đảo Gà
-      const sunGrad = ctx.createRadialGradient(300, 120, 20, 300, 120, 140);
-      sunGrad.addColorStop(0, 'rgba(254, 249, 195, 0.9)');
-      sunGrad.addColorStop(0.35, 'rgba(253, 224, 71, 0.4)');
-      sunGrad.addColorStop(1, 'rgba(253, 224, 71, 0)');
-      ctx.fillStyle = sunGrad;
-      ctx.beginPath();
-      ctx.arc(300, 120, 140, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Đảo đá lơ lửng phía xa có đỉnh cỏ xanh
-      const drawFloatingIsland = (ix: number, iy: number, rx: number, ry: number) => {
-        ctx.fillStyle = 'rgba(14, 116, 144, 0.32)';
-        ctx.beginPath();
-        ctx.ellipse(ix, iy, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(34, 197, 94, 0.38)';
-        ctx.beginPath();
-        ctx.ellipse(ix, iy - ry * 0.45, rx * 0.88, ry * 0.35, 0, 0, Math.PI * 2);
-        ctx.fill();
-      };
-      drawFloatingIsland(550, 320, 180, 48);
-      drawFloatingIsland(1450, 280, 160, 44);
-
-      // Mây trôi nhẹ theo gió
-      const drift = (now / 45) % MAP_WIDTH;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
-      this.drawCloud(ctx, (320 + drift) % (MAP_WIDTH + 180) - 90, 150, 60);
-      this.drawCloud(ctx, (1150 + drift * 0.7) % (MAP_WIDTH + 180) - 90, 180, 75);
-      this.drawCloud(ctx, (1750 + drift * 0.5) % (MAP_WIDTH + 180) - 90, 140, 55);
-    } else if (mapId === 'ancient_castle') {
-      // 2. LÂU ĐÀI CỔ: Trời đêm Gothic tím thẫm, sao lấp lánh, Trăng tròn & tháp lâu đài
-      const nightGrad = ctx.createLinearGradient(0, 0, 0, MAP_HEIGHT);
-      nightGrad.addColorStop(0, '#090d16');
-      nightGrad.addColorStop(0.5, '#1e1b4b');
-      nightGrad.addColorStop(1, '#312e81');
-      ctx.fillStyle = nightGrad;
-      ctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
-
-      // Sao đêm lấp lánh
-      for (let s = 0; s < 35; s++) {
-        const sx = (s * 197) % MAP_WIDTH;
-        const sy = 35 + ((s * 89) % 340);
-        const tw = 0.35 + 0.65 * Math.abs(Math.sin(now / 600 + s));
-        ctx.fillStyle = `rgba(254, 249, 195, ${tw})`;
-        ctx.beginPath();
-        ctx.arc(sx, sy, (s % 2) + 1, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      const moonX = 1450;
-      const moonY = 160;
-      const moonHalo = ctx.createRadialGradient(moonX, moonY, 30, moonX, moonY, 120);
-      moonHalo.addColorStop(0, 'rgba(254, 240, 138, 0.5)');
-      moonHalo.addColorStop(0.6, 'rgba(250, 204, 21, 0.16)');
-      moonHalo.addColorStop(1, 'rgba(250, 204, 21, 0)');
-      ctx.fillStyle = moonHalo;
-      ctx.beginPath();
-      ctx.arc(moonX, moonY, 120, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(moonX, moonY, 65, 0, Math.PI * 2);
-      ctx.fillStyle = '#FEF08A';
-      ctx.fill();
-
-      // Bóng tháp lâu đài Gothic phía xa có cửa sổ sáng vàng
-      const drawSpire = (sx: number, topY: number, tipY: number) => {
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.68)';
-        ctx.beginPath();
-        ctx.moveTo(sx, MAP_HEIGHT);
-        ctx.lineTo(sx, topY);
-        ctx.lineTo(sx + 30, tipY);
-        ctx.lineTo(sx + 60, topY);
-        ctx.lineTo(sx + 60, MAP_HEIGHT);
-        ctx.fill();
-
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.45)';
-        ctx.fillRect(sx + 23, topY + 25, 14, 22);
-      };
-      drawSpire(350, 360, 285);
-      drawSpire(750, 380, 305);
-      drawSpire(1180, 350, 270);
-    } else {
-      // 3. HẺM NÚI GIÓ: Hoàng hôn sa mạc đỏ rực, Mặt trời lặn & núi Canyon nhiều tầng
-      const sunsetGrad = ctx.createLinearGradient(0, 0, 0, MAP_HEIGHT);
-      sunsetGrad.addColorStop(0, '#9a3412');
-      sunsetGrad.addColorStop(0.4, '#ea580c');
-      sunsetGrad.addColorStop(0.75, '#f59e0b');
-      sunsetGrad.addColorStop(1, '#fef08a');
-      ctx.fillStyle = sunsetGrad;
-      ctx.fillRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
-
-      const sunX = 850;
-      const sunY = 360;
-      const sunHalo = ctx.createRadialGradient(sunX, sunY, 30, sunX, sunY, 150);
-      sunHalo.addColorStop(0, 'rgba(254, 240, 138, 0.65)');
-      sunHalo.addColorStop(0.5, 'rgba(249, 115, 22, 0.3)');
-      sunHalo.addColorStop(1, 'rgba(249, 115, 22, 0)');
-      ctx.fillStyle = sunHalo;
-      ctx.beginPath();
-      ctx.arc(sunX, sunY, 150, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(sunX, sunY, 80, 0, Math.PI * 2);
-      ctx.fillStyle = '#FEF08A';
-      ctx.fill();
-
-      ctx.fillStyle = 'rgba(120, 53, 15, 0.28)';
-      ctx.beginPath();
-      ctx.moveTo(0, MAP_HEIGHT);
-      ctx.lineTo(0, 440);
-      ctx.quadraticCurveTo(500, 340, 1000, 430);
-      ctx.quadraticCurveTo(1500, 360, MAP_WIDTH, 430);
-      ctx.lineTo(MAP_WIDTH, MAP_HEIGHT);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = 'rgba(120, 53, 15, 0.42)';
-      ctx.beginPath();
-      ctx.moveTo(0, MAP_HEIGHT);
-      ctx.lineTo(0, 500);
-      ctx.quadraticCurveTo(450, 400, 900, 470);
-      ctx.quadraticCurveTo(1450, 410, MAP_WIDTH, 480);
-      ctx.lineTo(MAP_WIDTH, MAP_HEIGHT);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
-
-  private drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-    ctx.beginPath();
-    ctx.arc(x - r * 0.7, y + r * 0.1, r * 0.6, 0, Math.PI * 2);
-    ctx.arc(x, y, r * 0.85, 0, Math.PI * 2);
-    ctx.arc(x + r * 0.8, y + r * 0.1, r * 0.65, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  /**
-   * Biển nước / Vực sâu tử thần ở đáy bản đồ (Water Hazard Zone)
-   */
-  private renderBottomHazard(ctx: CanvasRenderingContext2D, mapId: string): void {
-    const hazardY = MAP_HEIGHT - 55;
-    const waveOffset = Math.sin(Date.now() / 250) * 8;
-
-    if (mapId === 'chicken_island') {
-      // Biển xanh sóng bọt trắng
-      const oceanGrad = ctx.createLinearGradient(0, hazardY, 0, MAP_HEIGHT);
-      oceanGrad.addColorStop(0, 'rgba(56, 189, 248, 0.75)');
-      oceanGrad.addColorStop(0.3, '#0284c7');
-      oceanGrad.addColorStop(1, '#0c4a6e');
-      ctx.fillStyle = oceanGrad;
-
-      ctx.beginPath();
-      ctx.moveTo(0, MAP_HEIGHT);
-      ctx.lineTo(0, hazardY + waveOffset);
-      for (let x = 0; x <= MAP_WIDTH; x += 80) {
-        ctx.quadraticCurveTo(x + 40, hazardY + waveOffset - 12, x + 80, hazardY + waveOffset);
-      }
-      ctx.lineTo(MAP_WIDTH, MAP_HEIGHT);
-      ctx.closePath();
-      ctx.fill();
-
-      // Bọt sóng trắng
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-    } else {
-      // Khói sương vực sâu đen huyền bí
-      const abyssGrad = ctx.createLinearGradient(0, hazardY, 0, MAP_HEIGHT);
-      abyssGrad.addColorStop(0, 'rgba(15, 23, 42, 0)');
-      abyssGrad.addColorStop(0.5, 'rgba(15, 23, 42, 0.85)');
-      abyssGrad.addColorStop(1, '#020617');
-      ctx.fillStyle = abyssGrad;
-      ctx.fillRect(0, hazardY, MAP_WIDTH, 55);
     }
   }
 }

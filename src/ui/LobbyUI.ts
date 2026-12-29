@@ -1,3 +1,6 @@
+import { drawScene, getArt } from './SceneArt';
+import { drawStage } from './GearTheme';
+import { equipmentIcon, previewOutfit } from '../data/equipmentVisuals';
 import { GameMode, MapId, WeaponId, AIDifficulty } from '../types/game';
 import { WEAPONS_DATA } from '../data/weapons';
 import { GEMS_CATALOG } from '../data/gemsData';
@@ -137,7 +140,9 @@ export class LobbyUI {
     ctx.save();
 
     // 1. NỀN QUẢNG TRƯỜNG GUNNY PC BAN NGÀY (Sunny Plaza Backdrop)
-    this.renderPlazaBackground(ctx, width, height);
+    if (!drawScene(ctx, 'chicken_island', width, height)) {
+      this.renderPlazaBackground(ctx, width, height);
+    }
 
     const stats = this.store.calculateStats();
     const prof = this.store.profile;
@@ -240,7 +245,7 @@ export class LobbyUI {
 
     // Logo Ruy-băng Vàng Đỏ Gunny Classic + Gà Vàng Mascot
     drawRibbonBanner(ctx, width / 2 - 14, 16, 268, 44, 'GUNNY CLASSIC', 'red');
-    drawGunnyChicken(ctx, width / 2 - 166, 38, 0.82, 1);
+    drawGunnyChicken(ctx, width / 2 - 135, 38, 0.76, 1);
     drawOutlinedText(
       ctx,
       'Phòng Đấu Tọa Độ • Cường Hóa +12 • Khảm Châu Báu',
@@ -506,9 +511,10 @@ export class LobbyUI {
       scale: 0.62,
       facing: 1,
       team: 1,
+      ...previewOutfit(this.store.profile.equipped),
       hasWing: false,
-      hasHat: true,
-      hasCloth: true
+      weaponId: undefined,
+      enhanceLevel: 0
     });
 
     // Huy hiệu Level ngôi sao vàng
@@ -825,16 +831,18 @@ export class LobbyUI {
       ctx.strokeStyle = '#2B180A';
       ctx.lineWidth = 1.5;
       ctx.stroke();
-      this.assetManager.drawIcon(ctx, `weapon_${w.id}`, iconBoxX, iconBoxY, 48, 48);
+      const item = isSelected ? this.store.profile.equipped.weapon :
+        this.store.profile.inventoryEquipment.find(eq => eq.weaponId === w.id);
+      this.assetManager.drawIcon(ctx, item ? equipmentIcon(item) : `weapon_${w.id}`, iconBoxX, iconBoxY, 48, 48);
 
       // Tên vũ khí
       if (isSelected) {
         ctx.font = `800 15px ${GUNNY_FONT}`;
         ctx.fillStyle = '#7C2D12';
         ctx.textAlign = 'left';
-        ctx.fillText(`WOW-${w.name}`, x + 12, cardY + 21);
+        ctx.fillText(item?.name ?? w.name, x + 12, cardY + 21);
       } else {
-        drawOutlinedText(ctx, `WOW-${w.name}`, x + 12, cardY + 21, {
+        drawOutlinedText(ctx, item?.name ?? `${w.name} (Chưa có)`, x + 12, cardY + 21, {
           font: `800 15px ${GUNNY_FONT}`,
           fill: '#FEF08A',
           stroke: '#2B180A',
@@ -921,7 +929,7 @@ export class LobbyUI {
       ctx.lineWidth = isSelected ? 2.5 : 1.5;
       ctx.stroke();
 
-      // Thumbnail Bản đồ SVG
+      // Xem trước bản đồ
       ctx.fillStyle = '#0F172A';
       ctx.beginPath();
       ctx.roundRect(x + cardW - 65, cardY + 10, 58, 44, 5);
@@ -929,7 +937,15 @@ export class LobbyUI {
       ctx.strokeStyle = '#2B180A';
       ctx.lineWidth = 1.5;
       ctx.stroke();
-      this.assetManager.drawIcon(ctx, `map_${m.id}`, x + cardW - 64, cardY + 11, 56, 42);
+      const preview = getArt(m.id);
+      if (preview) {
+        ctx.save();
+        ctx.clip();
+        ctx.drawImage(preview, x + cardW - 82, cardY + 10, 88, 44);
+        ctx.restore();
+      } else {
+        this.assetManager.drawIcon(ctx, `map_${m.id}`, x + cardW - 64, cardY + 11, 56, 42);
+      }
 
       ctx.font = `800 13px ${GUNNY_FONT}`;
       ctx.fillStyle = isSelected ? '#14532D' : '#FEF08A';
@@ -952,35 +968,14 @@ export class LobbyUI {
     w: number,
     h: number
   ): void {
-    // Khung sân khấu trời xanh hoàng gia
-    const stageGrad = ctx.createLinearGradient(x, y, x, y + h);
-    stageGrad.addColorStop(0, '#0EA5E9');
-    stageGrad.addColorStop(0.65, '#1E3A8A');
-    stageGrad.addColorStop(1, '#0F172A');
-    ctx.fillStyle = stageGrad;
+    drawStage(ctx, x, y, w, h);
     ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 8);
+    ctx.roundRect(x + 116, y + 26, w - 124, h - 34, 9);
+    ctx.fillStyle = '#07142dd9';
     ctx.fill();
-    ctx.strokeStyle = '#F59E0B';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Bệ đá vàng đồng dưới chân nhân vật
-    const cx = x + 66;
-    const pedY = y + 124;
-    const pedGrad = ctx.createLinearGradient(cx - 42, pedY, cx - 42, pedY + 20);
-    pedGrad.addColorStop(0, '#FDE047');
-    pedGrad.addColorStop(0.5, '#D97706');
-    pedGrad.addColorStop(1, '#78350F');
-    ctx.fillStyle = pedGrad;
-    ctx.beginPath();
-    ctx.ellipse(cx, pedY, 44, 11, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#2B180A';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    const breath = Math.sin(Date.now() / 320) * 2.5;
+    const cx = x + 60;
+    const reducedMotion = this.store.getSettings().reducedMotion;
+    const breath = reducedMotion ? 0 : Math.sin(Date.now() / 320) * 1.5;
     const enhanceLevel = this.store.profile.equipped.weapon?.enhanceLevel ?? 0;
 
     // Nếu chế độ 2v2: vẽ thêm đồng đội AI đứng phía sau; nếu PVP 1v1: vẽ đối thủ Đội Xanh
@@ -1053,17 +1048,11 @@ export class LobbyUI {
     drawChibiGunner(ctx, {
       x: cx,
       y: y + 92 + breath,
-      scale: 1.18,
+      scale: 1.44,
       facing: 1,
       team: 1,
-      weaponId: this.config.weaponId,
-      enhanceLevel,
-      hasHat: Boolean(this.store.profile.equipped.hat),
-      hasCloth: Boolean(this.store.profile.equipped.cloth),
-      hasWing: Boolean(this.store.profile.equipped.wing),
-      hatStyle: this.store.profile.equipped.hat?.cosmeticStyle,
-      clothStyle: this.store.profile.equipped.cloth?.cosmeticStyle,
-      wingStyle: this.store.profile.equipped.wing?.cosmeticStyle,
+      ...previewOutfit(this.store.profile.equipped),
+      reducedMotion,
       expression: 'happy',
       assetManager: this.assetManager
     });
@@ -1540,17 +1529,7 @@ export class LobbyUI {
     for (let idx = 0; idx < weapons.length; idx++) {
       const wy = 195 + idx * 70;
       if (screenX >= 405 && screenX <= 765 && screenY >= wy && screenY <= wy + 62) {
-        this.config.weaponId = weapons[idx];
-
-        const foundInInv = this.store.profile.inventoryEquipment.find((e) => e.weaponId === weapons[idx]);
-        if (foundInInv) {
-          this.store.equipItem(foundInInv);
-        } else if (this.store.profile.equipped.weapon && this.store.profile.equipped.weapon.weaponId !== weapons[idx]) {
-          this.store.profile.equipped.weapon.weaponId = weapons[idx];
-          this.store.profile.equipped.weapon.name = WEAPONS_DATA[weapons[idx]].name;
-          this.store.profile.equipped.weapon.baseStats.dmg = WEAPONS_DATA[weapons[idx]].baseDamage;
-          this.store.save();
-        }
+        if (this.store.selectWeapon(weapons[idx])) this.config.weaponId = weapons[idx];
         return 'handled';
       }
     }

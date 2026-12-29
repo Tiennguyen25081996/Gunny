@@ -7,12 +7,13 @@ import {
   GUNNY_FONT,
   GUNNY_NUM_FONT,
   isPointInRect,
-  drawBeveledPanel,
+  drawChibiGunner,
   drawRibbonBanner,
-  drawGlossyButton,
   drawOutlinedText,
   drawTooltip
 } from './GunnyTheme';
+import { equipmentIcon, previewOutfit } from '../data/equipmentVisuals';
+import { drawGearWindow, drawGearButton, drawGearPanel, drawStage } from './GearTheme';
 
 const EQUIP_PER_PAGE = 7;
 const GEMS_PER_PAGE = 16;
@@ -110,46 +111,29 @@ export class BlacksmithUI {
     return false;
   }
 
-  public getEquipmentIcon(item: EquipmentItem): string {
-    if (item.slot === 'weapon' && item.weaponId) return `weapon_${item.weaponId}`;
-    if (item.slot === 'hat') return 'equip_hat';
-    if (item.slot === 'cloth') return 'equip_cloth';
-    if (item.slot === 'wing') return 'equip_wing';
-    if (item.slot === 'ring1' || item.slot === 'ring2') return 'equip_ring';
-    if (item.slot === 'bracelet1' || item.slot === 'bracelet2') return 'equip_bracelet';
-    if ((item.slot as string) === 'necklace') return 'equip_necklace';
-    return 'equip_hat';
-  }
+  public getEquipmentIcon = equipmentIcon;
 
   public render(ctx: CanvasRenderingContext2D): void {
     ctx.save();
 
-    ctx.fillStyle = 'rgba(12, 8, 4, 0.8)';
-    ctx.fillRect(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+    const items = this.getEligibleItems();
+    if (!this.selectedEquip || !items.includes(this.selectedEquip)) {
+      this.selectedEquip = items[0] ?? null;
+      this.selectedSocketIndex = 0;
+      this.selectedGemToSocket = null;
+    }
 
     const pw = 960;
     const ph = 580;
     const px = (VIEWPORT_WIDTH - pw) / 2;
     const py = (VIEWPORT_HEIGHT - ph) / 2;
 
-    drawBeveledPanel(ctx, px, py, pw, ph, { theme: 'wood', radius: 14, rivets: true, borderWidth: 7 });
-
-    drawRibbonBanner(ctx, px + pw / 2, py - 14, 420, 42, 'TIỆM RÈN: CƯỜNG HÓA & KHẢM', 'gold');
-
-    const closeX = px + pw - 42;
-    const closeY = py + 12;
-    drawGlossyButton(ctx, closeX, closeY, 30, 30, {
-      theme: 'red',
-      iconKey: 'icon_close',
-      assetManager: this.assetManager,
-      hovered: this.isHover(closeX, closeY, 30, 30),
-      radius: 8
-    });
+    drawGearWindow(ctx, px, py, pw, ph, 'TIỆM RÈN', this.isHover(px + pw - 42, py + 12, 30, 30));
 
     const tabs: { id: 'enhance' | 'socket' | 'synthesize'; label: string }[] = [
-      { id: 'enhance', label: '1. Cường Hóa (+12)' },
-      { id: 'socket', label: '2. Khảm Ngọc & Đục Lỗ' },
-      { id: 'synthesize', label: '3. Hợp Thành Ngọc' }
+      { id: 'enhance', label: 'Cường hóa' },
+      { id: 'socket', label: 'Khảm ngọc & đục lỗ' },
+      { id: 'synthesize', label: 'Hợp thành ngọc' }
     ];
 
     tabs.forEach((t, idx) => {
@@ -157,31 +141,8 @@ export class BlacksmithUI {
       const ty = py + 48;
       const isAct = this.activeTab === t.id;
       const hovered = this.isHover(tx, ty, 180, 32);
-
-      const tGrad = ctx.createLinearGradient(tx, ty, tx, ty + 32);
-      if (isAct) {
-        tGrad.addColorStop(0, '#FEF08A');
-        tGrad.addColorStop(0.5, '#F59E0B');
-        tGrad.addColorStop(1, '#B45309');
-      } else {
-        tGrad.addColorStop(0, hovered ? '#6B3819' : '#4A2511');
-        tGrad.addColorStop(1, '#261207');
-      }
-      ctx.fillStyle = tGrad;
-      ctx.beginPath();
-      ctx.roundRect(tx, ty, 180, 32, [8, 8, 0, 0]);
-      ctx.fill();
-      ctx.strokeStyle = isAct ? '#FEF9C3' : '#78350F';
-      ctx.lineWidth = isAct ? 2 : 1.4;
-      ctx.stroke();
-
-      drawOutlinedText(ctx, t.label, tx + 90, ty + 18, {
-        font: `800 12.5px ${GUNNY_FONT}`,
-        fill: isAct ? '#FFFFFF' : '#FDE68A',
-        stroke: '#2B180A',
-        lineWidth: 2.5,
-        align: 'center',
-        baseline: 'middle'
+      drawGearButton(ctx, tx, ty, 180, 28, {
+        theme: isAct ? 'gold' : 'slate', label: t.label, hovered, radius: 7, fontSize: 13.5
       });
     });
 
@@ -189,7 +150,7 @@ export class BlacksmithUI {
     drawOutlinedText(ctx, `${this.store.profile.gold.toLocaleString()} Vàng`, px + pw - 148, py + 67, {
       font: `800 15px ${GUNNY_NUM_FONT}`,
       fill: '#FDE047',
-      stroke: '#2B180A',
+      stroke: '#061123',
       lineWidth: 3
     });
 
@@ -209,12 +170,12 @@ export class BlacksmithUI {
 
   private renderEnhanceTab(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
     const listW = 280;
-    drawBeveledPanel(ctx, x, y, listW, h, { theme: 'dark_wood', radius: 10, borderWidth: 4 });
+    drawGearPanel(ctx, x, y, listW, h);
 
-    drawOutlinedText(ctx, 'CHỌN TRANG BỊ:', x + 16, y + 26, {
+    drawOutlinedText(ctx, 'TRANG BỊ CÓ THỂ RÈN', x + 16, y + 26, {
       font: `800 13.5px ${GUNNY_FONT}`,
       fill: '#FEF08A',
-      stroke: '#2B180A',
+      stroke: '#061123',
       lineWidth: 2.5
     });
 
@@ -230,18 +191,18 @@ export class BlacksmithUI {
 
       const g = ctx.createLinearGradient(x + 10, iy, x + 10, iy + 44);
       if (isSel) {
-        g.addColorStop(0, '#FEF3C7');
-        g.addColorStop(1, '#FDE68A');
+        g.addColorStop(0, '#305781');
+        g.addColorStop(1, '#23416a');
       } else {
-        g.addColorStop(0, hovered ? '#5C2F16' : '#3B1E0E');
-        g.addColorStop(1, '#231006');
+        g.addColorStop(0, hovered ? '#325279' : '#213c62');
+        g.addColorStop(1, '#102039');
       }
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.roundRect(x + 10, iy, listW - 20, 44, 7);
       ctx.fill();
 
-      let itemStroke = '#78350F';
+      let itemStroke = '#3d5c82';
       if (isSel) itemStroke = '#F59E0B';
       else if (hovered) itemStroke = '#FACC15';
       ctx.strokeStyle = itemStroke;
@@ -249,17 +210,17 @@ export class BlacksmithUI {
       ctx.stroke();
 
       const iconKey = this.getEquipmentIcon(it);
-      this.assetManager.drawIcon(ctx, iconKey, x + 16, iy + 6, 32, 32);
+      this.assetManager.drawIcon(ctx, iconKey, x + 16, iy + 3, 38, 38);
 
       ctx.font = `800 12.5px ${GUNNY_FONT}`;
-      ctx.fillStyle = isSel ? '#451A03' : '#FEF3C7';
+      ctx.fillStyle = isSel ? '#ffe0a0' : '#c6dbfa';
       ctx.textAlign = 'left';
-      ctx.fillText(it.name, x + 56, iy + 27);
+      ctx.fillText(it.name, x + 59, iy + 27, listW - 115);
 
       drawOutlinedText(ctx, `+${it.enhanceLevel}`, x + listW - 22, iy + 27, {
         font: `800 14px ${GUNNY_NUM_FONT}`,
         fill: '#FACC15',
-        stroke: '#2B180A',
+        stroke: '#061123',
         lineWidth: 2.5,
         align: 'right'
       });
@@ -267,7 +228,7 @@ export class BlacksmithUI {
 
     // Điều khiển phân trang danh sách trang bị
     const pageY = y + h - 38;
-    drawGlossyButton(ctx, x + 16, pageY, 34, 24, {
+    drawGearButton(ctx, x + 16, pageY, 34, 24, {
       theme: this.equipPage > 0 ? 'orange' : 'disabled',
       label: '◀',
       hovered: this.equipPage > 0 && this.isHover(x + 16, pageY, 34, 24),
@@ -277,12 +238,12 @@ export class BlacksmithUI {
     drawOutlinedText(ctx, `Trang ${this.equipPage + 1}/${totalPages}`, x + listW / 2, pageY + 13, {
       font: `700 12px ${GUNNY_FONT}`,
       fill: '#FDE68A',
-      stroke: '#2B180A',
+      stroke: '#061123',
       lineWidth: 2,
       align: 'center',
       baseline: 'middle'
     });
-    drawGlossyButton(ctx, x + listW - 50, pageY, 34, 24, {
+    drawGearButton(ctx, x + listW - 50, pageY, 34, 24, {
       theme: this.equipPage < totalPages - 1 ? 'orange' : 'disabled',
       label: '▶',
       hovered: this.equipPage < totalPages - 1 && this.isHover(x + listW - 50, pageY, 34, 24),
@@ -293,7 +254,7 @@ export class BlacksmithUI {
     // 2. Bàn Cường Hóa (Lò Rèn Rực Lửa)
     const forgeX = x + listW + 16;
     const forgeW = w - listW - 16;
-    drawBeveledPanel(ctx, forgeX, y, forgeW, h, { theme: 'forge', radius: 10, rivets: true, borderWidth: 4 });
+    drawGearPanel(ctx, forgeX, y, forgeW, h, true);
 
     if (this.selectedEquip) {
       const eq = this.selectedEquip;
@@ -302,7 +263,7 @@ export class BlacksmithUI {
       drawOutlinedText(ctx, `${eq.name}  (+${curLvl} ➔ +${Math.min(12, curLvl + 1)})`, forgeX + forgeW / 2, y + 34, {
         font: `800 18px ${GUNNY_FONT}`,
         fill: '#FEF08A',
-        stroke: '#2B180A',
+        stroke: '#061123',
         lineWidth: 3.5,
         align: 'center'
       });
@@ -317,8 +278,21 @@ export class BlacksmithUI {
       ctx.textAlign = 'center';
       ctx.fillText(statLine, forgeX + forgeW / 2, y + 50);
 
-      this.assetManager.drawIcon(ctx, 'icon_anvil', forgeX + 44, y + 62, 42, 42);
-      this.assetManager.drawIcon(ctx, 'icon_anvil', forgeX + forgeW - 86, y + 62, 42, 42, true);
+      const prof = this.store.profile;
+      const equipped = { ...prof.equipped, [eq.slot]: eq };
+      const upgraded = { ...equipped, [eq.slot]: { ...eq, enhanceLevel: nextLvl } };
+      const cpGain = this.store.computeStatsForProfile({ ...prof, equipped: upgraded }).cp
+        - this.store.computeStatsForProfile({ ...prof, equipped }).cp;
+      const previewX = forgeX + forgeW - 203;
+      drawStage(ctx, previewX, y + 74, 175, 181);
+      drawChibiGunner(ctx, {
+        x: previewX + 88, y: y + 170, scale: 1.68,
+        ...previewOutfit(upgraded), assetManager: this.assetManager,
+        reducedMotion: this.store.getSettings().reducedMotion
+      });
+      drawOutlinedText(ctx, curLvl === 12 ? 'ĐÃ ĐẠT TỐI ĐA' : `Nếu thành công  +${cpGain} LC`, previewX + 88, y + 243, {
+        font: `800 12px ${GUNNY_FONT}`, fill: '#94ffdc', stroke: '#081533', align: 'center'
+      });
 
       const flashElapsed = Date.now() - this.forgeFlashAt;
       if (this.forgeFlashAt > 0 && flashElapsed < 550) {
@@ -336,29 +310,6 @@ export class BlacksmithUI {
       const slotY = y + 54;
       const matY = slotY + 95;
 
-      // Đường truyền năng lượng
-      ctx.save();
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([5, 4]);
-      for (let i = 0; i < this.enhanceStoneCount; i++) {
-        const sx = forgeX + 40 + i * 58 + 24;
-        const sy = matY + 12;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.quadraticCurveTo(sx, slotY + 75, slotX + 35, slotY + 70);
-        ctx.stroke();
-      }
-      if (this.selectedCharmId) {
-        const cx = forgeX + 240 + 24;
-        const cy = matY + 12;
-        ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.quadraticCurveTo(cx, slotY + 75, slotX + 35, slotY + 70);
-        ctx.stroke();
-      }
-      ctx.restore();
 
       const heatPulse = (Math.sin(Date.now() / 240) + 1) / 2;
       const heatGrad = ctx.createRadialGradient(slotX + 35, slotY + 35, 14, slotX + 35, slotY + 35, 64);
@@ -400,7 +351,7 @@ export class BlacksmithUI {
         ctx.restore();
       }
 
-      ctx.fillStyle = '#1E0F07';
+      ctx.fillStyle = '#0a172d';
       ctx.beginPath();
       ctx.roundRect(slotX, slotY, 70, 70, 12);
       ctx.fill();
@@ -414,15 +365,15 @@ export class BlacksmithUI {
       drawOutlinedText(ctx, `+${curLvl}`, slotX + 64, slotY + 20, {
         font: `800 18px ${GUNNY_NUM_FONT}`,
         fill: '#FACC15',
-        stroke: '#2B180A',
+        stroke: '#061123',
         lineWidth: 3.5,
         align: 'right'
       });
 
-      drawOutlinedText(ctx, 'Nguyên liệu cường hóa (Click ô để chỉnh số Đá / Bùa):', forgeX + 40, matY, {
+      drawOutlinedText(ctx, 'Chọn số đá và bùa may mắn', forgeX + 40, matY, {
         font: `700 12.5px ${GUNNY_FONT}`,
         fill: '#FDE68A',
-        stroke: '#2B180A',
+        stroke: '#061123',
         lineWidth: 2
       });
 
@@ -435,7 +386,7 @@ export class BlacksmithUI {
         const active = i < this.enhanceStoneCount;
         const hovered = this.isHover(sx, sy, 48, 48);
 
-        ctx.fillStyle = active ? '#4A2511' : '#1E0F07';
+        ctx.fillStyle = active ? '#254771' : '#0a172d';
         ctx.beginPath();
         ctx.roundRect(sx, sy, 48, 48, 7);
         ctx.fill();
@@ -464,7 +415,7 @@ export class BlacksmithUI {
       const charmX = forgeX + 240;
       const charmY = matY + 12;
       const charmHover = this.isHover(charmX, charmY, 48, 48);
-      ctx.fillStyle = this.selectedCharmId ? '#450A0A' : '#1E0F07';
+      ctx.fillStyle = this.selectedCharmId ? '#450A0A' : '#0a172d';
       ctx.beginPath();
       ctx.roundRect(charmX, charmY, 48, 48, 7);
       ctx.fill();
@@ -483,17 +434,17 @@ export class BlacksmithUI {
 
       ctx.font = `700 11.5px ${GUNNY_FONT}`;
       ctx.fillStyle = this.selectedCharmId ? '#FCA5A5' : '#CBD5E1';
-      let charmLabel = 'Click lắp Bùa May Mắn';
+      let charmLabel = 'Thêm bùa may mắn';
       if (this.selectedCharmId === 'cons_lucky_25') charmLabel = 'Bùa May Mắn +25%';
       else if (this.selectedCharmId) charmLabel = 'Bùa May Mắn +15%';
       ctx.fillText(charmLabel, charmX - 10, matY + 76);
 
       const protectY = matY + 105;
-      ctx.fillStyle = '#1E0F07';
+      ctx.fillStyle = '#0a172d';
       ctx.beginPath();
       ctx.roundRect(forgeX + 20, protectY - 11, 18, 18, 4);
       ctx.fill();
-      ctx.strokeStyle = this.useProtection ? '#22C55E' : '#78350F';
+      ctx.strokeStyle = this.useProtection ? '#22C55E' : '#3d5c82';
       ctx.lineWidth = 1.8;
       ctx.stroke();
 
@@ -507,6 +458,18 @@ export class BlacksmithUI {
       ctx.textAlign = 'left';
       ctx.fillText('Dùng Bùa Bảo Hộ (Chống rớt cấp từ +6)', forgeX + 72, protectY + 1);
 
+      if (curLvl >= 12) {
+        drawGearButton(ctx, forgeX + forgeW / 2 - 100, protectY + 70, 200, 44, {
+          theme: 'disabled', label: 'ĐÃ ĐẠT TỐI ĐA', hovered: false, fontSize: 16, radius: 9
+        });
+        if (this.feedbackMessage) {
+          drawOutlinedText(ctx, this.feedbackMessage, forgeX + forgeW / 2, protectY + 136, {
+            font: `800 13px ${GUNNY_FONT}`, fill: this.feedbackColor, stroke: '#061123', align: 'center'
+          });
+        }
+        return;
+      }
+
       let baseRate = 100;
       if (curLvl <= 2) baseRate = 95;
       else if (curLvl <= 4) baseRate = 75;
@@ -515,9 +478,8 @@ export class BlacksmithUI {
       else if (curLvl <= 10) baseRate = 22;
       else baseRate = 14;
 
-      let rateBonus = 0;
-      if (this.selectedCharmId === 'cons_lucky_25') rateBonus = 25;
-      else if (this.selectedCharmId) rateBonus = 15;
+      const charm = this.store.profile.inventoryConsumables.find(c => c.id === this.selectedCharmId && c.count > 0);
+      const rateBonus = charm?.rateBonus ?? 0;
       const totalRate = Math.min(100, baseRate + this.enhanceStoneCount * 10 + rateBonus);
       const costGold = (curLvl + 1) * 600;
 
@@ -528,7 +490,7 @@ export class BlacksmithUI {
       ctx.beginPath();
       ctx.roundRect(rateBarX, rateBarY, rateBarW, 20, 10);
       ctx.fill();
-      ctx.strokeStyle = '#78350F';
+      ctx.strokeStyle = '#3d5c82';
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
@@ -543,7 +505,7 @@ export class BlacksmithUI {
       drawOutlinedText(ctx, `TỈ LỆ THÀNH CÔNG: ${totalRate}%`, forgeX + forgeW / 2, rateBarY + 11, {
         font: `800 13px ${GUNNY_FONT}`,
         fill: '#FFFFFF',
-        stroke: '#2B180A',
+        stroke: '#061123',
         lineWidth: 2.5,
         align: 'center',
         baseline: 'middle'
@@ -558,9 +520,9 @@ export class BlacksmithUI {
       const btnH = 44;
       const bx = forgeX + forgeW / 2 - btnW / 2;
       const by = protectY + 70;
-      drawGlossyButton(ctx, bx, by, btnW, btnH, {
-        theme: 'orange',
-        label: 'CƯỜNG HÓA NGAY',
+      drawGearButton(ctx, bx, by, btnW, btnH, {
+        theme: 'green',
+        label: 'CƯỜNG HÓA',
         hovered: this.isHover(bx, by, btnW, btnH),
         fontSize: 17,
         radius: 9
@@ -570,7 +532,7 @@ export class BlacksmithUI {
         drawOutlinedText(ctx, this.feedbackMessage, forgeX + forgeW / 2, by + btnH + 22, {
           font: `800 13.5px ${GUNNY_FONT}`,
           fill: this.feedbackColor,
-          stroke: '#2B180A',
+          stroke: '#061123',
           lineWidth: 2.5,
           align: 'center'
         });
@@ -597,7 +559,7 @@ export class BlacksmithUI {
   }
 
   private renderSocketTab(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-    drawBeveledPanel(ctx, x, y, w, h, { theme: 'dark_wood', radius: 10, borderWidth: 4 });
+    drawGearPanel(ctx, x, y, w, h);
 
     if (!this.selectedEquip) {
       ctx.font = `700 16px ${GUNNY_FONT}`;
@@ -613,14 +575,14 @@ export class BlacksmithUI {
     drawOutlinedText(ctx, `KHẢM NGỌC & ĐỤC LỖ: ${eq.name} (+${eq.enhanceLevel})`, x + 56, y + 30, {
       font: `800 17px ${GUNNY_FONT}`,
       fill: '#FDE047',
-      stroke: '#2B180A',
+      stroke: '#061123',
       lineWidth: 3
     });
 
     // Nút đổi nhanh trang bị ngay trong Tab 2
     const switchX = x + w - 155;
     const switchY = y + 10;
-    drawGlossyButton(ctx, switchX, switchY, 135, 26, {
+    drawGearButton(ctx, switchX, switchY, 135, 26, {
       theme: 'blue',
       label: 'ĐỔI TRANG BỊ ↻',
       hovered: this.isHover(switchX, switchY, 135, 26),
@@ -635,14 +597,14 @@ export class BlacksmithUI {
       const isSel = this.selectedSocketIndex === i;
       const hovered = this.isHover(sx, socketBoxY, 205, 115);
 
-      let sockBg = '#231006';
-      if (isSel) sockBg = '#4A2511';
-      else if (hovered) sockBg = '#3B1E0E';
+      let sockBg = '#102039';
+      if (isSel) sockBg = '#254771';
+      else if (hovered) sockBg = '#213c62';
       ctx.fillStyle = sockBg;
       ctx.beginPath();
       ctx.roundRect(sx, socketBoxY, 205, 115, 8);
       ctx.fill();
-      let sockStroke = '#78350F';
+      let sockStroke = '#3d5c82';
       if (isSel) sockStroke = '#FACC15';
       else if (hovered) sockStroke = '#FDE047';
       ctx.strokeStyle = sockStroke;
@@ -683,7 +645,7 @@ export class BlacksmithUI {
 
           const rbx = sx + 12;
           const rby = socketBoxY + 78;
-          drawGlossyButton(ctx, rbx, rby, 84, 24, {
+          drawGearButton(ctx, rbx, rby, 84, 24, {
             theme: 'red',
             label: 'THÁO NGỌC',
             hovered: this.isHover(rbx, rby, 84, 24),
@@ -718,7 +680,7 @@ export class BlacksmithUI {
         const drillKey = sock.requiredDrillLevel >= 2 ? 'drill_2' : 'drill_1';
         this.assetManager.drawIcon(ctx, drillKey, dbx + 96, dby - 2, 28, 28);
 
-        drawGlossyButton(ctx, dbx, dby, 90, 26, {
+        drawGearButton(ctx, dbx, dby, 90, 26, {
           theme: 'orange',
           label: 'ĐỤC LỖ',
           hovered: this.isHover(dbx, dby, 90, 26),
@@ -737,13 +699,13 @@ export class BlacksmithUI {
     drawOutlinedText(ctx, `CHỌN VIÊN NGỌC TRONG KHO ĐỂ KHẢM (${gems.length} viên):`, x + 20, gemListY + 8, {
       font: `800 14.5px ${GUNNY_FONT}`,
       fill: '#FACC15',
-      stroke: '#2B180A',
+      stroke: '#061123',
       lineWidth: 2.5
     });
 
     // Nút phân trang kho ngọc
     const pgY = gemListY - 10;
-    drawGlossyButton(ctx, x + w - 160, pgY, 30, 22, {
+    drawGearButton(ctx, x + w - 160, pgY, 30, 22, {
       theme: this.gemPage > 0 ? 'orange' : 'disabled',
       label: '◀',
       hovered: this.gemPage > 0 && this.isHover(x + w - 160, pgY, 30, 22),
@@ -753,12 +715,12 @@ export class BlacksmithUI {
     drawOutlinedText(ctx, `${this.gemPage + 1}/${totalGemPages}`, x + w - 95, pgY + 12, {
       font: `800 12px ${GUNNY_NUM_FONT}`,
       fill: '#FEF08A',
-      stroke: '#2B180A',
+      stroke: '#061123',
       lineWidth: 2,
       align: 'center',
       baseline: 'middle'
     });
-    drawGlossyButton(ctx, x + w - 60, pgY, 30, 22, {
+    drawGearButton(ctx, x + w - 60, pgY, 30, 22, {
       theme: this.gemPage < totalGemPages - 1 ? 'orange' : 'disabled',
       label: '▶',
       hovered: this.gemPage < totalGemPages - 1 && this.isHover(x + w - 60, pgY, 30, 22),
@@ -775,14 +737,14 @@ export class BlacksmithUI {
       const isSel = this.selectedGemToSocket?.id === g.id;
       const hovered = this.isHover(gx, gy, cellSize, cellSize);
 
-      let gemCellBg = '#1E0F07';
+      let gemCellBg = '#0a172d';
       if (isSel) gemCellBg = 'rgba(245, 158, 11, 0.35)';
-      else if (hovered) gemCellBg = '#4A2511';
+      else if (hovered) gemCellBg = '#254771';
       ctx.fillStyle = gemCellBg;
       ctx.beginPath();
       ctx.roundRect(gx, gy, cellSize, cellSize, 7);
       ctx.fill();
-      let gemCellStroke = '#78350F';
+      let gemCellStroke = '#3d5c82';
       if (isSel) gemCellStroke = '#FEF08A';
       else if (hovered) gemCellStroke = '#FACC15';
       ctx.strokeStyle = gemCellStroke;
@@ -794,7 +756,7 @@ export class BlacksmithUI {
       drawOutlinedText(ctx, `Lv${g.level}`, gx + cellSize - 3, gy + cellSize - 3, {
         font: `800 10px ${GUNNY_NUM_FONT}`,
         fill: '#FFFFFF',
-        stroke: '#2B180A',
+        stroke: '#061123',
         lineWidth: 2,
         align: 'right'
       });
@@ -803,7 +765,7 @@ export class BlacksmithUI {
     if (this.selectedGemToSocket) {
       const btnX = x + 20;
       const btnY = gemListY + 145;
-      drawGlossyButton(ctx, btnX, btnY, 190, 36, {
+      drawGearButton(ctx, btnX, btnY, 190, 36, {
         theme: 'green',
         label: `XÁC NHẬN KHẢM LỖ ${this.selectedSocketIndex + 1}`,
         hovered: this.isHover(btnX, btnY, 190, 36),
@@ -816,19 +778,19 @@ export class BlacksmithUI {
       drawOutlinedText(ctx, this.feedbackMessage, x + 225, gemListY + 168, {
         font: `800 13px ${GUNNY_FONT}`,
         fill: this.feedbackColor,
-        stroke: '#2B180A',
+        stroke: '#061123',
         lineWidth: 2.5
       });
     }
   }
 
   private renderSynthesizeTab(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-    drawBeveledPanel(ctx, x, y, w, h, { theme: 'forge', radius: 10, borderWidth: 4 });
+    drawGearPanel(ctx, x, y, w, h, true);
 
     drawOutlinedText(ctx, 'HỢP THÀNH CHÂU BÁU (3 VIÊN CÙNG CẤP ➔ 1 VIÊN CẤP CAO HƠN):', x + 20, y + 28, {
       font: `800 16px ${GUNNY_FONT}`,
       fill: '#FDE047',
-      stroke: '#2B180A',
+      stroke: '#061123',
       lineWidth: 3
     });
 
@@ -845,7 +807,7 @@ export class BlacksmithUI {
     effects.forEach((eff, idx) => {
       const bx = x + 20 + idx * 135;
       const isSel = this.selectedSynthEffectId === eff.id;
-      drawGlossyButton(ctx, bx, typeY, 125, 30, {
+      drawGearButton(ctx, bx, typeY, 125, 30, {
         theme: isSel ? 'orange' : 'slate',
         label: eff.label,
         hovered: this.isHover(bx, typeY, 125, 30),
@@ -863,7 +825,7 @@ export class BlacksmithUI {
     for (let lvl = 1; lvl <= 3; lvl++) {
       const lx = x + 200 + (lvl - 1) * 90;
       const isSel = this.selectedSynthLevel === lvl;
-      drawGlossyButton(ctx, lx, lvlY, 80, 26, {
+      drawGearButton(ctx, lx, lvlY, 80, 26, {
         theme: isSel ? 'blue' : 'slate',
         label: `Lv.${lvl}→${lvl + 1}`,
         hovered: this.isHover(lx, lvlY, 80, 26),
@@ -897,7 +859,7 @@ export class BlacksmithUI {
 
     for (let i = 0; i < 3; i++) {
       const ox = x + 160 + i * 110;
-      ctx.fillStyle = i < count ? '#3B1E0E' : '#180A05';
+      ctx.fillStyle = i < count ? '#213c62' : '#180A05';
       ctx.beginPath();
       ctx.roundRect(ox, synthY, 80, 80, 9);
       ctx.fill();
@@ -930,7 +892,7 @@ export class BlacksmithUI {
     ctx.beginPath();
     ctx.roundRect(resX, synthY, 90, 90, 10);
     ctx.fill();
-    ctx.strokeStyle = canSynth ? '#FACC15' : '#78350F';
+    ctx.strokeStyle = canSynth ? '#FACC15' : '#3d5c82';
     ctx.lineWidth = 2.8;
     ctx.stroke();
 
@@ -938,14 +900,14 @@ export class BlacksmithUI {
     drawOutlinedText(ctx, `Lv${this.selectedSynthLevel + 1}`, resX + 45, synthY + 83, {
       font: `800 12px ${GUNNY_NUM_FONT}`,
       fill: '#FFFFFF',
-      stroke: '#2B180A',
+      stroke: '#061123',
       lineWidth: 2.5,
       align: 'center'
     });
 
     const btnX = x + 340;
     const btnY = synthY + 115;
-    drawGlossyButton(ctx, btnX, btnY, 180, 42, {
+    drawGearButton(ctx, btnX, btnY, 180, 42, {
       theme: canSynth ? 'orange' : 'disabled',
       label: `HỢP THÀNH (${count}/3)`,
       hovered: canSynth && this.isHover(btnX, btnY, 180, 42),
@@ -957,7 +919,7 @@ export class BlacksmithUI {
       drawOutlinedText(ctx, this.feedbackMessage, btnX + 90, btnY + 70, {
         font: `800 14px ${GUNNY_FONT}`,
         fill: this.feedbackColor,
-        stroke: '#2B180A',
+        stroke: '#061123',
         lineWidth: 2.5,
         align: 'center'
       });
@@ -1181,6 +1143,7 @@ export class BlacksmithUI {
         const bx = forgeX + forgeW / 2 - btnW / 2;
         const by = protectY + 70;
         if (screenX >= bx && screenX <= bx + btnW && screenY >= by && screenY <= by + btnH) {
+          if (this.selectedEquip.enhanceLevel >= 12) return true;
           const res = this.store.enhanceItem(
             this.selectedEquip,
             this.enhanceStoneCount,

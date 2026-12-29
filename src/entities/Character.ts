@@ -1,4 +1,4 @@
-import { CharacterState, PlayerFacing, WeaponId, BuffState, BuffType, PlayerStats, EquipmentCosmeticStyle } from '../types/game';
+import { CharacterState, PlayerFacing, WeaponId, WeaponSkin, BuffState, BuffType, PlayerStats, EquipmentCosmeticStyle } from '../types/game';
 import {
   CHARACTER_RADIUS,
   MAX_STAMINA,
@@ -31,9 +31,11 @@ export class Character implements CharacterState {
   public recoilTimer: number = 0;
   public fellToDeath: boolean = false;
   public isBoss: boolean = false;
-  public hatStyle?: EquipmentCosmeticStyle;
-  public clothStyle?: EquipmentCosmeticStyle;
-  public wingStyle?: EquipmentCosmeticStyle;
+  // Default outfit for local opponents. Player loadouts override all three slots.
+  public hatStyle?: EquipmentCosmeticStyle = 'royal';
+  public clothStyle?: EquipmentCosmeticStyle = 'paladin';
+  public wingStyle?: EquipmentCosmeticStyle = 'angel';
+  public weaponSkin?: WeaponSkin;
   public hp: number = 1000;
   public maxHp: number = 1000;
   public stamina: number = MAX_STAMINA;
@@ -375,9 +377,10 @@ export class Character implements CharacterState {
       team: this.team,
       weaponId: this.weaponId,
       enhanceLevel: this.enhanceLevel,
-      hasHat: true,
-      hasCloth: true,
-      hasWing: true,
+      weaponSkin: this.weaponSkin,
+      hasHat: !!this.hatStyle,
+      hasCloth: !!this.clothStyle,
+      hasWing: !!this.wingStyle,
       hatStyle: this.hatStyle,
       clothStyle: this.clothStyle,
       wingStyle: this.wingStyle,

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { SHOP_CATALOG } from '../shared/shopCatalog.mjs';
 import { applyExpGain, getExpRequiredForNextLevel, getLevelBonusStats } from '../shared/levelProgression.mjs';
 
 const VALID_WEAPONS = ['brick', 'thunder', 'fridge', 'bazooka', 'boomerang'];
@@ -83,6 +84,9 @@ function base64UrlDecode(str) {
   return Buffer.from(b64, 'base64').toString('utf8');
 }
 
+// 36 golden plots plus chicken, cow and fish in a single harvest.
+const MAX_HARVEST_EXP = 36 * 70 + 15 + 28 + 38;
+
 export class AuthStore {
   constructor(opts = {}) {
     this.storagePath = opts.storagePath === undefined ? path.resolve(process.cwd(), 'server/data/accounts.json') : opts.storagePath;
@@ -151,7 +155,7 @@ export class AuthStore {
   }
 
   persistToDisk() {
-    if (!this.storagePath) return;
+    if (!this.storagePath) return true;
     try {
       const dir = path.dirname(this.storagePath);
       fs.mkdirSync(dir, { recursive: true });
@@ -159,8 +163,9 @@ export class AuthStore {
       const payload = JSON.stringify({ version: 1, accounts: Array.from(this.accountsById.values()) }, null, 2);
       fs.writeFileSync(tmp, payload, { mode: 0o600 });
       fs.renameSync(tmp, this.storagePath);
+      return true;
     } catch {
-      // Không crash tiến trình khi ổ đĩa tạm lỗi
+      return false;
     }
   }
 
@@ -266,6 +271,8 @@ export class AuthStore {
       exp,
       expToNext: getExpRequiredForNextLevel(lv),
       gold: acc.gold,
+      walletVersion: acc.walletVersion ?? 0,
+      shopPurchases: { ...acc.shopPurchases },
       preferredTeam: acc.preferredTeam,
       weaponId: acc.weaponId,
       enhanceLevel: acc.enhanceLevel,
@@ -667,31 +674,81 @@ export class AuthStore {
     return this.accountsById.get(accountId) || null;
   }
 
+  // Publish the balance and its associated receipt in the same atomic file replacement.
+  commitWallet(acc, next) {
+    next.walletVersion = (acc.walletVersion ?? 0) + 1;
+    this.accountsById.set(acc.accountId, next);
+    const saved = this.persistToDisk();
+    this.accountsById.set(acc.accountId, acc);
+    if (saved) Object.assign(acc, next);
+    return saved;
+  }
+
   adjustGold(accountId, delta) {
     const acc = this.accountsById.get(accountId);
     if (!acc || !Number.isFinite(delta)) return null;
-    acc.gold = Math.max(0, Math.round(acc.gold + delta));
-    this.persistToDisk();
-    return acc.gold;
+    const gold = Math.max(0, Math.round(acc.gold + delta));
+    return this.commitWallet(acc, { ...acc, gold }) ? gold : null;
   }
 
-  applyFarmGoldDelta(accountId, delta) {
+  buyShopOffer(accountId, offerId, expectedCount) {
     const acc = this.accountsById.get(accountId);
-    if (!acc || !Number.isFinite(delta)) return null;
-    const bounded = Math.max(-250000, Math.min(250000, Math.round(delta)));
-    if (bounded < 0 && acc.gold < Math.abs(bounded)) {
-      return { ok: false, message: 'Không đủ Vàng!', gold: acc.gold };
+    const offer = SHOP_CATALOG.find((item) => item.id === offerId);
+    if (!acc || !offer || !Number.isSafeInteger(expectedCount) || expectedCount < 0) {
+      return { ok: false, status: 400, message: 'Giao dịch không hợp lệ!' };
     }
-    acc.gold = Math.max(0, Math.round(acc.gold + bounded));
-    this.persistToDisk();
-    return { ok: true, gold: acc.gold };
+    const count = acc.shopPurchases?.[offer.id] ?? 0;
+    if (expectedCount !== count) {
+      return { ok: false, status: 409, user: this.toPublicUser(acc), message: 'Đã cập nhật các lần mua trước. Hãy kiểm tra túi đồ.' };
+    }
+    if (acc.gold < offer.priceGold) {
+      return { ok: false, status: 400, user: this.toPublicUser(acc), message: 'Không đủ Vàng!' };
+    }
+    const next = {
+      ...acc,
+      gold: acc.gold - offer.priceGold,
+      shopPurchases: { ...acc.shopPurchases, [offer.id]: count + 1 }
+    };
+    if (!this.commitWallet(acc, next)) {
+      return { ok: false, status: 503, message: 'Không lưu được giao dịch, vui lòng thử lại.' };
+    }
+    return { ok: true, status: 200, user: this.toPublicUser(acc), message: 'Mua thành công ' + offer.name + '!' };
+  }
+
+  applyFarmGoldDelta(accountId, delta, exp = 0, operationId) {
+    const acc = this.accountsById.get(accountId);
+    if (!acc || !Number.isSafeInteger(delta) || delta > 250000 ||
+        !Number.isSafeInteger(exp) || exp < 0 || exp > MAX_HARVEST_EXP || (delta <= 0 && exp !== 0) ||
+        (operationId !== undefined && (typeof operationId !== 'string' || !/^[a-f0-9]{32}$/.test(operationId)))) {
+      return null;
+    }
+    const recent = acc.farmOperations ?? [];
+    if (!delta || (operationId && recent.includes(operationId))) {
+      return { ok: true, gold: acc.gold, user: this.toPublicUser(acc) };
+    }
+    if (acc.gold + delta < 0) {
+      return { ok: false, message: 'Không đủ Vàng!', gold: acc.gold, user: this.toPublicUser(acc) };
+    }
+    const next = { ...acc, gold: acc.gold + delta };
+    if (operationId) next.farmOperations = [...recent.slice(-63), operationId];
+    if (exp) this.applyExperience(next, exp);
+    if (!this.commitWallet(acc, next)) {
+      return { ok: false, status: 503, message: 'Không lưu được giao dịch!', gold: acc.gold };
+    }
+    return { ok: true, gold: acc.gold, user: this.toPublicUser(acc) };
   }
 
   grantExp(accountId, amount) {
     const acc = this.accountsById.get(accountId);
     if (!acc || !Number.isFinite(amount) || amount <= 0) return null;
-    const clamped = Math.min(250, Math.round(amount));
-    const res = applyExpGain(acc.level || 1, acc.exp || 0, clamped);
+    const next = { ...acc };
+    const res = this.applyExperience(next, Math.min(250, Math.round(amount)));
+    if (!this.commitWallet(acc, next)) return null;
+    return { user: this.toPublicUser(acc), ...res };
+  }
+
+  applyExperience(acc, amount) {
+    const res = applyExpGain(acc.level || 1, acc.exp || 0, amount);
     acc.level = res.level;
     acc.exp = res.exp;
     if (res.rewardGold > 0) {
@@ -709,11 +766,7 @@ export class AuthStore {
         DEFAULT_STARTER_STATS.cp +
         Math.floor((lvBonus.atk + lvBonus.def + lvBonus.agi + lvBonus.luk) * 1.4 + lvBonus.hp * 0.35)
     };
-    this.persistToDisk();
-    return {
-      user: this.toPublicUser(acc),
-      ...res
-    };
+    return res;
   }
 
   updatePreferences(accountId, patchRaw) {

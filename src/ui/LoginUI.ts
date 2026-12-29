@@ -1,3 +1,5 @@
+import { drawScene } from './SceneArt';
+import { drawStage } from './GearTheme';
 import { WeaponId } from '../types/game';
 import { WEAPONS_DATA } from '../data/weapons';
 import { PlayerStore } from '../systems/PlayerStore';
@@ -90,6 +92,7 @@ export class LoginUI {
     ctx.fillRect(0, VIEWPORT_HEIGHT - 110, VIEWPORT_WIDTH, 110);
     ctx.fillStyle = '#D97706';
     ctx.fillRect(0, VIEWPORT_HEIGHT - 110, VIEWPORT_WIDTH, 8);
+    drawScene(ctx, 'chicken_island', VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
 
     const pw = 880;
     const ph = 520;
@@ -241,7 +244,7 @@ export class LoginUI {
     // CỘT PHẢI: Xem trước Chibi theo phe + Danh sách tài khoản đã lưu trên máy
     const rx = lx + lw + 16;
     const rw = pw - 52 - lw - 16;
-    drawBeveledPanel(ctx, rx, ly, rw, 198, { theme: 'royal', radius: 12, borderWidth: 4 });
+    drawStage(ctx, rx, ly, rw, 198);
     drawOutlinedText(
       ctx,
       this.selectedTeam === 1 ? 'ĐẠI DIỆN PHE ĐỎ (BẠN)' : 'ĐẠI DIỆN PHE XANH (BẠN)',
@@ -260,7 +263,7 @@ export class LoginUI {
     drawChibiGunner(ctx, {
       x: rx + rw / 2,
       y: ly + 116 + breath,
-      scale: 1.5,
+      scale: 1.95,
       facing: this.selectedTeam === 1 ? 1 : -1,
       team: this.selectedTeam,
       weaponId: this.selectedWeapon,
