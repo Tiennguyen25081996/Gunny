@@ -1195,7 +1195,16 @@ export class PlayerStore {
   }
 
   private grantShopOffer(offer: ShopOffer, count: number): void {
-    if (offer.consumableType) {
+    if (offer.equipmentId) {
+      const template = [...STARTER_EQUIPMENT, ...DROP_ONLY_EQUIPMENT].find(item => item.id === offer.equipmentId);
+      if (!template) throw new Error('Thiếu mẫu trang bị ' + offer.equipmentId);
+      for (let i = 0; i < count; i++) {
+        const item = this.cloneDropEquipment(template);
+        item.name = offer.name;
+        item.enhanceLevel = offer.level ?? template.enhanceLevel;
+        this.profile.inventoryEquipment.push(item);
+      }
+    } else if (offer.consumableType) {
       this.grantConsumable(offer.consumableType, offer.name, count * (offer.amount ?? 1), {
         rateBonus: offer.rateBonus,
         level: offer.drillLevel,

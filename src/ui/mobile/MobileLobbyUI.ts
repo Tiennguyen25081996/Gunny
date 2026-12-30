@@ -45,11 +45,9 @@ export type MobileLobbyAction =
   | 'start'
   | 'inventory'
   | 'blacksmith'
-  | 'shop'
   | 'settings'
   | 'treasure'
-  | 'card_game'
-  | 'farm'
+  | 'map'
   | 'online_room'
   | 'rename'
   | 'logout'
@@ -134,11 +132,11 @@ export class MobileLobbyUI {
       lineWidth: 2.5
     });
 
-    // Nút Nông Trại + Đổi Tài Khoản + Nút Loa
+    // Nút Map + Đổi Tài Khoản + Nút Loa
     drawGlossyButton(ctx, width - 376, 26, 116, 50, {
       theme: 'green',
-      label: 'NÔNG TRẠI',
-      fontSize: 13,
+      label: 'MAP',
+      fontSize: 17,
       radius: 8
     });
     drawGlossyButton(ctx, width - 250, 26, 110, 50, {
@@ -154,13 +152,11 @@ export class MobileLobbyUI {
       radius: 8
     });
 
-    // 2. HÀNG 7 NÚT CHỨC NĂNG LỚN DỄ CHẠM
+    // Các điểm đến trong thị trấn được mở từ Map.
     const menuItems: { label: string; theme: 'blue' | 'orange' | 'gold' | 'green' | 'red' | 'slate' }[] = [
       { label: 'TÚI ĐỒ', theme: 'blue' },
       { label: 'TIỆM RÈN', theme: 'orange' },
-      { label: 'CỬA HÀNG', theme: 'gold' },
       { label: 'KHO BÁU', theme: 'gold' },
-      { label: 'CHƠI BÀI', theme: 'red' },
       { label: 'PHÒNG CHUNG', theme: 'green' },
       { label: 'CÀI ĐẶT', theme: 'slate' }
     ];
@@ -301,14 +297,12 @@ export class MobileLobbyUI {
     if (isPointInRect(screenX, screenY, 100, 18, 320, 66)) return 'rename';
     if (isPointInRect(screenX, screenY, width - 128, 26, 92, 50)) return 'mute';
     if (isPointInRect(screenX, screenY, width - 250, 26, 110, 50)) return 'logout';
-    if (isPointInRect(screenX, screenY, width - 376, 26, 116, 50)) return 'farm';
+    if (isPointInRect(screenX, screenY, width - 376, 26, 116, 50)) return 'map';
 
     const menuActions: MobileLobbyAction[] = [
       'inventory',
       'blacksmith',
-      'shop',
       'treasure',
-      'card_game',
       'online_room',
       'settings'
     ];

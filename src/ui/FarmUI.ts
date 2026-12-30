@@ -11,6 +11,7 @@ import {
 import { FarmAnimalZoneId, FarmSeedId } from '../types/game';
 import { SoundManager } from '../core/SoundManager';
 import { Farm3DRenderer } from './Farm3DRenderer';
+import { BED } from './FarmLandscape';
 import { VIEWPORT_WIDTH, VIEWPORT_HEIGHT } from '../physics/constants';
 import { isPointInRect } from './GunnyTheme';
 
@@ -417,9 +418,22 @@ export class FarmUI {
       const pt = this.farm3d.projectPlotToViewport(index, viewX, viewY, viewW, viewH);
       const overlay = this.getPlotOverlayState(index, now);
       if (!world) {
-        const size = this.farm3d.zoomLevel * 35;
-        this.panel(ctx, pt.x - size / 2, pt.y - size / 3, size, size * 0.68, 5, '#67412b', '#debc8f');
-        if (plot.seedId) this.photo(ctx, plot.seedId, pt.x, pt.y - 5, size);
+        const { topLeft: a, topRight: b, bottomLeft: c } =
+          this.farm3d.projectBed(index, viewX, viewY, viewW, viewH);
+        ctx.save();
+        ctx.transform(b.x - a.x, b.y - a.y, c.x - a.x, c.y - a.y, a.x, a.y);
+        ctx.fillStyle = index === this.selectedPlotIndex || index === this.hoveredPlotIndex ? '#ffc548' : '#966039';
+        ctx.fillRect(0, 0, 1, 1);
+        const inset = BED.rim / BED.side;
+        const inner = 1 - 2 * inset;
+        const soil = this.farm3d.art.image('soil');
+        if (soil && plot.unlocked) ctx.drawImage(soil, inset, inset, inner, inner);
+        else {
+          ctx.fillStyle = '#67412b';
+          ctx.fillRect(inset, inset, inner, inner);
+        }
+        ctx.restore();
+        if (plot.seedId) this.photo(ctx, plot.seedId, pt.x, pt.y, 32 * this.farm3d.zoomLevel);
       }
       if (!plot.unlocked) {
         this.panel(ctx, pt.x - 28, pt.y - 14, 56, 23, 10, '#fff4d4', '#895d24');
@@ -433,10 +447,12 @@ export class FarmUI {
         this.panel(ctx, pt.x - 31, pt.y - 34, 62, 22, 8, '#102f25ee');
         this.text(ctx, timer, pt.x, pt.y - 23, 12, '#fff', 700, 'center');
       } else if (overlay === 'empty') {
-        this.text(ctx, '+', pt.x, pt.y - 4, 21, '#fff4ce', 700, 'center');
+        this.text(ctx, '+', pt.x, pt.y, 21, '#fff4ce', 700, 'center');
       }
     }
 
+    if (!world) this.farm3d.drawAnimalFallback(ctx, viewX, viewY, viewW, viewH);
+    this.farm3d.drawFeeding(ctx, viewX, viewY, viewW, viewH);
     for (const id of ZONES) {
       const pt = this.farm3d.projectZoneToViewport(id, viewX, viewY, viewW, viewH);
       const zone = state.animals?.[id];
@@ -446,8 +462,7 @@ export class FarmUI {
         ? formatFarmDuration(progress.remainingSec) : progress.status === 'locked'
           ? 'Mở ' + FARM_ANIMAL_ZONES[id].unlockCost.toLocaleString() : 'Cho ăn';
       const active = this.selectedZoneId === id || this.hoveredZoneId === id;
-      if (!world) this.photo(ctx, id, pt.x, pt.y - 22, 64);
-      const y = pt.y + 24 * this.farm3d.zoomLevel;
+      const y = pt.y + 43 * this.farm3d.zoomLevel;
       this.panel(ctx, pt.x - 54, y - 12, 108, 24, 12, active ? '#ffe8ae' : '#142c23df', '#ffffff73');
       this.text(ctx, label + '  ·  ' + status, pt.x, y, 12, active ? '#3c3213' : '#fffdf5', 700, 'center', 100);
     }
@@ -654,6 +669,7 @@ export class FarmUI {
       this.feedbackMessage = res.message;
       this.feedbackColor = res.ok ? '#4ADE80' : '#FCA5A5';
       if (res.ok) {
+        this.farm3d.animals.feed(zoneId);
         this.sounds.playCardFlip();
         this.spawnZoneFeedback(zoneId, '#38BDF8', 'CHO ĂN!');
       } else {
@@ -844,7 +860,7 @@ export class FarmUI {
     }
     if (isPointInRect(screenX, screenY, tbRight - 112, tbY, 44, 28)) {
       this.farm3d.resetCamera();
-      this.feedbackMessage = 'Đã đặt lại góc nhìn 3/4 mặc định (100%)!';
+      this.feedbackMessage = 'Đã đặt lại góc nhìn thẳng hàng (100%)!';
       this.feedbackColor = '#FEF08A';
       this.sounds.playClick();
       return true;
@@ -894,7 +910,7 @@ export class FarmUI {
 
       for (const id of ZONES) {
         const pt = this.farm3d.projectZoneToViewport(id, viewX, viewY, viewW, viewH);
-        const labelY = pt.y + 24 * this.farm3d.zoomLevel;
+        const labelY = pt.y + 43 * this.farm3d.zoomLevel;
         if (isPointInRect(screenX, screenY, pt.x - 54, labelY - 12, 108, 24)) {
           this.performPrimaryZoneAction(id);
           return true;

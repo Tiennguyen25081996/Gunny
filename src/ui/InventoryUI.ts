@@ -176,6 +176,7 @@ export class InventoryUI {
   private cpDeltaAt: number = 0;
   private feedbackText: string = '';
   private feedbackUntil: number = 0;
+  public onEquipmentChange?: () => void;
   public hoverX: number = -1;
   public hoverY: number = -1;
 
@@ -187,6 +188,7 @@ export class InventoryUI {
   private runWithCpDelta(fn: () => void): void {
     const beforeCp = this.store.calculateStats().cp;
     fn();
+    this.onEquipmentChange?.();
     const afterCp = this.store.calculateStats().cp;
     const diff = afterCp - beforeCp;
     if (diff !== 0) {

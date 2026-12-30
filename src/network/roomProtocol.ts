@@ -1,4 +1,33 @@
 import { EquipmentCosmeticStyle, ItemId, MapId, PlayerStats, WeaponId, WeaponSkin, WindState } from '../types/game';
+import type { TownZone } from '../../shared/townRules.mjs';
+import type { FieldProgress, Skill } from '../../shared/fieldRules.mjs';
+
+export type SocialZone = TownZone | 'field';
+export interface FieldPoint { x: number; y: number }
+export interface Fighter extends FieldPoint {
+  id: string; hp: number; maxHp: number; yaw: number; dashing: boolean; level: number; revive: number;
+}
+export interface Monster extends FieldPoint {
+  id: number; kind: number; hp: number; yaw: number; frozen: boolean;
+  strike: (FieldPoint & { remaining: number }) | null;
+}
+export interface Loot extends FieldPoint {
+  id: number; type: 'armor' | 'weapon' | 'potion' | 'gold'; name: string;
+  fromX: number; fromY: number; rarity: number; age: number;
+}
+export interface FieldState {
+  hunt: number;
+  players: Fighter[];
+  mobs: Monster[];
+  drops: Loot[];
+  cd: Record<Skill, number>;
+}
+export interface FieldEffect extends FieldPoint {
+  kind: Skill | 'hit' | 'damage' | 'death' | 'impact' | 'level' | 'loot';
+  id: string | number; target?: string | number; boss: boolean; crit: boolean;
+  fromX: number; fromY: number; value: number;
+}
+
 
 export type OnlineRoomMode = '1v1' | '2v2';
 export type OnlineRoomStatus = 'waiting' | 'playing';
@@ -7,6 +36,7 @@ export interface RoomPlayerProfile {
   name: string;
   level: number;
   weaponId: WeaponId;
+  hasWeapon?: boolean;
   enhanceLevel: number;
   weaponSkin?: WeaponSkin;
   hatStyle?: EquipmentCosmeticStyle;
@@ -16,6 +46,24 @@ export interface RoomPlayerProfile {
   timeZone?: string;
   location?: string;
   stats: PlayerStats;
+}
+
+export interface TownQuest {
+  accepted: boolean;
+  steps: number[];
+  claimed: boolean;
+}
+
+export interface TownPosition {
+  id: string;
+  x: number;
+  y: number;
+  facing: 1 | -1;
+}
+
+export interface TownPlayer extends TownPosition, Pick<RoomPlayerProfile,
+  'name' | 'hatStyle' | 'clothStyle' | 'wingStyle' | 'weaponSkin' | 'enhanceLevel'> {
+  weaponId?: WeaponId;
 }
 
 export interface RoomPlayer extends RoomPlayerProfile {
@@ -152,6 +200,17 @@ export interface TLMNRoomSnapshot {
 }
 
 export type ClientToServerMessage =
+  | { type: 'field_move'; x: number; y: number }
+  | { type: 'field_stop' }
+  | { type: 'field_skill'; skill: Skill; x: number; y: number }
+  | { type: 'field_item'; action: 'equip' | 'sell'; id: string }
+  | { type: 'field_pick'; id?: number }
+  | { type: 'town_join'; zone: SocialZone }
+  | { type: 'town_leave' }
+  | { type: 'town_move'; x: number; y: number; facing: 1 | -1 }
+  | { type: 'town_say'; text: string }
+  | { type: 'town_jump' }
+  | { type: 'town_status' | 'town_accept' | 'town_claim' }
   | { type: 'hello'; profile: RoomPlayerProfile }
   | { type: 'update_profile'; profile: RoomPlayerProfile }
   | { type: 'list_rooms' }
@@ -182,6 +241,14 @@ interface WalletSnapshot {
 }
 
 export type ServerToClientMessage =
+  | { type: 'field_state'; state: FieldState }
+  | { type: 'field_fx'; fx: FieldEffect }
+  | ({ type: 'field_progress'; progress: FieldProgress; message: string } & WalletSnapshot)
+  | { type: 'town_roster'; zone: SocialZone; players: TownPlayer[] }
+  | ({ type: 'town_position'; zone: SocialZone } & TownPosition)
+  | { type: 'town_say'; zone: SocialZone; id: string; name: string; text: string }
+  | { type: 'town_jump'; zone: SocialZone; id: string }
+  | ({ type: 'town_quest'; zone: TownZone; quest: TownQuest; error?: string } & WalletSnapshot)
   | ({ type: 'welcome'; playerId: string; onlineCount: number; rooms: RoomSummary[]; location?: string } & WalletSnapshot)
   | { type: 'rooms_list'; onlineCount: number; rooms: RoomSummary[] }
   | { type: 'room_joined'; room: RoomState }

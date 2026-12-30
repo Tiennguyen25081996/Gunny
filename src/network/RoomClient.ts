@@ -1,4 +1,6 @@
 import { appearance } from '../data/equipmentVisuals';
+import type { FieldProgress } from '../../shared/fieldRules.mjs';
+import type { SocialZone, FieldState, FieldEffect } from './roomProtocol';
 import {
   ClientToServerMessage,
   OnlineRoomMode,
@@ -8,6 +10,8 @@ import {
   RoomState,
   RoomSummary,
   ServerToClientMessage,
+  TownPlayer,
+  TownQuest,
   TLMNCardWire,
   TLMNRoomSnapshot,
   TLMNRoomSummary
@@ -23,6 +27,19 @@ export class RoomClient {
   private ws: WebSocket | null = null;
   private actionSeq: number = 1;
   private manualUrl: string | null = null;
+  private connectionAttempt = 0;
+  public townZone: SocialZone | null = null;
+  public fieldState?: FieldState;
+  public fieldProgress?: FieldProgress;
+  public fieldNotice?: { text: string; until: number };
+  public fieldEffects: (FieldEffect & { start: number })[] = [];
+  public readonly townPlayers = new Map<string, TownPlayer>();
+  public readonly townSpeech = new Map<string, { text: string; until: number }>();
+  public readonly townJumps = new Map<string, number>();
+  public readonly townMessages: { name: string; text: string }[] = [];
+  public townQuest?: TownQuest;
+  public townQuestError?: string;
+  private nextSpeech = 0;
 
   public status: ConnectionStatus = 'disconnected';
   public playerId: string | null = null;
@@ -87,6 +104,7 @@ export class RoomClient {
       name: prof.name,
       level: prof.level,
       weaponId: prof.equipped.weapon?.weaponId ?? 'bazooka',
+      hasWeapon: !!prof.equipped.weapon,
       enhanceLevel: prof.equipped.weapon?.enhanceLevel ?? 0,
       ...appearance(prof.equipped),
       preferredTeam: prof.preferredTeam ?? 1,
@@ -106,6 +124,7 @@ export class RoomClient {
     if (this.status === 'connecting') return;
 
     this.status = 'connecting';
+    const attempt = ++this.connectionAttempt;
     this.lastError = '';
     this.fetchLanJoinUrls();
     this.onStateChange?.();
@@ -115,6 +134,7 @@ export class RoomClient {
       const token = PlayerStore.getInstance().getSessionToken();
       if (token) {
         const res = await AuthClient.requestWsTicket();
+        if (attempt !== this.connectionAttempt) return;
         if (res.unauthorized) {
           this.status = 'disconnected';
           this.lastError = 'Phiên đăng nhập hết hạn, vui lòng đăng nhập lại!';
@@ -133,14 +153,17 @@ export class RoomClient {
         this.ws = sock;
 
         sock.onopen = () => {
+          if (this.ws !== sock) return;
           this.status = 'connected';
           this.lastError = '';
           this.send({ type: 'hello', profile: this.buildLocalProfile() });
+          if (this.townZone) this.send({ type: 'town_join', zone: this.townZone });
           this.send({ type: 'tlmn_list_rooms' });
           this.onStateChange?.();
         };
 
         sock.onmessage = (ev) => {
+          if (this.ws !== sock) return;
           try {
             const msg = JSON.parse(String(ev.data)) as ServerToClientMessage;
             this.handleServerMessage(msg);
@@ -150,11 +173,19 @@ export class RoomClient {
         };
 
         sock.onerror = () => {
+          if (this.ws !== sock) return;
           this.lastError = 'Không kết nối được máy chủ phòng (/ws). Hãy đăng nhập hợp lệ hoặc kiểm tra server.';
           this.onStateChange?.();
         };
 
         sock.onclose = () => {
+          if (this.ws !== sock) return;
+          this.townPlayers.clear();
+          this.fieldState = undefined;
+          this.fieldEffects = [];
+          this.townSpeech.clear();
+          this.townJumps.clear();
+          this.townQuest = undefined;
           this.status = 'disconnected';
           this.ws = null;
           this.onStateChange?.();
@@ -170,6 +201,8 @@ export class RoomClient {
   }
 
   public disconnect(): void {
+    this.connectionAttempt++;
+    this.leaveTown();
     if (this.ws) {
       this.ws.close();
       this.ws = null;
@@ -182,6 +215,50 @@ export class RoomClient {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
     this.ws.send(JSON.stringify(msg));
     return true;
+  }
+
+  public canSayInTown(): boolean {
+    return this.townPlayers.size > 0 && Date.now() >= this.nextSpeech;
+  }
+
+  public sayInTown(message: string): boolean {
+    const text = message.trim();
+    if (!text || text.length > 120 || !this.canSayInTown()) return false;
+    if (!this.send({ type: 'town_say', text })) return false;
+    this.nextSpeech = Date.now() + 1050;
+    return true;
+  }
+
+  private clearTown(): void {
+    this.fieldState = undefined;
+    this.fieldProgress = undefined;
+    this.fieldNotice = undefined;
+    this.fieldEffects = [];
+    this.townPlayers.clear();
+    this.townSpeech.clear();
+    this.townJumps.clear();
+    this.townMessages.length = 0;
+    this.townQuest = undefined;
+    this.townQuestError = undefined;
+  }
+
+  public enterTown(zone: SocialZone): void {
+    if (this.townZone === zone) return;
+    this.townZone = zone;
+    this.clearTown();
+    if (this.status === 'connected') {
+      this.syncProfile();
+      this.send({ type: 'town_join', zone });
+    } else {
+      this.connect();
+    }
+  }
+
+  public leaveTown(): void {
+    if (!this.townZone) return;
+    this.townZone = null;
+    this.clearTown();
+    this.send({ type: 'town_leave' });
   }
 
   public syncProfile(): void {
@@ -254,6 +331,48 @@ export class RoomClient {
       store.save();
     }
     switch (msg.type) {
+      case 'field_state':
+        if (this.townZone === 'field') this.fieldState = msg.state;
+        return;
+      case 'field_progress':
+        if (this.townZone !== 'field') return;
+        this.fieldProgress = msg.progress;
+        if (msg.message) this.fieldNotice = { text: msg.message, until: Date.now() + 2700 };
+        return;
+      case 'field_fx':
+        if (this.townZone === 'field') {
+          if (this.fieldEffects.length >= 96) this.fieldEffects.shift();
+          this.fieldEffects.push({ ...msg.fx, start: Date.now() });
+        }
+        return;
+      case 'town_roster':
+        if (msg.zone !== this.townZone) return;
+        this.townPlayers.clear();
+        for (const player of msg.players) this.townPlayers.set(player.id, player);
+        for (const id of this.townSpeech.keys()) if (!this.townPlayers.has(id)) this.townSpeech.delete(id);
+        for (const id of this.townJumps.keys()) if (!this.townPlayers.has(id)) this.townJumps.delete(id);
+        break;
+      case 'town_position': {
+        if (msg.zone !== this.townZone) return;
+        const peer = this.townPlayers.get(msg.id);
+        if (peer) Object.assign(peer, { x: msg.x, y: msg.y, facing: msg.facing });
+        break;
+      }
+      case 'town_quest':
+        if (msg.zone !== this.townZone) return;
+        this.townQuest = msg.quest;
+        this.townQuestError = msg.error;
+        break;
+      case 'town_jump':
+        if (msg.zone !== this.townZone || msg.id === this.playerId || !this.townPlayers.has(msg.id)) return;
+        this.townJumps.set(msg.id, Date.now());
+        break;
+      case 'town_say':
+        if (msg.zone !== this.townZone || !this.townPlayers.has(msg.id)) return;
+        this.townMessages.push({ name: msg.name, text: msg.text });
+        if (this.townMessages.length > 50) this.townMessages.shift();
+        this.townSpeech.set(msg.id, { text: msg.text, until: Date.now() + 4500 });
+        break;
       case 'welcome':
         this.playerId = msg.playerId;
         this.onlineCount = msg.onlineCount;

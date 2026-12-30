@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Chiến trường • Thung lũng tro tàn</title>
+  <style>
+    html,body,#game-container { margin:0; width:100%; height:100%; overflow:hidden; background:#142622; color:#ffedc2 }
+    #game-container { position:relative; container-type:size }
+    #save-warning { position:absolute; top:18%; left:1em; z-index:5; background:#442324 }
+  </style>
+</head>
+<body>
+  <main id="game-container"></main>
+  <span hidden id="save-warning">Không thể lưu trên trình duyệt này. Tiến độ chỉ có trong phiên chơi.</span>
+  <script type="module" src="/src/standalone.ts"></script>
+</body>
+</html>

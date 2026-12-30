@@ -1,0 +1,116 @@
+.wf-scene {
+  --gold:#f3d095;
+  --edge: #c2975fc4;
+  --ink: #171a26ee;
+  --pad: min(2cqw,2.6cqh);
+  position:absolute;inset:0;z-index:2;isolation:isolate;
+  font:600 clamp(12px,min(1.25cqw,2.1cqh),18px)/1.28 "Segoe UI",Arial,sans-serif;
+  color:#fff1d2;user-select:none;touch-action:none;overflow:hidden;background:#222b23;
+}
+.wf-scene *, .wf-scene *::before,.wf-scene *::after {box-sizing:border-box}
+.wf-scene [hidden] {display:none!important}
+.wf-scene canvas {width:100%;height:100%;display:block;cursor:crosshair}
+.wf-scene svg {width:2em;height:2em;fill:none;stroke:currentColor;stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.wf-scene button {font:inherit;color:inherit;cursor:pointer;padding:0;border:0;background:none;touch-action:manipulation}
+.wf-scene button:active {filter:brightness(1.3)}
+.wf-scene button:hover {border-color:#ffe69f;color:#fff7cc}
+.wf-scene .wf-box {
+  border:1px solid var(--edge);border-radius:10px;
+  background:linear-gradient(145deg,#2d303eeb,#10151df0 73%);backdrop-filter:blur(7px);
+  box-shadow:0 5px 12px #15132550,inset 0 0 0 3px #111621aa,inset 0 0 0 4px #f7c38320
+}
+.wf-scene kbd {font:700 .79em/1.45 "Segoe UI",sans-serif;color:var(--gold);padding:0 .45em;border:1px solid #a68b65;border-radius:4px;background:#14141d}
+.wf-vitals {position:absolute;top:var(--pad);left:var(--pad);width:20em;max-width:32%;padding:.85em 1em .65em;display:grid;grid-template-columns:3.1em 1fr;align-items:center;gap:.4em 1em}
+.wf-level {border:1px solid var(--gold);outline:1px solid #e2b5725c;outline-offset:3px;transform:rotate(45deg);width:2.85em;height:2.85em;border-radius:20%;background:radial-gradient(#165360,#15253a);display:flex;align-items:center;justify-content:center}
+.wf-level small,.wf-level strong {position:absolute;transform:rotate(-45deg);color:var(--gold)}
+.wf-level small {font-size:.65em;top:14%;left:12%;letter-spacing:.09em}
+.wf-level strong {font:bold 1.53em Georgia;top:27%;left:31%;min-width:1em;text-align:center}
+.wf-bars>div {position:relative;height:1.21em;border-radius:.24em;overflow:hidden;margin:.16em 0;border:1px solid #181117;background:#070a12;text-align:center;box-shadow:0 1px #ffe3ad44}
+.wf-bars i {display:block;height:100%;background:linear-gradient(#ff7163,#b12131 85%);transition:width .15s}
+.wf-bars div+div i {background:linear-gradient(#33c5bd,#0b636e 85%)}
+.wf-bars b {position:absolute;inset:0;font-size:.79em;color:white;line-height:1.29;white-space:pre;text-shadow:0 1px 3px #090410}
+.wf-stats {grid-column:1/-1;text-align:center;font-size:.87em;white-space:pre;color:var(--gold)}
+.wf-hunt {position:absolute;top:var(--pad);left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:.8em;text-align:center;padding:.6em 1.6em .7em;overflow:hidden}
+.wf-hunt svg {color:#ffab71;width:2.25em;height:2.25em}
+.wf-hunt b {display:block;font:700 1.18em "Segoe UI",Arial,sans-serif;color:#ffefce}
+.wf-hunt small {color:var(--gold);font-size:.73em;letter-spacing:.14em;white-space:nowrap;text-transform:uppercase}
+.wf-hunt i {position:absolute;left:0;bottom:0;height:.25em;background:#ff654b;box-shadow:0 -1px 7px #fa5419;transition:width .2s}
+.wf-menu {position:absolute;right:var(--pad);top:var(--pad);display:flex;align-items:center;justify-content:flex-end;gap:.6em;max-width:35%;flex-wrap:wrap}
+.wf-menu .wf-box {display:flex;align-items:center;gap:.48em;padding:.75em .9em;height:3em;white-space:nowrap}
+.wf-menu svg {color:var(--gold);width:1.52em;height:1.52em}
+.wf-menu>div:first-child {color:#ffe084}
+.wf-menu>div:first-child svg {color:#ffce4b;fill:#ad6402}
+.wf-menu button:hover,.wf-bag button:hover {background:#4b3927}
+.wf-hint {position:absolute;bottom:var(--pad);left:var(--pad);padding:.7em 1em;font-size:.87em;font-weight:500}
+.wf-hint b {color:var(--gold)}
+#game-container:has(.wf-scene) #town-chat {z-index:3;left:var(--field-pad,1.6cqw);bottom:2.6cqh;background:#161922de;border:1px solid #be9865;border-radius:9px;font-size:clamp(12px,1.21cqw,16px)}
+#game-container:has(.wf-scene) #town-chat button {border-radius:6px}
+#game-container:has(#town-chat) .wf-hint {bottom:calc(9cqh + 12px)}
+.wf-skills {position:absolute;bottom:calc(var(--pad) + .5em);right:var(--pad);display:flex;align-items:flex-end;gap:.72em}
+.wf-skills button {position:relative;width:5.2em;height:5.2em;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:.28em;padding-bottom:.32em;
+  border-radius:24%;border:1px solid var(--c);color:var(--c);
+  background:radial-gradient(ellipse at 50% 20%,color-mix(in srgb,var(--c) 28%,#202437),#0c101d 88%);
+  box-shadow:0 4px 10px #0a10187a,inset 0 0 0 3px #160d1d88,inset 0 0 0 4px #f7c3832e}
+.wf-skills [data-skill=slash] {font-size:1.2em;border-radius:50%}
+.wf-skills svg {filter:drop-shadow(0 0 .35em currentColor);width:2.25em;height:2.25em}
+.wf-skills span {font-size:.79em;color:#ffefd1}
+.wf-skills kbd {position:absolute;bottom:-.7em;z-index:2;min-width:2em}
+.wf-skills i:not(:empty) {position:absolute;inset:0;border-radius:inherit;background:conic-gradient(#0b1025ec var(--cd),#0c1025a3 0);font:700 1.3em/1 Arial;color:white;display:grid;place-items:center;text-shadow:0 1px 3px black}
+.wf-skills button:hover {box-shadow:0 0 1em var(--c)}
+.wf-toast:not(:empty),.wf-wait {position:absolute;left:50%;top:17%;transform:translateX(-50%);background:linear-gradient(90deg,transparent,#1f1726e8 13% 87%,transparent);padding:.45em 3.5em;color:#ffe4a7;text-shadow:0 1px 2px #17121a;pointer-events:none;white-space:nowrap}
+.wf-wait {top:49%;font-size:1.3em;letter-spacing:.04em}
+.wf-labels {position:absolute;inset:0;pointer-events:none}
+.wf-tag,.wf-loot,.wf-number {position:absolute;left:0;top:0;white-space:nowrap}
+.wf-tag {width:5em;height:.41em;background:#1f1520e0;box-shadow:0 0 0 1px #17121c;border-radius:4px}
+.wf-tag b,.wf-tag span {position:absolute;left:50%;bottom:calc(100% + 2px);transform:translateX(-50%);font-size:.85em;text-shadow:0 1px 2px #111,0 0 3px #111,0 1px 4px #111;color:white}
+.wf-tag span:not(:empty) {bottom:2em;background:#fff5de;color:#262231;white-space:normal;overflow-wrap:anywhere;padding:.5em .7em;width:max-content;max-width:20em;border-radius:8px;text-shadow:none}
+.wf-tag i {display:block;border-radius:4px;height:100%;background:#60ffbf}
+.wf-tag.foe {width:4em}
+.wf-tag.foe i {background:#ff5950}
+.wf-tag.foe b {color:#fff1d9;font-size:.79em}
+.wf-scene .wf-loot {pointer-events:auto;border:1px solid currentColor;background:#191822ed;border-radius:.32em;padding:.22em .6em;font-size:.86em}
+.wf-number {font:900 1.55em Georgia,serif;text-shadow:1px 2px 0 #2d1021,-1px -1px 1px #3b1a0f,0 3px 6px #290614}
+.wf-number.crit {font-size:2.25em}
+.wf-shade {position:absolute;inset:0;background:#0c0b1e77;display:grid;place-items:center}
+.wf-shade .wf-bag {display:flex;flex-direction:column;padding:1.2em;width:min(48em,95%);height:min(36em,92%);background:#161b28f2;gap:.8em}
+.wf-bag header {display:flex;gap:.7em;font-size:1.35em;align-items:center;color:var(--gold);font-family:"Segoe UI",Arial,sans-serif}
+.wf-bag header svg {width:1.3em;height:1.3em}
+.wf-bag header small {font:.7em "Segoe UI",sans-serif}
+.wf-bag header button {margin-left:auto;font-size:1.5em;line-height:1;width:1em}
+.wf-equipped {display:grid;grid-template-columns:1fr 1fr;gap:.65em}
+.wf-equipped>div,.wf-items>div {display:flex;align-items:center;gap:.7em;padding:.8em;border-radius:.45em;background:#0e111d;border:1px solid var(--c,#716044);color:var(--c,#dec796)}
+.wf-bag p {margin:.22em 0 0;color:white;font-size:.88em}
+.wf-bag em {font-style:normal}
+.wf-bag .up {color:#78f8ac}
+.wf-bag .down {color:#ff8275}
+.wf-bag div small {display:inline-block;font-weight:400;margin-left:.6em}
+.wf-items {overflow-y:auto;flex:1;touch-action:pan-y;overscroll-behavior:contain;color:#e5d3b6}
+.wf-items>div {margin-bottom:.55em;border-width:0 0 0 .22em}
+.wf-items>div>div {flex:1}
+.wf-items button {border:1px solid var(--edge);border-radius:.35em;background:#392c23;color:var(--gold);padding:.6em .84em}
+.wf-items button[data-action=equip] {background:#134245;border-color:#4ebeac;color:#a8ffef}
+.wf-bag footer {color:#dac39e;font-size:.86em;text-align:center}
+@container (max-height: 510px) or (max-width: 930px) {
+  .wf-skills {gap:.46em}
+  .wf-skills button {width:4.38em;height:4.38em;gap:.15em}
+  .wf-skills svg {width:1.85em;height:1.85em}
+  .wf-hint,.wf-menu kbd {display:none}
+  .wf-menu {gap:.3em}
+  .wf-menu .wf-box {padding:.55em}
+  .wf-vitals {padding:.55em .8em;width:17em;gap:.2em .65em}
+  .wf-hunt {padding:.5em .88em}
+  .wf-toast:not(:empty) {top:20%}
+  .wf-shade .wf-bag {padding:.8em;gap:.6em}
+}
+@container (max-width: 660px) {
+  .wf-vitals {max-width:none;width:46%}
+  .wf-hunt {top:calc(6.8em + var(--pad));left:var(--pad);transform:none;font-size:.88em}
+  .wf-menu {max-width:47%}
+  .wf-menu>div:first-child {margin-left:40%}
+  .wf-toast:not(:empty) {top:28%}
+  .wf-skills {right:50%;transform:translateX(50%);font-size:min(3.25cqw,12px)}
+  .wf-equipped>div,.wf-items>div {font-size:.9em;gap:.35em;padding:.55em}
+  .wf-items button {padding:.55em}
+  .wf-equipped svg,.wf-items svg {display:none}
+  #game-container:has(.wf-scene) #town-chat {bottom:calc(3cqh + 6.2em);width:65%}
+}

@@ -1,23 +1,22 @@
 import * as THREE from 'three';
-import type { FarmAnimalZoneId, FarmSeedId } from '../types/game';
+import type { FarmSeedId } from '../types/game';
+import { FOOT_LINE, zoneCenters, type AnimalKind, type AnimalPose } from './FarmAnimalMotion';
 
-export const zoneCenters = {
-  chicken: { x: 6.65, z: -1.22 },
-  cow: { x: -6.65, z: -1.22 },
-  fish: { x: 6.7, z: 3.52 }
-};
+// Shared dimensions for the mesh, projected overlays and hit testing.
+export const BED = { pitch: 1.24, side: 1.11, rim: 0.055, height: 0.10 } as const;
 
 export function plotCenter(index: number) {
   // Open land in blocks of six so the first beds form a compact garden.
   const block = Math.floor(index / 6);
   const col = (index % 3) + (block % 2) * 3;
   const row = Math.floor(index / 3) % 2 + Math.floor(block / 2) * 2;
-  return { x: (col - 2.5) * 1.32, z: row * 1.23 - 2.38 };
+  return { x: (col - 2.5) * BED.pitch, z: (row - 2.5) * BED.pitch + 0.535 };
 }
 
 const art = [
   'seed_clover', 'seed_wheat', 'seed_carrot', 'seed_tomato', 'seed_corn', 'seed_pumpkin', 'seed_golden',
   'sprout', 'chicken', 'cow', 'fish', 'basket', 'barn', 'cottage', 'coop', 'silo', 'apple', 'oak',
+  'chicken_motion', 'cow_motion', 'sheep_motion', 'fish_motion',
   'poplar', 'willow', 'hay', 'barrow', 'tractor', 'scarecrow', 'hydrangea', 'hedge', 'reeds',
   'daisy', 'rocks', 'lavender', 'can', 'sheep', 'crate', 'meadow', 'soil', 'gravel', 'wood', 'water', 'mill', 'sails'
 ] as const;
@@ -122,8 +121,9 @@ export class FarmLandscape {
   private readonly rotor: THREE.Sprite;
   private readonly can: THREE.Sprite;
   private readonly plots: ReturnType<FarmLandscape['makeBed']>[] = [];
-  private readonly animals: { zone: FarmAnimalZoneId; body: THREE.Sprite; shade: THREE.Mesh; index: number }[] = [];
-  private readonly sheep: THREE.Sprite;
+  private readonly animals: Record<AnimalKind, ReturnType<FarmLandscape['makeAnimal']>[]> = {
+    chicken: [], cow: [], fish: [], sheep: []
+  };
   private watering = 0;
   private elapsed = 0;
 
@@ -155,22 +155,9 @@ export class FarmLandscape {
     this.ripple.rotation.x = -Math.PI / 2;
     this.ripple.position.set(6.5, 0.11, 3.7);
     scene.add(this.bobber, this.ripple);
-    this.sheep = this.place('sheep', -5.7, 3.55, 1.15);
     this.can = this.sprite('can', 1);
     this.can.visible = false;
     this.can.renderOrder = 5;
-    for (const zone of ['chicken', 'cow', 'fish'] as const) {
-      for (let index = 0; index < 8; index++) {
-        const size = zone === 'cow' ? 1.6 : zone === 'fish' ? 0.86 : 0.77;
-        const body = this.sprite(zone, size);
-        const shade = this.shadow(0, 0, size, size * 0.48);
-        if (zone === 'fish') {
-          body.center.set(0.5, 0.5);
-          body.material = body.material.clone();
-        }
-        this.animals.push({ zone, body, index, shade });
-      }
-    }
     for (let i = 0; i < 36; i++) this.plots.push(this.makeBed(i));
   }
 
@@ -202,11 +189,16 @@ export class FarmLandscape {
   // Photographic cutouts face the camera. Their feet stay anchored in world space.
   private sprite(key: ArtKey, size: number) {
     const sprite = new THREE.Sprite(this.material(key));
+    this.sizeSprite(sprite, key, size);
+    sprite.center.set(0.5, 0.08);
+    this.scene.add(sprite);
+    return sprite;
+  }
+
+  private sizeSprite(sprite: THREE.Sprite, key: ArtKey, size: number) {
     const image = this.art.image(key);
     const ratio = image ? image.width / image.height : 1;
     sprite.scale.set(size * Math.min(1, ratio), size / Math.max(1, ratio), 1);
-    sprite.center.set(0.5, 0.08);
-    this.scene.add(sprite);
     return sprite;
   }
 
@@ -306,18 +298,20 @@ export class FarmLandscape {
   private makeBed(index: number) {
     const { x, z } = plotCenter(index);
     const frame = new THREE.Mesh(this.box, new THREE.MeshLambertMaterial({ map: this.art.texture('wood') }));
-    frame.scale.set(1.26, 0.16, 1.16);
-    frame.position.set(x, 0.08, z);
+    frame.scale.set(BED.side, BED.height, BED.side);
+    frame.position.set(x, BED.height / 2, z);
     this.scene.add(frame);
-    const soil = this.ground(new THREE.MeshLambertMaterial({ map: this.art.texture('soil') }), x, z, 1.14, 1.04, 0.17);
-    const plants = [-0.31, 0, 0.31].map((offset, i) => {
+    const inner = BED.side - 2 * BED.rim;
+    const soil = this.ground(new THREE.MeshLambertMaterial({ map: this.art.texture('soil') }),
+      x, z, inner, inner, BED.height + 0.002);
+    const plants = [-0.26, 0, 0.26].map((offset, i) => {
       const sprout = this.sprite('sprout', 0.4);
-      sprout.position.set(x + offset, 0.19, z + (i % 2 ? -0.13 : 0.3));
+      sprout.position.set(x + offset, BED.height + 0.02, z + (i === 1 ? 0.02 : 0.34));
       return sprout;
     });
     const flowers = this.place(index % 5 < 2 ? 'lavender' : 'daisy',
-      x + Math.cos(index * 5) * 0.3, z + Math.sin(index * 3) * 0.29, 0.56 + Math.cos(index * 2) * 0.26);
-    const shade = this.shadow(x + 0.1, z + 0.04, 1.69, 1.63);
+      x + Math.cos(index * 5) * 0.16, z + 0.2 + Math.sin(index * 3) * 0.12, 0.5 + Math.cos(index * 2) * 0.14);
+    const shade = this.shadow(x, z, BED.pitch * 1.2, BED.pitch * 1.2);
     return { frame, soil, plants, flowers, shade };
   }
 
@@ -333,9 +327,9 @@ export class FarmLandscape {
     for (const plant of plants) {
       plant.visible = !!seed && unlocked;
       if (seed) {
-        plant.material = this.material(stage < 2 ? 'sprout' : seed);
-        const size = [0.27, 0.44, 0.56, 0.74][stage];
-        plant.scale.set(size, size, 1);
+        const key = stage < 2 ? 'sprout' : seed;
+        plant.material = this.material(key);
+        this.sizeSprite(plant, key, [0.27, 0.4, 0.48, 0.58][stage]);
       }
     }
   }
@@ -346,14 +340,57 @@ export class FarmLandscape {
     this.watering = 1;
   }
 
-  animate(camera: THREE.Camera, dt: number, counts: Record<FarmAnimalZoneId, number>, fishing: 'idle' | 'waiting' | 'biting') {
+  private makeAnimal(kind: AnimalKind) {
+    const fish = kind === 'fish';
+    // Each animal has independent UV coordinates, but shares the atlas image on the GPU.
+    const atlas = this.art.texture(`${kind}_motion`)?.clone();
+    const map = atlas ?? this.art.texture(kind);
+    const body = new THREE.Sprite(new THREE.SpriteMaterial({
+      map, visible: !!map, transparent: true, depthWrite: false, alphaTest: 0.075
+    }));
+    body.center.set(0.5, fish ? 0.5 : atlas ? 1 - FOOT_LINE : 0.08);
+    const shadow = this.shadow(0, 0, 1, 1);
+    this.scene.add(body);
+    return { body, shadow, atlas };
+  }
+
+  private animateAnimals(poses: readonly AnimalPose[]) {
+    const used = { chicken: 0, cow: 0, fish: 0, sheep: 0 };
+    for (const pose of poses) {
+      const { kind, x, z, size, frame, flip, rotation } = pose;
+      const group = this.animals[kind];
+      const index = used[kind]++;
+      const { body, shadow, atlas } = group[index] ??= this.makeAnimal(kind);
+      body.visible = true;
+      if (atlas) {
+        const col = frame % 4;
+        atlas.repeat.set(flip ? -0.25 : 0.25, 0.5);
+        atlas.offset.set((col + Number(flip)) / 4, frame < 4 ? 0.5 : 0);
+        body.scale.set(size, size, 1);
+      } else {
+        this.sizeSprite(body, kind, size);
+      }
+      body.material.rotation = -rotation;
+      body.position.set(x, kind === 'fish' ? 0.105 : 0.085, z);
+      shadow.visible = kind !== 'fish';
+      shadow.position.set(x, 0.034, z);
+      shadow.scale.set(size * 0.95, size * 0.42, 1);
+    }
+    for (const kind of Object.keys(used) as AnimalKind[]) {
+      const group = this.animals[kind];
+      for (let i = used[kind]; i < group.length; i++) {
+        group[i].body.visible = group[i].shadow.visible = false;
+      }
+    }
+  }
+
+  animate(camera: THREE.Camera, dt: number, animals: readonly AnimalPose[], fishing: 'idle' | 'waiting' | 'biting') {
     this.elapsed += dt;
     const t = this.elapsed;
     // Rotate the sails around their hub, aligned with the projected mill tower.
     this.rotor.position.set(-6.1, 0.12, -4.08);
     this.rotor.position.addScaledVector(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1), 1.43);
     this.rotor.material.rotation = t * 0.52 + 0.38;
-    this.sheep.material.rotation = Math.sin(t * 0.72) * 0.04;
     if (this.water.material.map) this.water.material.map.offset.x = t * 0.025;
     this.bobber.visible = this.ripple.visible = fishing !== 'idle';
     this.bobber.position.y = 0.14 + Math.sin(t * (fishing === 'biting' ? 21 : 4)) * 0.08;
@@ -363,29 +400,6 @@ export class FarmLandscape {
       this.watering -= dt || 0.06;
       this.can.material.rotation = Math.sin(this.watering * Math.PI) * 0.7;
     }
-    for (const { zone, body, shade, index } of this.animals) {
-      const count = counts[zone];
-      // One animal previews each paddock before it is unlocked.
-      body.visible = index < Math.max(1, count);
-      shade.visible = body.visible && zone !== 'fish';
-      if (!body.visible) continue;
-      const { x, z } = zoneCenters[zone];
-      if (zone === 'fish') {
-        const angle = t * 0.65 + index * 2.4;
-        const radius = 0.68 + (index % 3) * 0.28;
-        body.position.set(x + Math.cos(angle) * radius, 0.1, z + Math.sin(angle) * radius * 0.77);
-        body.material.rotation = Math.PI - angle;
-        continue;
-      }
-      const columns = count <= 1 ? 1 : count <= 4 ? 2 : 3;
-      const phase = t * 0.72 + index * 3.82;
-      const dx = (index % columns - (columns - 1) / 2) * 1.01;
-      const dz = Math.floor(index / columns) * 0.91;
-      const size = (zone === 'cow' ? 1.53 : 0.73) * (columns === 3 ? 0.68 : 1);
-      body.scale.set(size, size * (zone === 'cow' ? 0.75 : 1), 1);
-      body.position.set(x + dx + Math.sin(phase) * 0.32, 0.13 + Math.abs(Math.sin(phase * 6)) * 0.035,
-        z + dz + Math.cos(phase) * 0.28);
-      shade.position.set(body.position.x, 0.034, body.position.z);
-    }
+    this.animateAnimals(animals);
   }
 }

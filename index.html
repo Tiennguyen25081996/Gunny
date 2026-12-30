@@ -101,8 +101,17 @@
         border: 0;
         border-radius: 0;
         overflow: hidden;
-        background: #0c4a6e;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        container-type: size;
+        background: #10291f;
         touch-action: none;
+      }
+      /* Keep projected scenes and hit testing on the same 1200 × 700 surface. */
+      #gameCanvas.farm-view, #gameCanvas.town-view {
+        max-width: calc(100cqh * 12 / 7);
+        max-height: calc(100cqw * 7 / 12);
       }
       canvas {
         display: block;
@@ -111,6 +120,50 @@
         /* Game nhận 1 ngón kéo, 2 ngón pinch camera; chặn browser zoom/scroll trên canvas. */
         touch-action: none;
         overscroll-behavior: none;
+      }
+      body:has(#gameCanvas.town-view) :is(#bottom-bar-toggle, #bottom-bar) { display: none; }
+      #town-chat {
+        position: absolute;
+        left: calc(50% - min(48.4cqw, 83cqh));
+        bottom: calc(50% - min(27.45cqw, 47cqh));
+        width: min(34cqw, 58.3cqh);
+        background: #171939f5;
+        border: 2px solid #ffda86;
+        border-radius: 14px;
+        box-shadow: 0 4px 9px #16112475;
+        padding: 3px;
+        color: #fff;
+        font-size: clamp(12px, 1.45cqw, 19px);
+        touch-action: auto;
+      }
+      #town-chat [role=log] {
+        max-height: min(180px, 31cqh);
+        padding: 5px 9px;
+        overflow-y: auto;
+        overflow-wrap: anywhere;
+        line-height: 1.5;
+        touch-action: pan-y;
+        user-select: text;
+      }
+      #town-chat [role=log]:empty::before { content: 'Chưa có tin nhắn trong khu.'; color: #c3cafa; }
+      #town-chat b { color: #ffdf79; }
+      #town-chat .composer { display: flex; align-items: stretch; height: clamp(26px, 5.8cqh, 45px); }
+      #town-chat input {
+        flex: 1; min-width: 0; margin: 0 4px; padding: 0 6px;
+        background: #0d1430; color: #fff; border: 0; border-radius: 7px;
+        font: inherit; user-select: text;
+      }
+      #town-chat input::placeholder { color: #e2deff; }
+      #town-chat button {
+        border: 0; border-radius: 10px; cursor: pointer; font: inherit;
+        font-weight: 800; padding: 0 0.65em; background: #383e73; color: #ffe6a2;
+      }
+      #town-chat button[type=submit] { color: #542201; background: linear-gradient(#ffe27b, #ffa134); }
+      #town-chat button:disabled { opacity: 0.62; }
+      @media (max-height: 480px) {
+        #town-chat:focus-within { font-size: 14px; }
+        #town-chat [role=log] { max-height: 26cqh; }
+        #town-chat button { padding: 0 0.4em; }
       }
       #bottom-bar-toggle {
         position: fixed;
@@ -508,6 +561,14 @@
         <span class="corner-rivet br"></span>
         <div id="game-container">
           <canvas id="gameCanvas" width="1200" height="700" aria-label="Bàn chơi Gunny Classic Web"></canvas>
+          <form id="town-chat" hidden autocomplete="off" aria-label="Chat khu vực">
+            <div role="log" aria-live="polite" aria-label="Tin nhắn trong khu" hidden></div>
+            <div class="composer">
+              <button type="button" aria-label="Lịch sử chat" aria-expanded="false">▴</button>
+              <input type="text" aria-label="Tin nhắn" maxlength="120" enterkeyhint="send" />
+              <button type="submit">Gửi</button>
+            </div>
+          </form>
         </div>
       </div>
     </div>

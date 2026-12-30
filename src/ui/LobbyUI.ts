@@ -88,12 +88,10 @@ export class LobbyUI {
   public isPointInteractive(x: number, y: number, width: number = 1200): boolean {
     if (isPointInRect(x, y, LOBBY_HITBOX.INVENTORY_BTN.x, LOBBY_HITBOX.INVENTORY_BTN.y, LOBBY_HITBOX.INVENTORY_BTN.w, LOBBY_HITBOX.INVENTORY_BTN.h)) return true;
     if (isPointInRect(x, y, LOBBY_HITBOX.BLACKSMITH_BTN.x, LOBBY_HITBOX.BLACKSMITH_BTN.y, LOBBY_HITBOX.BLACKSMITH_BTN.w, LOBBY_HITBOX.BLACKSMITH_BTN.h)) return true;
-    if (isPointInRect(x, y, LOBBY_HITBOX.SHOP_BTN.x, LOBBY_HITBOX.SHOP_BTN.y, LOBBY_HITBOX.SHOP_BTN.w, LOBBY_HITBOX.SHOP_BTN.h)) return true;
     if (isPointInRect(x, y, LOBBY_HITBOX.SETTINGS_BTN.x, LOBBY_HITBOX.SETTINGS_BTN.y, LOBBY_HITBOX.SETTINGS_BTN.w, LOBBY_HITBOX.SETTINGS_BTN.h)) return true;
     if (isPointInRect(x, y, LOBBY_HITBOX.ONLINE_ROOM_BTN.x, LOBBY_HITBOX.ONLINE_ROOM_BTN.y, LOBBY_HITBOX.ONLINE_ROOM_BTN.w, LOBBY_HITBOX.ONLINE_ROOM_BTN.h)) return true;
     if (isPointInRect(x, y, LOBBY_HITBOX.TREASURE_BTN.x, LOBBY_HITBOX.TREASURE_BTN.y, LOBBY_HITBOX.TREASURE_BTN.w, LOBBY_HITBOX.TREASURE_BTN.h)) return true;
-    if (isPointInRect(x, y, LOBBY_HITBOX.CARD_GAME_BTN.x, LOBBY_HITBOX.CARD_GAME_BTN.y, LOBBY_HITBOX.CARD_GAME_BTN.w, LOBBY_HITBOX.CARD_GAME_BTN.h)) return true;
-    if (isPointInRect(x, y, LOBBY_HITBOX.FARM_BTN.x, LOBBY_HITBOX.FARM_BTN.y, LOBBY_HITBOX.FARM_BTN.w, LOBBY_HITBOX.FARM_BTN.h)) return true;
+    if (isPointInRect(x, y, LOBBY_HITBOX.MAP_BTN.x, LOBBY_HITBOX.MAP_BTN.y, LOBBY_HITBOX.MAP_BTN.w, LOBBY_HITBOX.MAP_BTN.h)) return true;
     if (isPointInRect(x, y, 842, 94, 96, 38)) return true; // Nút ĐỔI TK
     if (this.config.mode === 'pvp_1v1' && isPointInRect(x, y, 948, 534, 136, 26)) return true; // Đổi vũ khí P2
     if (isPointInRect(x, y, LOBBY_HITBOX.RENAME_BTN.x, LOBBY_HITBOX.RENAME_BTN.y, LOBBY_HITBOX.RENAME_BTN.w, LOBBY_HITBOX.RENAME_BTN.h)) return true;
@@ -147,7 +145,7 @@ export class LobbyUI {
     const stats = this.store.calculateStats();
     const prof = this.store.profile;
 
-    // 2. HEADER BAR: Thông tin nhân vật (Trái) + Logo Ruy-băng & Gà Gunny (Giữa) + Túi Đồ, Tiệm Rèn, Cửa Hàng (Phải)
+    // 2. HEADER BAR: Thông tin nhân vật (Trái) + Logo Ruy-băng & Gà Gunny (Giữa) + Túi Đồ, Tiệm Rèn (Phải)
     this.renderTopProfileBanner(ctx, 24, 16, prof.name, prof.level, prof.gold, stats.cp, isMuted);
     this.renderMenuButtons(ctx, 768, 20);
 
@@ -199,20 +197,6 @@ export class LobbyUI {
       radius: 8
     });
 
-    // Nút Chơi Bài Xì Dách Kiếm Vàng [J]
-    drawGlossyButton(ctx, LOBBY_HITBOX.CARD_GAME_BTN.x, LOBBY_HITBOX.CARD_GAME_BTN.y, LOBBY_HITBOX.CARD_GAME_BTN.w, LOBBY_HITBOX.CARD_GAME_BTN.h, {
-      theme: 'red',
-      label: 'CHƠI BÀI [J]',
-      hovered: this.isHover(
-        LOBBY_HITBOX.CARD_GAME_BTN.x,
-        LOBBY_HITBOX.CARD_GAME_BTN.y,
-        LOBBY_HITBOX.CARD_GAME_BTN.w,
-        LOBBY_HITBOX.CARD_GAME_BTN.h
-      ),
-      fontSize: 12.5,
-      radius: 8
-    });
-
     // Nút Đổi Tài Khoản / Đăng Nhập lại
     drawGlossyButton(ctx, 842, 94, 96, 38, {
       theme: 'slate',
@@ -222,7 +206,7 @@ export class LobbyUI {
       radius: 8
     });
 
-    // Nút Nông Trại Vua Gà [F]
+    // Map vẫn báo khi có thể thu hoạch tại nông trại.
     const farmState = this.store.getFarmState();
     const nowTs = Date.now();
     const hasFarmReady =
@@ -230,16 +214,16 @@ export class LobbyUI {
       Object.values(farmState.animals ?? {}).some(
         (z) => z.unlocked && z.fedAt > 0 && z.durationMs > 0 && nowTs - z.fedAt >= z.durationMs
       );
-    drawGlossyButton(ctx, LOBBY_HITBOX.FARM_BTN.x, LOBBY_HITBOX.FARM_BTN.y, LOBBY_HITBOX.FARM_BTN.w, LOBBY_HITBOX.FARM_BTN.h, {
+    drawGlossyButton(ctx, LOBBY_HITBOX.MAP_BTN.x, LOBBY_HITBOX.MAP_BTN.y, LOBBY_HITBOX.MAP_BTN.w, LOBBY_HITBOX.MAP_BTN.h, {
       theme: 'green',
-      label: hasFarmReady ? 'NÔNG TRẠI [F] (!)' : 'NÔNG TRẠI [F]',
+      label: hasFarmReady ? 'MAP [T] (!)' : 'MAP [T]',
       hovered: this.isHover(
-        LOBBY_HITBOX.FARM_BTN.x,
-        LOBBY_HITBOX.FARM_BTN.y,
-        LOBBY_HITBOX.FARM_BTN.w,
-        LOBBY_HITBOX.FARM_BTN.h
+        LOBBY_HITBOX.MAP_BTN.x,
+        LOBBY_HITBOX.MAP_BTN.y,
+        LOBBY_HITBOX.MAP_BTN.w,
+        LOBBY_HITBOX.MAP_BTN.h
       ),
-      fontSize: 12.5,
+      fontSize: 16,
       radius: 8
     });
 
@@ -594,39 +578,17 @@ export class LobbyUI {
   }
 
   private renderMenuButtons(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-    // 1. Nút TÚI ĐỒ [B] (768..900)
-    drawGlossyButton(ctx, x, y, 132, 50, {
-      theme: 'blue',
-      label: 'TÚI ĐỒ [B]',
-      iconKey: 'icon_bag',
-      assetManager: this.assetManager,
-      hovered: this.isHover(x, y, 132, 50),
-      fontSize: 13.5,
-      radius: 10
+    const bag = LOBBY_HITBOX.INVENTORY_BTN;
+    const forge = LOBBY_HITBOX.BLACKSMITH_BTN;
+    drawGlossyButton(ctx, x, y, bag.w, bag.h, {
+      theme: 'blue', label: 'TÚI ĐỒ [B]', iconKey: 'icon_bag',
+      assetManager: this.assetManager, hovered: this.isHover(x, y, bag.w, bag.h),
+      fontSize: 16, radius: 10
     });
-
-    // 2. Nút TIỆM RÈN [R] (908..1056)
-    const forgeX = x + 140;
-    drawGlossyButton(ctx, forgeX, y, 148, 50, {
-      theme: 'orange',
-      label: 'TIỆM RÈN [R]',
-      iconKey: 'icon_anvil',
-      assetManager: this.assetManager,
-      hovered: this.isHover(forgeX, y, 148, 50),
-      fontSize: 13.5,
-      radius: 10
-    });
-
-    // 3. Nút CỬA HÀNG [S] (1064..1182)
-    const shopX = x + 296;
-    drawGlossyButton(ctx, shopX, y, 118, 50, {
-      theme: 'gold',
-      label: 'SHOP [S]',
-      iconKey: 'gold_coin',
-      assetManager: this.assetManager,
-      hovered: this.isHover(shopX, y, 118, 50),
-      fontSize: 13.5,
-      radius: 10
+    drawGlossyButton(ctx, forge.x, y, forge.w, forge.h, {
+      theme: 'orange', label: 'TIỆM RÈN [R]', iconKey: 'icon_anvil',
+      assetManager: this.assetManager, hovered: this.isHover(forge.x, y, forge.w, forge.h),
+      fontSize: 16, radius: 10
     });
   }
 
@@ -1449,8 +1411,8 @@ export class LobbyUI {
     screenX: number,
     screenY: number,
     width: number = 1200
-  ): 'start' | 'inventory' | 'blacksmith' | 'shop' | 'settings' | 'treasure' | 'card_game' | 'farm' | 'online_room' | 'rename' | 'logout' | 'mute' | 'handled' | null {
-    // 0. Nút Đổi Tên, Âm thanh, Cài đặt, Kho Báu, Chơi Bài, Đổi TK & Phòng Chơi Chung trên Lobby
+  ): 'start' | 'inventory' | 'blacksmith' | 'settings' | 'treasure' | 'map' | 'online_room' | 'rename' | 'logout' | 'mute' | 'handled' | null {
+    // 0. Nút Đổi Tên, Âm thanh, Cài đặt, Kho Báu, Đổi TK & Phòng Chơi Chung trên Lobby
     if (isPointInRect(screenX, screenY, 88, 22, 148, 24)) {
       return 'rename';
     }
@@ -1466,14 +1428,11 @@ export class LobbyUI {
     if (isPointInRect(screenX, screenY, LOBBY_HITBOX.TREASURE_BTN.x, LOBBY_HITBOX.TREASURE_BTN.y, LOBBY_HITBOX.TREASURE_BTN.w, LOBBY_HITBOX.TREASURE_BTN.h)) {
       return 'treasure';
     }
-    if (isPointInRect(screenX, screenY, LOBBY_HITBOX.CARD_GAME_BTN.x, LOBBY_HITBOX.CARD_GAME_BTN.y, LOBBY_HITBOX.CARD_GAME_BTN.w, LOBBY_HITBOX.CARD_GAME_BTN.h)) {
-      return 'card_game';
-    }
     if (isPointInRect(screenX, screenY, 842, 94, 96, 38)) {
       return 'logout';
     }
-    if (isPointInRect(screenX, screenY, LOBBY_HITBOX.FARM_BTN.x, LOBBY_HITBOX.FARM_BTN.y, LOBBY_HITBOX.FARM_BTN.w, LOBBY_HITBOX.FARM_BTN.h)) {
-      return 'farm';
+    if (isPointInRect(screenX, screenY, LOBBY_HITBOX.MAP_BTN.x, LOBBY_HITBOX.MAP_BTN.y, LOBBY_HITBOX.MAP_BTN.w, LOBBY_HITBOX.MAP_BTN.h)) {
+      return 'map';
     }
     if (this.config.mode === 'pvp_1v1' && isPointInRect(screenX, screenY, 948, 534, 136, 26)) {
       const weapons: WeaponId[] = ['brick', 'thunder', 'fridge', 'bazooka', 'boomerang'];
@@ -1482,16 +1441,10 @@ export class LobbyUI {
       return 'handled';
     }
 
-    // 1. Nút Túi đồ, Tiệm rèn & Cửa hàng
-    if (screenX >= 768 && screenX <= 900 && screenY >= 20 && screenY <= 70) {
-      return 'inventory';
-    }
-    if (screenX >= 908 && screenX <= 1056 && screenY >= 20 && screenY <= 70) {
-      return 'blacksmith';
-    }
-    if (screenX >= 1064 && screenX <= 1182 && screenY >= 20 && screenY <= 70) {
-      return 'shop';
-    }
+    const bag = LOBBY_HITBOX.INVENTORY_BTN;
+    const forge = LOBBY_HITBOX.BLACKSMITH_BTN;
+    if (isPointInRect(screenX, screenY, bag.x, bag.y, bag.w, bag.h)) return 'inventory';
+    if (isPointInRect(screenX, screenY, forge.x, forge.y, forge.w, forge.h)) return 'blacksmith';
 
     // 2. Nút Bắt đầu trận đấu
     const startBtnX = width / 2 - 180;

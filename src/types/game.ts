@@ -191,6 +191,8 @@ export type CharacterAnimState = 'idle' | 'walk' | 'charge' | 'shoot' | 'hurt' |
 export type GamePhase =
   | 'login'
   | 'lobby'
+  | 'town'
+  | 'field'
   | 'inventory'
   | 'blacksmith'
   | 'shop'

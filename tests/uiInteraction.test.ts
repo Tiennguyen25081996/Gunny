@@ -69,7 +69,7 @@ describe('UI Interaction & Click Handlers', () => {
       expect(lobby.handleClick(600, 630, 1200)).toBe('start');
       expect(lobby.handleClick(880, 40, 1200)).toBe('inventory');
       expect(lobby.handleClick(1050, 40, 1200)).toBe('blacksmith');
-      expect(lobby.handleClick(1120, 40, 1200)).toBe('shop');
+      expect(lobby.handleClick(1120, 40, 1200)).toBe('blacksmith');
       expect(lobby.handleClick(120, 30, 1200)).toBe('rename');
       expect(lobby.handleClick(400, 44, 1200)).toBe('mute');
       expect(lobby.isPointInteractive(600, 630, 1200)).toBe(true);

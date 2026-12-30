@@ -20,6 +20,54 @@ describe('FarmSystem & FarmUI (Nông Trại Vua Gà kiếm Vàng)', () => {
     store.profile = store.createStarterProfile();
   });
 
+  it('các luống cùng hàng và cột thẳng nhau khi mở hoặc đặt lại góc nhìn', () => {
+    const ui = new FarmUI(new SoundManager());
+    const scene = ui.farm3d;
+    const { viewX, viewY, viewW, viewH } = ui.getLayout();
+    const center = (index: number) => scene.projectPlotToViewport(index, viewX, viewY, viewW, viewH);
+    const first = center(0);
+    expect(center(1).y).toBeCloseTo(first.y);
+    expect(center(3).x).toBeCloseTo(first.x);
+    expect(center(2).x - center(1).x).toBeCloseTo(center(1).x - first.x);
+    expect(center(12).y - center(3).y).toBeCloseTo(center(3).y - first.y);
+    const { topLeft, topRight, bottomLeft } = scene.projectBed(0, viewX, viewY, viewW, viewH);
+    expect(topRight.y).toBeCloseTo(topLeft.y);
+    expect(bottomLeft.x).toBeCloseTo(topLeft.x);
+    expect((bottomLeft.y - topLeft.y) / (topRight.x - topLeft.x)).toBeCloseTo(Math.cos(scene.orbitPolar));
+    scene.orbitBy(0.56, 0.2);
+    scene.zoomBy(0.5);
+    scene.panByWorld(1, 2);
+    scene.resetCamera();
+    expect(center(0)).toEqual(first);
+    expect(center(6).y).toBeCloseTo(first.y);
+  });
+
+  it('chọn đúng bốn góc của cả 36 luống sau khi xoay, phóng to và mở rộng', () => {
+    const ui = new FarmUI(new SoundManager());
+    const scene = ui.farm3d;
+    for (const plot of ui.farm.getState().plots) plot.unlocked = true;
+    ui.tick(0.016);
+    for (const expanded of [false, true]) {
+      ui.isExpanded3D = expanded;
+      const { viewX, viewY, viewW, viewH } = ui.getLayout();
+      scene.setViewportSize(viewW, viewH);
+      if (expanded) {
+        scene.orbitBy(-0.74, 0.47);
+        scene.zoomBy(0.2);
+      }
+      for (let i = 0; i < 36; i++) {
+        const { topLeft: a, topRight: b, bottomLeft: c } = scene.projectBed(i, viewX, viewY, viewW, viewH);
+        for (const u of [0.02, 0.98]) {
+          for (const v of [0.02, 0.98]) {
+            const x = a.x + u * (b.x - a.x) + v * (c.x - a.x);
+            const y = a.y + u * (b.y - a.y) + v * (c.y - a.y);
+            expect(scene.pickPlotAt((x - viewX) / viewW, (y - viewY) / viewH)).toBe(i);
+          }
+        }
+      }
+    }
+  });
+
   it('mặc định lúc đầu có 6 ô đất, bấm vào cọc gỗ MUA ở vị trí nào thì mở đúng ô đó (tối đa 36 ô, giá tăng dần)', () => {
     const farm = new FarmSystem(store);
     const state = farm.getState();
@@ -90,12 +138,12 @@ describe('FarmSystem & FarmUI (Nông Trại Vua Gà kiếm Vàng)', () => {
     expect(stonesAfter).toBe(stonesBefore + 3 + 1); // +3 từ nông sản & +1 thưởng lên Lv.2
   });
 
-  it('LobbyUI, MobileLobbyUI mở Nông Trại và FarmUI xử lý click chọn 7 hạt giống / gieo / đóng', () => {
+  it('LobbyUI, MobileLobbyUI mở Map và FarmUI xử lý click chọn 7 hạt giống / gieo / đóng', () => {
     const pcLobby = new LobbyUI();
-    expect(pcLobby.handleClick(1020, 110, 1200)).toBe('farm');
+    expect(pcLobby.handleClick(1020, 110, 1200)).toBe('map');
 
     const mobLobby = new MobileLobbyUI(pcLobby.config);
-    expect(mobLobby.handleClick(1200 - 320, 50, 1200)).toBe('farm');
+    expect(mobLobby.handleClick(1200 - 320, 50, 1200)).toBe('map');
 
     const farmUI = new FarmUI(new SoundManager());
     const layout = farmUI.getLayout();

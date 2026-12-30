@@ -2,7 +2,7 @@ import type { MapId } from '../types/game';
 
 const images = new Map<string, HTMLImageElement>();
 
-export function getArt(id: MapId | 'mascot' | 'earth' | `gear/${string}`): HTMLImageElement | undefined {
+export function getArt(id: MapId | 'mascot' | 'earth' | `gear/${string}` | `town/${string}`): HTMLImageElement | undefined {
   if (typeof Image === 'undefined') return;
   let image = images.get(id);
   if (!image) {

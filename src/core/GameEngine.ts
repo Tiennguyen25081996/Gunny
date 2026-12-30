@@ -20,6 +20,9 @@ import { AIController } from '../systems/AIController';
 import { PlayerStore } from '../systems/PlayerStore';
 import { HUDRenderer, BattleLogEntry } from '../ui/HUDRenderer';
 import { LobbyUI } from '../ui/LobbyUI';
+import { TownUI, type TownAction } from '../ui/TownUI';
+import { TownChat } from '../ui/TownChat';
+import { BattlefieldUI } from '../ui/BattlefieldUI';
 import { MobileLobbyUI } from '../ui/mobile/MobileLobbyUI';
 import { MobileHUDRenderer } from '../ui/mobile/MobileHUDRenderer';
 import { LoginUI } from '../ui/LoginUI';
@@ -54,6 +57,10 @@ export class GameEngine {
   private playerStore: PlayerStore;
   private hudRenderer: HUDRenderer;
   private lobbyUI: LobbyUI;
+  private readonly townUI: TownUI;
+  private readonly townChat: TownChat;
+  private readonly battlefield: BattlefieldUI;
+  private returnToTown = false;
   private mobileHudRenderer: MobileHUDRenderer;
   private mobileLobbyUI: MobileLobbyUI;
   private loginUI: LoginUI;
@@ -228,6 +235,9 @@ export class GameEngine {
       }
     }
     this.inventoryUI = new InventoryUI();
+    this.inventoryUI.onEquipmentChange = () => {
+      if (this.townUI.zone) this.roomClient.syncProfile();
+    };
     this.blacksmithUI = new BlacksmithUI(this.soundManager);
     this.shopUI = new ShopUI(this.soundManager);
     this.settingsUI = new SettingsUI(this.soundManager);
@@ -235,6 +245,9 @@ export class GameEngine {
     this.settingsUI.syncSoundVolumes();
     this.treasureUI = new TreasureUI(this.soundManager);
     this.roomClient = new RoomClient();
+    this.townUI = new TownUI(this.roomClient);
+    this.townChat = new TownChat(this.roomClient);
+    this.battlefield = new BattlefieldUI(this.roomClient, () => this.enterMap());
     this.roomLobbyUI = new RoomLobbyUI(this.roomClient);
     this.setupRoomCallbacks();
     this.turnManager = new TurnManager([]);
@@ -358,6 +371,8 @@ export class GameEngine {
 
   private setupRoomCallbacks(): void {
     this.roomClient.onAuthRequired = () => {
+      this.returnToTown = false;
+      this.roomClient.disconnect();
       this.playerStore.logoutSession();
       this.phase = 'login';
       this.syncDomAccessibility();
@@ -1051,6 +1066,42 @@ export class GameEngine {
     this.syncDomAccessibility();
   }
 
+  private enterMap(): void {
+    this.keysDown.clear();
+    this.battlefield.leave();
+    this.townUI.openMap();
+    this.phase = 'town';
+    this.soundManager.playClick();
+  }
+
+  private handleTownAction(action: TownAction | null): void {
+    this.soundManager.playClick();
+    this.keysDown.clear();
+    if (action === 'field') {
+      this.battlefield.enter();
+      this.phase = 'field';
+      return;
+    }
+    if (action === 'farm' || action === 'card_game') {
+      void this.openMinigame(action);
+    } else if (action) {
+      this.returnToTown = action !== 'lobby';
+      this.phase = action;
+    }
+  }
+
+  private closePanel(): void {
+    if (this.phase === 'shop' && this.returnToTown) this.townUI.exitStore();
+    if (this.phase === 'farm') {
+      this.clearFarmTouchPointers();
+      this.farmUI?.endDrag();
+    }
+    this.phase = this.returnToTown ? 'town' : 'lobby';
+    this.returnToTown = false;
+    this.keysDown.clear();
+    this.soundManager.startLobbyMusic();
+  }
+
   private async openMinigame(target: 'farm' | 'card_game'): Promise<void> {
     const previous = this.phase;
     const request = { target };
@@ -1067,7 +1118,9 @@ export class GameEngine {
         this.cardGameUI ??= new CardGameUI(this.soundManager, this.roomClient);
       }
       if (this.loadingGame !== request || this.phase !== previous) return;
+      this.returnToTown = previous === 'town';
       if (target === 'card_game') {
+        if (this.returnToTown && this.cardGameUI) this.cardGameUI.activeGame = 'tienlen';
         this.roomClient.connect();
         this.roomClient.tlmnListRooms();
       }
@@ -1084,6 +1137,7 @@ export class GameEngine {
   private setupEventListeners(): void {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('blur', () => this.keysDown.clear());
 
     this.canvas.addEventListener('pointerdown', (e) => {
       if (this.loadingGame) return;
@@ -1092,6 +1146,12 @@ export class GameEngine {
       const scaleY = rect.height > 0 ? VIEWPORT_HEIGHT / rect.height : 1;
       const sx = (e.clientX - rect.left) * scaleX;
       const sy = (e.clientY - rect.top) * scaleY;
+
+      if (this.phase === 'field') return;
+      if (this.phase === 'town') {
+        this.handleTownAction(this.townUI.handleClick(sx, sy));
+        return;
+      }
 
       // Xử lý click ở màn Đăng Nhập
       if (this.phase === 'login') {
@@ -1106,8 +1166,7 @@ export class GameEngine {
         const stillOpen = this.inventoryUI.handleClick(sx, sy);
         this.lobbyUI.config.weaponId = this.playerStore.profile.equipped.weapon?.weaponId ?? 'bazooka';
         if (!stillOpen) {
-          this.phase = 'lobby';
-          this.soundManager.startLobbyMusic();
+          this.closePanel();
         }
         return;
       }
@@ -1128,8 +1187,7 @@ export class GameEngine {
         this.soundManager.playClick();
         const stillOpen = this.shopUI.handleClick(sx, sy);
         if (!stillOpen) {
-          this.phase = 'lobby';
-          this.soundManager.startLobbyMusic();
+          this.closePanel();
         }
         return;
       }
@@ -1161,8 +1219,7 @@ export class GameEngine {
         this.soundManager.playClick();
         const stillOpen = this.cardGameUI.handleClick(sx, sy);
         if (!stillOpen) {
-          this.phase = 'lobby';
-          this.soundManager.startLobbyMusic();
+          this.closePanel();
         }
         return;
       }
@@ -1192,11 +1249,8 @@ export class GameEngine {
         }
         const stillOpen = this.farmUI.handleClick(sx, sy);
         if (!stillOpen) {
-          this.clearFarmTouchPointers();
-          this.farmUI.endDrag();
           this.soundManager.playClick();
-          this.phase = 'lobby';
-          this.soundManager.startLobbyMusic();
+          this.closePanel();
         }
         return;
       }
@@ -1230,21 +1284,14 @@ export class GameEngine {
         } else if (action === 'blacksmith') {
           this.soundManager.playClick();
           this.phase = 'blacksmith';
-        } else if (action === 'shop') {
-          this.soundManager.playClick();
-          this.phase = 'shop';
         } else if (action === 'settings') {
           this.soundManager.playClick();
           this.phase = 'settings';
         } else if (action === 'treasure') {
           this.soundManager.playClick();
           this.phase = 'treasure';
-        } else if (action === 'card_game') {
-          this.soundManager.playClick();
-          void this.openMinigame('card_game');
-        } else if (action === 'farm') {
-          this.soundManager.playClick();
-          void this.openMinigame('farm');
+        } else if (action === 'map') {
+          this.enterMap();
         } else if (action === 'online_room') {
           this.soundManager.playClick();
           this.phase = 'online_room';
@@ -1431,6 +1478,10 @@ export class GameEngine {
       let pointer = false;
       if (this.phase === 'login') {
         pointer = this.loginUI.isPointInteractive(sx, sy);
+      } else if (this.phase === 'field') {
+        pointer = true;
+      } else if (this.phase === 'town') {
+        pointer = this.townUI.setHover(sx, sy);
       } else if (this.phase === 'lobby') {
         pointer = isMob
           ? this.mobileLobbyUI.isPointInteractive(sx, sy, VIEWPORT_WIDTH)
@@ -1558,6 +1609,44 @@ export class GameEngine {
     this.keysDown.add(e.code);
     if (this.flyoverTimer > 0) this.flyoverTimer = 0;
 
+    if (this.phase === 'field') {
+      if (e.code === 'Tab') e.preventDefault();
+      if (e.repeat) return;
+      if (e.code === 'KeyT' || (e.code === 'Escape' && !this.battlefield.inBag)) this.enterMap();
+      else if (e.code === 'Enter' && !this.battlefield.inBag) {
+        this.keysDown.clear();
+        this.townChat.focus();
+      } else this.battlefield.key(e.code);
+      return;
+    }
+    if (this.phase === 'town') {
+      if (e.repeat) return;
+      if (e.code === 'Space') this.townUI.jump();
+      if (e.code === 'Enter' && this.townUI.zone && !this.townUI.inDialog) {
+        this.keysDown.clear();
+        this.townChat.focus();
+      }
+      if (e.code === 'Escape' || e.code === 'KeyT') this.handleTownAction(this.townUI.back());
+      if (!this.townUI.inDialog && (e.code === 'KeyI' || e.code === 'KeyB')) this.handleTownAction('inventory');
+      return;
+    }
+
+    if (this.returnToTown) {
+      if (e.repeat) return;
+      const close = e.code === 'Escape'
+        || (this.phase === 'inventory' && (e.code === 'KeyB' || e.code === 'KeyI'))
+        || (this.phase === 'shop' && e.code === 'KeyS')
+        || (this.phase === 'card_game' && e.code === 'KeyJ')
+        || (this.phase === 'farm' && e.code === 'KeyF');
+      if (close) {
+        this.soundManager.playClick();
+        this.closePanel();
+      } else if (this.phase === 'farm' && e.code === 'Space') {
+        this.farmUI?.handleFishingTrigger();
+      }
+      return;
+    }
+
     if (this.phase === 'lobby') {
       if (e.code === 'Space') {
         this.soundManager.playClick();
@@ -1568,18 +1657,14 @@ export class GameEngine {
       } else if (e.code === 'KeyK' || e.code === 'KeyR') {
         this.soundManager.playClick();
         this.phase = 'blacksmith';
-      } else if (e.code === 'KeyS') {
-        this.soundManager.playClick();
-        this.phase = 'shop';
       } else if (e.code === 'KeyO') {
         this.soundManager.playClick();
         this.phase = 'settings';
       } else if (e.code === 'KeyL') {
         this.soundManager.playClick();
         this.phase = 'treasure';
-      } else if (e.code === 'KeyJ') {
-        this.soundManager.playClick();
-        void this.openMinigame('card_game');
+      } else if (e.code === 'KeyT') {
+        this.enterMap();
       } else if (e.code === 'KeyF') {
         this.soundManager.playClick();
         void this.openMinigame('farm');
@@ -1604,27 +1689,19 @@ export class GameEngine {
     ) {
       if (e.code === 'Escape') {
         this.soundManager.playClick();
-        this.phase = 'lobby';
-        this.soundManager.startLobbyMusic();
+        this.closePanel();
       } else if (e.code === 'KeyB' || e.code === 'KeyI') {
         this.soundManager.playClick();
         this.phase = this.phase === 'inventory' ? 'lobby' : 'inventory';
       } else if (e.code === 'KeyR' || e.code === 'KeyK') {
         this.soundManager.playClick();
         this.phase = this.phase === 'blacksmith' ? 'lobby' : 'blacksmith';
-      } else if (e.code === 'KeyS') {
-        this.soundManager.playClick();
-        this.phase = this.phase === 'shop' ? 'lobby' : 'shop';
       } else if (e.code === 'KeyO') {
         this.soundManager.playClick();
         this.phase = this.phase === 'settings' ? 'lobby' : 'settings';
       } else if (e.code === 'KeyL') {
         this.soundManager.playClick();
         this.phase = this.phase === 'treasure' ? 'lobby' : 'treasure';
-      } else if (e.code === 'KeyJ') {
-        this.soundManager.playClick();
-        if (this.phase === 'card_game') this.phase = 'lobby';
-        else void this.openMinigame('card_game');
       } else if (e.code === 'KeyF') {
         this.soundManager.playClick();
         if (this.phase === 'farm') this.phase = 'lobby';
@@ -1973,6 +2050,21 @@ export class GameEngine {
     if (this.levelUpBannerTimer > 0) {
       this.levelUpBannerTimer = Math.max(0, this.levelUpBannerTimer - dt);
     }
+    if (this.phase === 'field') {
+      this.battlefield.tick(dt, this.keysDown);
+      return;
+    }
+    if (this.phase === 'town') {
+      const entrance = this.townUI.tick(dt, this.keysDown);
+      if (entrance) {
+        this.keysDown.clear();
+        this.shopUI.open(entrance);
+        this.returnToTown = true;
+        this.phase = 'shop';
+        this.soundManager.playGemProc();
+      }
+      return;
+    }
     if (this.phase === 'card_game' && this.cardGameUI) {
       this.cardGameUI.tick(dt);
       return;
@@ -2301,10 +2393,20 @@ export class GameEngine {
   }
 
   private render(): void {
+    this.canvas.classList.toggle('farm-view', this.phase === 'farm');
+    this.canvas.classList.toggle('town-view', this.phase === 'town' || this.phase === 'shop' || this.phase === 'field');
+    if (this.phase !== 'field') this.battlefield.leave();
+    this.townChat.sync((this.phase === 'field' && !this.battlefield.inBag) || (this.phase === 'town' && !this.townUI.inDialog));
+    if (this.phase === 'field') return;
     const ctx = this.ctx;
     const dpr = this.getEffectiveDpr();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+
+    if (this.phase === 'town') {
+      this.townUI.render(ctx);
+      return;
+    }
 
     if (this.phase === 'login') {
       this.loginUI.render(ctx);

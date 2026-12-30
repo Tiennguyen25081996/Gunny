@@ -1,29 +1,44 @@
 import { AuthClient } from '../network/AuthClient';
-import { PlayerStore, SHOP_CATALOG, ShopOffer } from '../systems/PlayerStore';
+import { PlayerStore, SHOP_CATALOG, type ShopOffer } from '../systems/PlayerStore';
+import { STARTER_EQUIPMENT, DROP_ONLY_EQUIPMENT } from '../data/equipmentData';
 import { UIAssetManager } from './uiAssets';
 import { SoundManager } from '../core/SoundManager';
 import { VIEWPORT_WIDTH, VIEWPORT_HEIGHT } from '../physics/constants';
-import {
-  GUNNY_FONT,
-  GUNNY_NUM_FONT,
-  isPointInRect,
-  drawBeveledPanel,
-  drawRibbonBanner,
-  drawGlossyButton,
-  drawOutlinedText,
-  drawTooltip
-} from './GunnyTheme';
+import { GUNNY_FONT, isPointInRect, drawGlossyButton, drawTooltip } from './GunnyTheme';
+import { STORES, type Storefront } from './ShoppingStreet';
+import { getArt } from './SceneArt';
 
-/**
- * ShopUI.ts - Cửa Hàng Gunny PC Cổ Điển:
- * Cho phép dùng Vàng kiếm được từ chiến đấu để mua Đá Cường Hóa, Bùa May Mắn, Bùa Bảo Hộ, Mũi Khoan & Châu Báu.
- */
+const equipment = new Map([...STARTER_EQUIPMENT, ...DROP_ONLY_EQUIPMENT].map(item => [item.id, item]));
+const statLabels: Record<string, string> = {
+  atk: 'Tấn công', def: 'Phòng thủ', arm: 'Hộ giáp', dmg: 'Sát thương',
+  agi: 'Nhanh nhẹn', luk: 'May mắn', hp: 'Sinh lực'
+};
+
+function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number,
+  fill: string | CanvasGradient, stroke: string, radius = 17) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, radius);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string, max = 730) {
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 ${size}px ${GUNNY_FONT}`;
+  ctx.fillText(text, x, y, max);
+}
+
 export class ShopUI {
   private purchasing = false;
   private store: PlayerStore;
   private assetManager: UIAssetManager;
   private sounds: SoundManager;
-  public activeTab: 'all' | 'consumable' | 'gem' = 'all';
+  private shop: Storefront = STORES.find(s => s.id === 'supplies')!;
   public feedbackMessage: string = '';
   public feedbackColor: string = '#4ADE80';
   public hoverX: number = -1;
@@ -72,245 +87,105 @@ export class ShopUI {
     }
   }
 
-  private getFilteredOffers(): ShopOffer[] {
-    if (this.activeTab === 'all') return SHOP_CATALOG;
-    return SHOP_CATALOG.filter((o) => o.category === this.activeTab);
+  public open(shop: Storefront): void {
+    this.shop = shop;
+    this.feedbackMessage = '';
+    this.setHover(-1, -1);
+  }
+
+  private cards() {
+    const offers = SHOP_CATALOG.filter(o => (o.department ?? 'supplies') === this.shop.id);
+    const compact = this.shop.id === 'supplies';
+    const cols = Math.min(4, offers.length);
+    const w = compact ? 202 : 220;
+    const h = compact ? 186 : 344;
+    const gap = compact ? 14 : 17;
+    const left = (VIEWPORT_WIDTH - cols * (w + gap) + gap) / 2;
+    return offers.map((offer, i) => {
+      const x = left + (i % cols) * (w + gap);
+      const y = compact ? 174 + Math.floor(i / cols) * (h + gap) : 192;
+      const buy: [number, number, number, number] = [x + 17, y + h - (compact ? 46 : 62), w - 34, compact ? 35 : 46];
+      return { offer, x, y, w, h, buy, compact };
+    });
   }
 
   public isPointInteractive(x: number, y: number): boolean {
-    const pw = 900;
-    const ph = 540;
-    const px = (VIEWPORT_WIDTH - pw) / 2;
-    const py = (VIEWPORT_HEIGHT - ph) / 2;
-
-    if (isPointInRect(x, y, px + pw - 42, py + 12, 30, 30)) return true;
-    for (let i = 0; i < 3; i++) {
-      if (isPointInRect(x, y, px + 24 + i * 140, py + 48, 130, 30)) return true;
-    }
-
-    const offers = this.getFilteredOffers();
-    const cardW = 202;
-    const cardH = 186;
-    const gap = 14;
-    const startX = px + 24;
-    const startY = py + 94;
-
-    for (let idx = 0; idx < offers.length; idx++) {
-      const col = idx % 4;
-      const row = Math.floor(idx / 4);
-      const cx = startX + col * (cardW + gap);
-      const cy = startY + row * (cardH + gap);
-      if (isPointInRect(x, y, cx + 20, cy + 140, cardW - 40, 34)) return true;
-    }
-    return false;
+    return isPointInRect(x, y, 992, 82, 54, 48) || this.cards().some(c => isPointInRect(x, y, ...c.buy));
   }
 
   public render(ctx: CanvasRenderingContext2D): void {
     ctx.save();
-
-    ctx.fillStyle = 'rgba(12, 8, 4, 0.8)';
+    const interior = getArt('town/store');
+    ctx.fillStyle = '#281524';
     ctx.fillRect(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
-
-    const pw = 900;
-    const ph = 540;
-    const px = (VIEWPORT_WIDTH - pw) / 2;
-    const py = (VIEWPORT_HEIGHT - ph) / 2;
-
-    drawBeveledPanel(ctx, px, py, pw, ph, { theme: 'wood', radius: 14, rivets: true, borderWidth: 7 });
-    drawRibbonBanner(ctx, px + pw / 2, py - 14, 380, 42, 'CỬA HÀNG GUNNY', 'gold');
-
-    const closeX = px + pw - 42;
-    const closeY = py + 12;
-    drawGlossyButton(ctx, closeX, closeY, 30, 30, {
-      theme: 'red',
-      iconKey: 'icon_close',
-      assetManager: this.assetManager,
-      hovered: this.isHover(closeX, closeY, 30, 30),
-      radius: 8
+    if (interior) ctx.drawImage(interior, 0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+    ctx.fillStyle = '#170e233d';
+    ctx.fillRect(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+    const { color, dark, name } = this.shop;
+    panel(ctx, 380, 32, 440, 76, '#1b1225ec', '#ffce77', 28);
+    label(ctx, 'TIỆM ' + name.toUpperCase(), 600, 70, 33, '#ffe09f');
+    panel(ctx, 488, 115, 224, 42, '#251428ed', color);
+    this.assetManager.drawIcon(ctx, 'gold_coin', 509, 122, 27, 27);
+    label(ctx, this.store.profile.gold.toLocaleString('vi-VN') + ' vàng', 616, 137, 20, '#ffe886', 140);
+    drawGlossyButton(ctx, 992, 82, 54, 48, {
+      theme: 'red', iconKey: 'icon_close', assetManager: this.assetManager,
+      hovered: this.isHover(992, 82, 54, 48), radius: 14
     });
 
-    // Tabs lọc danh mục
-    const tabs: { id: 'all' | 'consumable' | 'gem'; label: string }[] = [
-      { id: 'all', label: 'Tất Cả' },
-      { id: 'consumable', label: 'Đá & Bùa Rèn' },
-      { id: 'gem', label: 'Châu Báu' }
-    ];
-
-    tabs.forEach((t, idx) => {
-      const tx = px + 24 + idx * 140;
-      const ty = py + 48;
-      const isAct = this.activeTab === t.id;
-      const hovered = this.isHover(tx, ty, 130, 30);
-
-      const g = ctx.createLinearGradient(tx, ty, tx, ty + 30);
-      if (isAct) {
-        g.addColorStop(0, '#FEF08A');
-        g.addColorStop(0.5, '#F59E0B');
-        g.addColorStop(1, '#B45309');
-      } else {
-        g.addColorStop(0, hovered ? '#6B3819' : '#4A2511');
-        g.addColorStop(1, '#261207');
+    let tooltip: ShopOffer | undefined;
+    for (const { x, y, w, h, offer, buy, compact } of this.cards()) {
+      const hover = this.isHover(x, y, w, h);
+      const cx = x + w / 2;
+      const canBuy = this.store.profile.gold >= offer.priceGold && !this.purchasing;
+      const top = ctx.createLinearGradient(x, y, x, y + h);
+      top.addColorStop(0, dark);
+      top.addColorStop(0.55, '#251939');
+      top.addColorStop(1, '#160f25');
+      ctx.save();
+      ctx.shadowColor = '#16091dc0';
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 6;
+      panel(ctx, x, y, w, h, top, hover ? '#fff2ad' : color);
+      ctx.restore();
+      const iconSize = compact ? 60 : 104;
+      const iconY = y + (compact ? 9 : 19);
+      const glow = ctx.createRadialGradient(cx, iconY + iconSize / 2, 1, cx, iconY + iconSize / 2, iconSize * 0.8);
+      glow.addColorStop(0, '#fff5cda6');
+      glow.addColorStop(1, '#fff5cd00');
+      ctx.fillStyle = glow;
+      ctx.fillRect(x, y, w, iconSize * 1.45);
+      this.assetManager.drawIcon(ctx, offer.icon, cx - iconSize / 2, iconY, iconSize, iconSize);
+      label(ctx, offer.name, cx, y + (compact ? 85 : 150), compact ? 17 : 20, '#fff3cb', w - 20);
+      const template = offer.equipmentId && equipment.get(offer.equipmentId);
+      if (template) {
+        label(ctx, 'Cường hóa +' + offer.level, cx, y + 180, 16, color);
+        const stats = Object.entries(template.baseStats).map(([key, value]) => statLabels[key] + ' +' + value);
+        for (let i = 0; i < stats.length; i += 2) {
+          label(ctx, stats.slice(i, i + 2).join('  •  '), cx, y + 207 + i * 11, 14, '#efeaff', w - 22);
+        }
+      } else if (hover && !this.isHover(...buy)) {
+        tooltip = offer;
       }
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.roundRect(tx, ty, 130, 30, [7, 7, 0, 0]);
-      ctx.fill();
-      ctx.strokeStyle = isAct ? '#FEF9C3' : '#78350F';
-      ctx.lineWidth = isAct ? 2 : 1.3;
-      ctx.stroke();
-
-      drawOutlinedText(ctx, t.label, tx + 65, ty + 16, {
-        font: `800 12.5px ${GUNNY_FONT}`,
-        fill: isAct ? '#FFFFFF' : '#FDE68A',
-        stroke: '#2B180A',
-        lineWidth: 2.5,
-        align: 'center',
-        baseline: 'middle'
-      });
-    });
-
-    // Vàng hiện có
-    this.assetManager.drawIcon(ctx, 'gold_coin', px + pw - 190, py + 48, 24, 24);
-    drawOutlinedText(ctx, `${this.store.profile.gold.toLocaleString()} Vàng`, px + pw - 160, py + 66, {
-      font: `800 16px ${GUNNY_NUM_FONT}`,
-      fill: '#FDE047',
-      stroke: '#2B180A',
-      lineWidth: 3
-    });
-
-    // Lưới thẻ vật phẩm
-    const offers = this.getFilteredOffers();
-    const cardW = 202;
-    const cardH = 186;
-    const gap = 14;
-    const startX = px + 24;
-    const startY = py + 94;
-
-    offers.forEach((offer, idx) => {
-      const col = idx % 4;
-      const row = Math.floor(idx / 4);
-      const cx = startX + col * (cardW + gap);
-      const cy = startY + row * (cardH + gap);
-      const canAfford = this.store.profile.gold >= offer.priceGold;
-      const cardHover = this.isHover(cx, cy, cardW, cardH);
-
-      drawBeveledPanel(ctx, cx, cy, cardW, cardH, {
-        theme: cardHover ? 'parchment' : 'dark_wood',
-        radius: 10,
-        borderWidth: 4
-      });
-
-      // Khung icon vật phẩm
-      ctx.fillStyle = '#1E0F07';
-      ctx.beginPath();
-      ctx.roundRect(cx + cardW / 2 - 28, cy + 16, 56, 56, 9);
-      ctx.fill();
-      ctx.strokeStyle = '#F59E0B';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      this.assetManager.drawIcon(ctx, offer.icon, cx + cardW / 2 - 22, cy + 22, 44, 44);
-
-      drawOutlinedText(ctx, offer.name, cx + cardW / 2, cy + 92, {
-        font: `800 13px ${GUNNY_FONT}`,
-        fill: cardHover ? '#7C2D12' : '#FEF08A',
-        stroke: cardHover ? '#FFFBEB' : '#2B180A',
-        lineWidth: 2.5,
-        align: 'center'
-      });
-
-      // Giá vàng
-      this.assetManager.drawIcon(ctx, 'gold_coin', cx + 44, cy + 106, 20, 20);
-      drawOutlinedText(ctx, `${offer.priceGold.toLocaleString()} Vàng`, cx + 68, cy + 121, {
-        font: `800 13.5px ${GUNNY_NUM_FONT}`,
-        fill: canAfford ? '#FACC15' : '#F87171',
-        stroke: '#2B180A',
-        lineWidth: 2.5
-      });
-
-      // Nút MUA
-      const btnX = cx + 20;
-      const btnY = cy + 140;
-      drawGlossyButton(ctx, btnX, btnY, cardW - 40, 34, {
-        theme: canAfford ? 'green' : 'disabled',
-        label: canAfford ? 'MUA NGAY' : 'THIẾU VÀNG',
-        hovered: canAfford && this.isHover(btnX, btnY, cardW - 40, 34),
-        fontSize: 13,
-        radius: 7
-      });
-    });
-
-    // Thông báo giao dịch dưới đáy
-    if (this.feedbackMessage) {
-      drawOutlinedText(ctx, this.feedbackMessage, px + pw / 2, py + ph - 22, {
-        font: `800 14.5px ${GUNNY_FONT}`,
-        fill: this.feedbackColor,
-        stroke: '#2B180A',
-        lineWidth: 3,
-        align: 'center'
+      const priceY = buy[1] - 22;
+      this.assetManager.drawIcon(ctx, 'gold_coin', cx - 64, priceY - 12, 23, 23);
+      label(ctx, offer.priceGold.toLocaleString('vi-VN') + ' vàng', cx + 14, priceY, 18, canBuy ? '#ffe47c' : '#ffafa4');
+      drawGlossyButton(ctx, ...buy, {
+        label: this.purchasing ? 'Đang mua…' : canBuy ? 'Mua' : 'Thiếu vàng',
+        theme: canBuy ? 'gold' : 'slate', fontSize: compact ? 16 : 19,
+        hovered: this.isHover(...buy), radius: 12
       });
     }
-
-    // Hover Tooltip
-    for (let idx = 0; idx < offers.length; idx++) {
-      const col = idx % 4;
-      const row = Math.floor(idx / 4);
-      const cx = startX + col * (cardW + gap);
-      const cy = startY + row * (cardH + gap);
-      if (this.isHover(cx, cy, cardW, cardH)) {
-        const off = offers[idx];
-        drawTooltip(
-          ctx,
-          this.hoverX,
-          this.hoverY,
-          off.name,
-          [off.description, `Giá: ${off.priceGold.toLocaleString()} Vàng`],
-          VIEWPORT_WIDTH,
-          VIEWPORT_HEIGHT
-        );
-        break;
-      }
-    }
-
+    panel(ctx, 220, 595, 760, 60, '#21132ced', '#ecad61');
+    label(ctx, this.feedbackMessage || 'Vật phẩm đã mua được chuyển vào Túi đồ   •   Esc để ra phố', 600, 625, 19,
+      this.feedbackMessage ? this.feedbackColor : '#fff2cc');
+    if (tooltip) drawTooltip(ctx, this.hoverX, this.hoverY, tooltip.name, [tooltip.description], VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
     ctx.restore();
   }
 
-  public handleClick(screenX: number, screenY: number): boolean {
-    const pw = 900;
-    const ph = 540;
-    const px = (VIEWPORT_WIDTH - pw) / 2;
-    const py = (VIEWPORT_HEIGHT - ph) / 2;
-
-    if (isPointInRect(screenX, screenY, px + pw - 42, py + 12, 30, 30)) {
-      return false;
-    }
-
-    const tabs: ('all' | 'consumable' | 'gem')[] = ['all', 'consumable', 'gem'];
-    for (let i = 0; i < tabs.length; i++) {
-      if (isPointInRect(screenX, screenY, px + 24 + i * 140, py + 48, 130, 30)) {
-        this.activeTab = tabs[i];
-        this.feedbackMessage = '';
-        return true;
-      }
-    }
-
-    const offers = this.getFilteredOffers();
-    const cardW = 202;
-    const cardH = 186;
-    const gap = 14;
-    const startX = px + 24;
-    const startY = py + 94;
-
-    for (let idx = 0; idx < offers.length; idx++) {
-      const col = idx % 4;
-      const row = Math.floor(idx / 4);
-      const cx = startX + col * (cardW + gap);
-      const cy = startY + row * (cardH + gap);
-      if (isPointInRect(screenX, screenY, cx + 20, cy + 140, cardW - 40, 34)) {
-        void this.purchase(offers[idx]);
-        return true;
-      }
-    }
-
+  public handleClick(x: number, y: number): boolean {
+    if (isPointInRect(x, y, 992, 82, 54, 48)) return false;
+    const card = this.cards().find(c => isPointInRect(x, y, ...c.buy));
+    if (card && this.store.profile.gold >= card.offer.priceGold) void this.purchase(card.offer);
     return true;
   }
 }

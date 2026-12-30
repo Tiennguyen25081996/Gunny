@@ -1,5 +1,6 @@
 import { getArt } from './SceneArt';
 import { drawHero } from './HeroRenderer';
+import type { HeroPose } from './HeroMotion';
 import { EquipmentCosmeticStyle, WeaponId, WeaponSkin } from '../types/game';
 import { UIAssetManager } from './uiAssets';
 
@@ -584,6 +585,7 @@ export interface ChibiDrawOptions {
   lowHp?: boolean;
   weaponAngleDeg?: number;
   isMoving?: boolean;
+  pose?: HeroPose;
   assetManager?: UIAssetManager;
 }
 

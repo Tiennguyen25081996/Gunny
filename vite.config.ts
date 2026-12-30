@@ -68,6 +68,7 @@ function gunnyRoomServerPlugin(): Plugin {
 
 export default defineConfig({
   plugins: [gunnyRoomServerPlugin()],
+  build: { rolldownOptions: { input: { index: 'index.html', battlefield: 'battlefield.html' } } },
   server: {
     port: 3000,
     host: '0.0.0.0',

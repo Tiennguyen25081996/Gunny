@@ -407,7 +407,7 @@ export class SettingsUI {
       ['Phím 1 – 6', 'Đạo cụ +2, +1, 3 Tia, +50%, +30%, +10%'],
       ['F / Z / X / C', 'Máy bay giấy / Hồi máu / Đạn băng / Tàng hình'],
       ['B / P / H', 'Bật POW (100% Nộ) / Bỏ lượt (Pass) / Về tâm Camera'],
-      ['B / R / S / O (ở Sảnh)', 'Mở nhanh Túi Đồ / Tiệm Rèn / Shop / Cài Đặt'],
+      ['T / B / R / O (ở Sảnh)', 'Map / Túi Đồ / Tiệm Rèn / Cài Đặt'],
       ['G / Esc', 'Mở bảng Công Thức Góc / Đóng popup hiện tại']
     ];
 

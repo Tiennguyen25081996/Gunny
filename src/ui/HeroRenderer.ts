@@ -1,4 +1,6 @@
 import type { ChibiDrawOptions } from './GunnyTheme';
+import { heroPose } from './HeroMotion';
+import { drawOutfit } from './HeroRig';
 import { getArt } from './SceneArt';
 import { UIAssetManager } from './uiAssets';
 
@@ -13,14 +15,13 @@ export function drawHero(ctx: CanvasRenderingContext2D, opts: ChibiDrawOptions, 
   if (!head || !body) return false;
 
   const assets = opts.assetManager ?? UIAssetManager.getInstance();
-  const stride = opts.isMoving ? Math.sin(now / 68) : 0;
+  const pose = opts.pose ?? heroPose(now / 1000, !!opts.isMoving, undefined, opts.reducedMotion);
   const hurt = opts.expression === 'hurt';
   const charge = opts.expression === 'charge';
-  const breath = Math.sin(now / 420) * 0.6;
   ctx.save();
   ctx.scale(opts.facing ?? 1, 1);
-  ctx.translate(0, -Math.abs(stride) * 2);
-  ctx.rotate(hurt ? -0.16 : stride * 0.07);
+  ctx.translate(0, pose.bob);
+  ctx.rotate(hurt ? -0.16 : pose.tilt);
   if (opts.hasWing !== false) {
     const wings = assets.getIcon(wing === 'phoenix' ? 'wing_phoenix' : wing === 'angel' ? 'wing_angel' : 'equip_wing');
     if (wings?.complete && wings.naturalWidth) {
@@ -29,7 +30,7 @@ export function drawHero(ctx: CanvasRenderingContext2D, opts: ChibiDrawOptions, 
       for (const side of [-1, 1]) {
         ctx.save();
         ctx.translate(-2, 2);
-        ctx.rotate(side * (Math.sin(now / 280) * 0.09 - (charge ? 0.32 : 0.12)));
+        ctx.rotate(side * (pose.flap - (charge ? 0.32 : 0.12)));
         ctx.drawImage(wings, side < 0 ? 0 : half, 0, half, wings.naturalHeight,
           side < 0 ? -45 : 0, -31, 45, 52);
         ctx.restore();
@@ -37,14 +38,18 @@ export function drawHero(ctx: CanvasRenderingContext2D, opts: ChibiDrawOptions, 
     }
   }
 
-  const width = 32 * body.naturalWidth / body.naturalHeight;
-  ctx.drawImage(body, -width / 2, -10, width, 32);
+  if (pose.step || pose.wave || pose.height || pose.squat || pose.portal) {
+    drawOutfit(ctx, body, opts.hasCloth === false ? 'plain' : armor, pose);
+  } else {
+    const width = 32 * body.naturalWidth / body.naturalHeight;
+    ctx.drawImage(body, -width / 2, -10, width, 32);
+  }
   ctx.save();
-  ctx.translate(0, -5 + breath + (opts.lowHp || charge ? 1.5 : 0));
-  ctx.rotate(opts.lowHp ? 0.11 : charge ? -0.08 : 0);
+  ctx.translate(0, -5 + pose.head + (opts.lowHp || charge ? 1.5 : 0));
+  ctx.rotate(opts.lowHp ? 0.11 : charge ? -0.08 : pose.wave * 0.16 - pose.tilt * 0.25);
   const height = 38 * head.naturalHeight / head.naturalWidth;
   ctx.drawImage(head, -19, -height, 38, height);
-  if (opts.expression === 'blink') {
+  if (!opts.reducedMotion && (opts.expression === 'blink' || (pose.blink && !hurt && !charge))) {
     for (const [x, w] of [[1.5, 3.6], [10, 1.8]]) {
       ctx.beginPath();
       ctx.ellipse(x, -9, w, 2.6, 0, 0, Math.PI * 2);
@@ -62,8 +67,8 @@ export function drawHero(ctx: CanvasRenderingContext2D, opts: ChibiDrawOptions, 
 
   if (opts.weaponId) {
     ctx.save();
-    ctx.translate(12, 8);
-    ctx.rotate((20 - (opts.weaponAngleDeg ?? 20)) * Math.PI / 180);
+    ctx.translate(12 + pose.swing * 6, 8 - pose.height * 4 - Math.abs(pose.step) * 1.8);
+    ctx.rotate((20 - (opts.weaponAngleDeg ?? 20)) * Math.PI / 180 - pose.swing * 0.5 - pose.portal * 0.6);
     assets.drawIcon(ctx, opts.weaponSkin ?? `weapon_${opts.weaponId}`, -6, -11, 23, 23);
     ctx.restore();
   }

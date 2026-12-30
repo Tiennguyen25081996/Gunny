@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import { TOWN_ZONES, townPoint } from '../shared/townRules.mjs';
+import { updateTownQuest } from './townQuests.mjs';
+import { Battlefield } from './battlefield.mjs';
 import {
   TLMN_ROOMS,
   createShuffledDeck,
@@ -129,6 +132,7 @@ const MAP_SPAWNS = {
 export class RoomManager {
   constructor(opts = {}) {
     this.authStore = opts.authStore || null;
+    this.battlefield = new Battlefield(this);
     this.clients = new Map(); // playerId -> { id, accountId, profile, roomId, tlmnRoomId, send, ip }
     this.rooms = new Map(); // roomId -> RoomState
     this.tlmnRooms = new Map(); // tlmnRoomId -> TLMNServerRoom
@@ -233,6 +237,7 @@ export class RoomManager {
     if (client.tlmnRoomId) {
       this.leaveTLMNRoom(playerId);
     }
+    this.leaveTown(client);
     this.clients.delete(playerId);
     this.broadcastLobbyState();
   }
@@ -245,6 +250,51 @@ export class RoomManager {
     } catch {
       // Bỏ qua socket đóng giữa chừng
     }
+  }
+
+  broadcastTown(zone, payload) {
+    for (const client of this.clients.values()) {
+      if (client.town?.zone === zone) this.sendTo(client.id, { ...payload, zone });
+    }
+  }
+
+  refreshTown(zone) {
+    const players = [];
+    for (const { id, town, profile } of this.clients.values()) {
+      if (town?.zone !== zone) continue;
+      const { name, hatStyle, clothStyle, wingStyle, weaponId, weaponSkin, enhanceLevel } = profile;
+      players.push({
+        id, name, x: town.x, y: town.y, facing: town.facing,
+        hatStyle, clothStyle, wingStyle, weaponSkin, enhanceLevel,
+        weaponId: profile.hasWeapon === false ? undefined : weaponId
+      });
+    }
+    this.broadcastTown(zone, { type: 'town_roster', players });
+  }
+
+  leaveTown(client) {
+    if (!client.town) return;
+    const { zone } = client.town;
+    if (zone === 'field') this.battlefield.leave(client.id);
+    client.town = null;
+    this.refreshTown(zone);
+  }
+
+  joinTown(client, zone) {
+    if ((!TOWN_ZONES.includes(zone) && zone !== 'field') || client.town?.zone === zone) return;
+    this.leaveTown(client);
+    if (zone === 'field') {
+      this.battlefield.join(client);
+      this.refreshTown(zone);
+      return;
+    }
+    const occupied = Array.from(this.clients.values(), c => c.town).filter(p => p?.zone === zone);
+    const spots = [485, 585, 385].flatMap(y => [600, 760, 440, 920, 280, 1080, 120].map(x => ({ x, y })));
+    const spawn = spots.find(p => occupied.every(q => Math.hypot(q.x - p.x, q.y - p.y) >= 95))
+      ?? spots[occupied.length % spots.length];
+    client.town = { zone, ...spawn, facing: spawn.x > 600 ? -1 : 1 };
+    this.refreshTown(zone);
+    updateTownQuest(this, client, 'open');
   }
 
   broadcastRoom(roomId, payload) {
@@ -296,6 +346,7 @@ export class RoomManager {
       name: safeName,
       level: Math.max(1, Math.min(99, Number(raw?.level) || 1)),
       weaponId,
+      hasWeapon: raw?.hasWeapon !== false,
       enhanceLevel: Math.max(0, Math.min(12, Number(raw?.enhanceLevel) || 0)),
       hatStyle: ['knight', 'royal', 'tyrant'].includes(raw?.hatStyle) ? raw.hatStyle : undefined,
       clothStyle: ['dragon', 'mage'].includes(raw?.clothStyle) ? raw.clothStyle : undefined,
@@ -527,6 +578,57 @@ export class RoomManager {
     if (!client || !msg || typeof msg !== 'object') return;
 
     switch (msg.type) {
+      case 'field_move':
+      case 'field_stop':
+      case 'field_item':
+      case 'field_pick':
+      case 'field_skill':
+        if (client.town?.zone === 'field') this.battlefield.handle(playerId, msg);
+        break;
+      case 'town_join':
+        this.joinTown(client, msg.zone);
+        break;
+      case 'town_leave':
+        this.leaveTown(client);
+        break;
+      case 'town_status':
+        updateTownQuest(this, client, 'open');
+        break;
+      case 'town_accept':
+        updateTownQuest(this, client, 'accept');
+        break;
+      case 'town_claim':
+        updateTownQuest(this, client, 'claim');
+        break;
+      case 'town_move': {
+        const { town } = client;
+        if (!town || town.zone === 'field' || !Number.isFinite(msg.x) || !Number.isFinite(msg.y)) break;
+        const point = townPoint(msg.x, msg.y);
+        const facing = msg.facing === -1 ? -1 : 1;
+        if (point.x === town.x && point.y === town.y && facing === town.facing) break;
+        Object.assign(town, point, { facing });
+        this.broadcastTown(town.zone, { type: 'town_position', id: playerId, ...point, facing });
+        if (town.zone === 'park') updateTownQuest(this, client, 'move');
+        break;
+      }
+      case 'town_jump': {
+        const now = Date.now();
+        if (!client.town || now - (client.lastJumpAt ?? 0) < 720) break;
+        client.lastJumpAt = now;
+        this.broadcastTown(client.town.zone, { type: 'town_jump', id: playerId });
+        break;
+      }
+      case 'town_say': {
+        if (!client.town || typeof msg.text !== 'string') break;
+        const text = msg.text.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, ' ').replace(/\s+/gu, ' ').trim();
+        if (!text || text.length > 120) break;
+        const now = Date.now();
+        if (now - (client.lastSaidAt ?? 0) < 1000) break;
+        client.lastSaidAt = now;
+        this.broadcastTown(client.town.zone, { type: 'town_say', id: playerId, name: client.profile.name, text });
+        if (client.town.zone === 'casino') updateTownQuest(this, client, 'say');
+        break;
+      }
       case 'hello':
       case 'update_profile': {
         const sanitized = this.sanitizeProfile(msg.profile, client.profile.name, client.ip);
@@ -539,7 +641,13 @@ export class RoomManager {
             sanitized.stats = { ...acc.stats };
           }
         }
+        if (client.town?.zone === 'mall' && msg.type === 'update_profile' &&
+          ['hatStyle', 'clothStyle', 'wingStyle', 'weaponId', 'weaponSkin', 'hasWeapon']
+            .some(key => sanitized[key] !== client.profile[key])) {
+          updateTownQuest(this, client, 'dress');
+        }
         client.profile = sanitized;
+        if (client.town) this.refreshTown(client.town.zone);
         if (client.roomId) {
           const room = this.rooms.get(client.roomId);
           const slot = room?.players.find((p) => p.id === playerId);
@@ -1357,8 +1465,14 @@ export function attachRoomWebSocketServer(
     const forwarded = req.headers['x-forwarded-for'];
     const remoteIp = forwarded || req.socket?.remoteAddress || '127.0.0.1';
     const playerId = roomManager.registerClient(sendFn, { ip: remoteIp, account: authedAccount });
+    // A previous socket for this account may close after a new login.
+    const isCurrent = () => roomManager.clients.get(playerId)?.send === sendFn;
+    const detach = () => {
+      if (isCurrent()) roomManager.unregisterClient(playerId);
+    };
 
     socket.on('data', (chunk) => {
+      if (!isCurrent()) return socket.destroy();
       if (recvBuf.length + chunk.length > maxFrameBytes) {
         roomManager.unregisterClient(playerId);
         socket.destroy();
@@ -1400,8 +1514,8 @@ export function attachRoomWebSocketServer(
       }
     });
 
-    socket.on('close', () => roomManager.unregisterClient(playerId));
-    socket.on('error', () => roomManager.unregisterClient(playerId));
+    socket.on('close', detach);
+    socket.on('error', detach);
   });
 
   return roomManager;

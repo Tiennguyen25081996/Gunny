@@ -69,9 +69,9 @@ describe('CardGameSystem & CardGameUI (Xì Dách kiếm Vàng)', () => {
     expect(store.profile.gold).toBe(g4 + 1000);
   });
 
-  it('LobbyUI mở được Sòng Bài và CardGameUI xử lý click chọn cược / chia bài', () => {
+  it('LobbyUI đã gỡ nút Chơi Bài và CardGameUI xử lý click chọn cược / chia bài', () => {
     const lobby = new LobbyUI();
-    expect(lobby.handleClick(720, 110, 1200)).toBe('card_game');
+    expect(lobby.handleClick(720, 110, 1200)).toBe('treasure');
 
     const cardUI = new CardGameUI(new SoundManager());
     // px = (1200-900)/2 = 150, py = (700-540)/2 = 80, ctrlY = 80+78+342+14 = 514
