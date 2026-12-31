@@ -5,12 +5,14 @@ export const MONSTERS: { name: string; level: number; hp: number; atk: number; x
 export const RARITIES: { name: string; color: string; chance: number }[];
 export interface FieldStats { hp: number; atk: number; def: number; crit: number }
 export interface Gear extends FieldStats {
-  id: string; name: string; rarity: number; type: 'weapon' | 'armor'; price: number;
+  id: string; name: string; rarity: number; type: 'weapon' | 'armor'; price: number; style?: 'warden';
 }
 export interface FieldProgress {
+  character?: 'male' | 'female';
   level: number; xp: number; kills: number; potions: number; hunt: number; bosses: number;
   weapon: Gear | null; armor: Gear | null; bag: Gear[];
 }
+export const WARDEN_SETS: {weapon:string; armor:string}[];
 export function requiredXp(level: number): number;
 export function rollRarity(value: number): number;
 export function stats(p: FieldProgress): FieldStats;

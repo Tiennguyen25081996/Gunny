@@ -11,6 +11,13 @@ export const RARITIES = [
   { name: 'Sử thi', color: '#c486ff', chance: 12 },
   { name: 'Huyền thoại', color: '#ff8c2d', chance: 3 }
 ];
+// Both collections use the same four rarity rolls and the same stat budget.
+export const WARDEN_SETS = [
+  { weapon: 'Đoản kiếm gió', armor: 'Giáp du mục' },
+  { weapon: 'Rìu thủy vệ', armor: 'Giáp hải vệ' },
+  { weapon: 'Đại kiếm ngân hà', armor: 'Giáp ngọc bích' },
+  { weapon: 'Rìu nhật thực', armor: 'Giáp hoàng gia' }
+];
 export const SKILLS = {
   slash: { name: 'Chém', range: 146, cooldown: 0.43, power: 1, color: '#ffe59d' },
   fire: { name: 'Hỏa cầu', range: 460, cooldown: 3, power: 2.5, color: '#ff853a' },

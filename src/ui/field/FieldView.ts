@@ -1,8 +1,9 @@
 /// <reference types="vite/client" />
 import './field.css';
-import { FIELD, MONSTERS, requiredXp, stats, type FieldProgress, type Skill } from '../../../shared/fieldRules.mjs';
+import { FIELD, MONSTERS, requiredXp, stats, type FieldProgress, type Gear, type Skill } from '../../../shared/fieldRules.mjs';
 import type { ClientToServerMessage, FieldEffect, FieldPoint, FieldState, Fighter } from '../../network/roomProtocol';
 import { World } from './World';
+import { appearance } from './Armory';
 import { actions, cooldown, hud, inventory } from './Hud';
 
 export type FieldInput = Extract<ClientToServerMessage, {type: `field_${string}`}>;
@@ -75,10 +76,34 @@ export class FieldView {
       }
       btn.blur();
       const d = btn.dataset;
+      const p = this.client.fieldProgress;
       if ('exit' in d) exit?.();
       else if ('bag' in d) this.toggle();
-      else if (d.action === 'sell' || d.action === 'equip') {
-        this.client.send({type:'field_item',action:d.action,id:d.id!});
+      else if ('radar' in d) this.world.map.toggle();
+      else if (p && 'collection' in d) {
+        this.sample = this.sample===undefined ? 0 : undefined;
+        this.showInventory(p);
+      } else if (p && this.sample!==undefined && d.set!==undefined) {
+        this.sample = Number(d.set);
+        this.showInventory(p);
+      } else if (p && (d.character==='male' || d.character==='female')) {
+        this.character = d.character;
+        this.showInventory(p);
+      } else if ('apply' in d && p && this.sample===undefined) {
+        this.submit({type:'field_character', character:this.character ?? p.character ?? 'male',
+          weaponId:this.trial.weapon, armorId:this.trial.armor});
+      } else if ('zoom' in d) {
+        const close=this.world.zoomPortrait();
+        btn.setAttribute('aria-pressed',String(close));
+        btn.textContent=close?'Toàn thân':'Cận cảnh';
+      } else if (d.action === 'try' && p) {
+        const item = p.bag.find(g=>g.id===d.id);
+        if (!item) return;
+        if (this.trial[item.type]===item.id) delete this.trial[item.type];
+        else this.trial[item.type]=item.id;
+        this.showInventory(p);
+      } else if ((d.action === 'sell' || d.action === 'equip') && d.id) {
+        this.submit({type:'field_item',action:d.action,id:d.id});
       } else if (d.skill) this.cast(d.skill as Skill);
       else if ('pick' in d || d.loot) this.pickup(d.loot ? Number(d.loot) : undefined);
     };
@@ -87,13 +112,70 @@ export class FieldView {
   private el(selector:string) { return this.root.querySelector<HTMLElement>(selector)!; }
   get inBag() { return this.bag; }
 
+  private sample?: number;
+  private trial: Partial<Record<Gear['type'],string>> = {};
+  private character?: 'female'|'male';
+  private pending?: { progress: FieldProgress; notice: FieldConnection['fieldNotice']; until:number };
+
+  private submit(message:Extract<FieldInput,{type:'field_character'|'field_item'}>) {
+    const progress = this.client.fieldProgress;
+    if (this.pending || !progress) return;
+    this.pending = {progress, notice:this.client.fieldNotice, until:Date.now()+5000};
+    this.setBusy(true);
+    this.client.send(message);
+  }
+
+  private setBusy(busy:boolean) {
+    for (const btn of this.root.querySelectorAll<HTMLButtonElement>('[data-action], [data-character], [data-apply], [data-collection]')) {
+      const changed = this.character || this.trial.weapon || this.trial.armor;
+      btn.disabled = busy || ('apply' in btn.dataset && (this.sample!==undefined || !changed));
+    }
+  }
+
+  private showInventory(p:FieldProgress) {
+    const trials = p.bag.filter(item=>this.trial[item.type]===item.id);
+    this.trial = {};
+    for (const item of trials) this.trial[item.type]=item.id;
+    const selected=appearance(p,trials);
+    if (this.character===selected.character) this.character=undefined;
+    if (this.character) selected.character=this.character;
+    inventory(this.root,p,trials);
+    for (const btn of this.root.querySelectorAll<HTMLButtonElement>('[data-character]')) {
+      btn.setAttribute('aria-pressed',String(btn.dataset.character===selected.character));
+    }
+    this.setBusy(!!this.pending);
+    const gallery = this.sample!==undefined;
+    const collection = this.el('[data-collection]');
+    collection.textContent=gallery ? 'Về túi' : 'Thử bộ mới';
+    collection.setAttribute('aria-pressed',String(gallery));
+    this.el('.wf-list').hidden=gallery;
+    this.el('.wf-collection').hidden=!gallery;
+    this.el('[data-apply]').hidden=gallery;
+    if (this.sample!==undefined) {
+      selected.weaponTier=selected.armorTier=this.sample;
+      selected.weaponStyle=selected.armorStyle='warden';
+      for (const btn of this.root.querySelectorAll<HTMLButtonElement>('[data-set]')) {
+        btn.setAttribute('aria-pressed',String(Number(btn.dataset.set)===this.sample));
+      }
+      const caption=this.el('.wf-model b');
+      caption.textContent='Xem mẫu';
+      caption.style.color='';
+    } else if (this.character && !trials.length) this.el('.wf-model b').textContent='Xem thử';
+    this.world.preview(this.el('.wf-model canvas') as HTMLCanvasElement,selected);
+  }
+
   private toggle() {
     this.held = false;
     this.bag = !this.bag;
     this.el('.wf-shade').hidden = !this.bag;
     if (this.bag) {
       this.client.send({type:'field_stop'});
-      if (this.client.fieldProgress) inventory(this.root,this.client.fieldProgress);
+      if (this.client.fieldProgress) this.showInventory(this.client.fieldProgress);
+    } else {
+      this.trial = {};
+      this.sample = undefined;
+      this.character = undefined;
+      this.world.preview(this.el('.wf-model canvas') as HTMLCanvasElement);
     }
   }
 
@@ -114,6 +196,7 @@ export class FieldView {
   key(code:string) {
     if (code === 'KeyI' || code === 'Tab' || (code === 'Escape' && this.bag)) return this.toggle();
     if (this.bag) return;
+    if (code==='KeyM') return this.world.map.toggle();
     if (code === 'KeyE') return this.pickup();
     const action = actions.find(a=>a[2] === (code==='ShiftRight'?'ShiftLeft':code));
     if (action) this.cast(action[0]);
@@ -162,6 +245,8 @@ export class FieldView {
   private refresh(me:Fighter, state:FieldState, p:FieldProgress) {
     const attr = stats(p);
     this.el('.wf-level strong').textContent = String(p.level);
+    this.el('.wf-level').style.setProperty('--life',100*me.hp/me.maxHp+'%');
+    this.root.classList.toggle('wf-danger',!!me.hp && me.hp/me.maxHp<=0.25);
     const need = requiredXp(p.level);
     const cap = p.level >= FIELD.cap;
     this.el('.wf-bars div:first-child i').style.width = 100*me.hp/me.maxHp+'%';
@@ -178,7 +263,13 @@ export class FieldView {
     for (const [skill] of actions) {
       cooldown(this.el('[data-skill='+skill+']') as HTMLButtonElement,skill,state.cd[skill]);
     }
-    if (this.bag && this.lastProgress !== p) inventory(this.root,p);
+    if (this.bag && this.lastProgress !== p) {
+      // An immediate equip supersedes any other preview in that slot only.
+      for (const slot of ['weapon','armor'] as const) {
+        if (this.lastProgress && this.lastProgress[slot]?.id !== p[slot]?.id) delete this.trial[slot];
+      }
+      this.showInventory(p);
+    }
     this.lastState = state;
     this.lastProgress = p;
   }
@@ -198,10 +289,24 @@ export class FieldView {
     if (!me.hp) wait.textContent = 'Hồi sinh sau '+me.revive+' giây';
     this.control(me,keys);
     const notice = c.fieldNotice;
-    const toast = this.el('.wf-toast');
-    const text = notice && notice.until>Date.now() ? notice.text : '';
-    if (toast.textContent !== text) toast.textContent = text;
+    const now=Date.now();
+    if (this.pending && (p!==this.pending.progress || notice!==this.pending.notice || now>=this.pending.until)) {
+      if (p===this.pending.progress && notice===this.pending.notice) this.notify('Chưa nhận được phản hồi. Hãy thử lại.');
+      this.pending=undefined;
+      if (this.bag) this.setBusy(false);
+    }
     if (this.lastState !== state || this.lastProgress !== p) this.refresh(me,state,p);
+    const toast=this.el('.wf-toast');
+    const text=notice && notice.until>now ? notice.text : '';
+    if (toast.textContent !== text) toast.textContent=text;
+    if (this.bag) {
+      const footer=this.el('.wf-bag footer');
+      const hint=this.character || this.trial.weapon || this.trial.armor
+        ? 'Lưu để áp dụng các lựa chọn đang thử' : 'Thử để xem trước · Mặc để dùng ngay';
+      const feedback=this.sample!==undefined ? 'Xem mẫu · Hạ quái để nhặt từng món'
+        : this.pending ? 'Đang lưu…' : text || hint;
+      if (footer.textContent!==feedback) footer.textContent=feedback;
+    }
     this.world.render(dt,state,me.id,c.townPlayers,c.townSpeech,c.fieldEffects.splice(0));
   }
 

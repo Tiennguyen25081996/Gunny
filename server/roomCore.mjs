@@ -581,6 +581,7 @@ export class RoomManager {
       case 'field_move':
       case 'field_stop':
       case 'field_item':
+      case 'field_character':
       case 'field_pick':
       case 'field_skill':
         if (client.town?.zone === 'field') this.battlefield.handle(playerId, msg);

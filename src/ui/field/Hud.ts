@@ -1,6 +1,8 @@
-import { RARITIES, SKILLS, type FieldProgress, type Gear, type Skill } from '../../../shared/fieldRules.mjs';
+import { RARITIES, WARDEN_SETS, SKILLS, type FieldProgress, type Gear, type Skill } from '../../../shared/fieldRules.mjs';
 
+const itemColor=(tier:number)=>tier===2?'#79e7c9':RARITIES[tier].color;
 const glyphs = {
+  axe:'M4 31 26 6M15 6l5 5 5 5 6 4-5 6-8-6-3-5-6-4zM17 9l4-5 9 1 1 9-4 5',
   slash: 'M5 29l7-7m-5-3 10 10M11 21 26 4l6-1-1 7-16 15zm6-2L28 8M4 27l5 5',
   fire: 'M18 32C-1 28 9 13 12 12c-1 6 2 6 2 6 6-5-1-12 5-16 0 8 8 8 6 17 3-1 3-4 3-4 5 10-1 16-10 17zm0 0c-6-2-3-7 1-11-1 4 8 7-1 11z',
   frost:'M18 2v32M4 10l28 16M4 26l28-16M13 5l5 5 5-5M13 31l5-5 5 5M5 16l6-2-1-7M31 20l-6 2 1 7M5 20l6 2-1 7m21-13-6-2 1-7',
@@ -31,6 +33,11 @@ export function hud(online: boolean) {
   }).join('');
   return `
   <div class="wf-labels"></div>
+  <button data-radar aria-expanded="false" aria-label="Bản đồ chiến trường" title="Bản đồ chiến trường [M]">
+    <canvas width="288" height="288"></canvas>
+    <span>Thung lũng tro tàn</span>
+    <small>▲ Bạn　<span>● Đồng đội</span>　<b>● Quái</b>　<em>◆ Boss</em>　◇ Vật phẩm</small>
+  </button>
   <div class="wf-vitals wf-box">
     <div class="wf-level"><small>LV</small><strong></strong></div>
     <div class="wf-bars"><div><i></i><b></b></div><div><i></i><b></b></div></div>
@@ -48,10 +55,37 @@ export function hud(online: boolean) {
   <div class="wf-wait wf-box">Đang vào thung lũng…</div>
   <div class="wf-shade" hidden>
     <section class="wf-bag wf-box" aria-label="Túi đồ" role="dialog">
-      <header>${icon('bag')} Túi chiến trường <small></small><button data-bag aria-label="Đóng">×</button></header>
-      <div class="wf-equipped"></div>
-      <div class="wf-items"></div>
-      <footer>Màu xanh tăng chỉ số · Màu đỏ giảm chỉ số · I / Tab để đóng</footer>
+      <header>${icon('bag')} Túi chiến trường <small></small>
+        <button data-collection aria-pressed="false">Thử bộ mới</button>
+        <button data-bag aria-label="Đóng">×</button>
+      </header>
+      <div class="wf-wardrobe">
+        <div class="wf-character">
+          <div class="wf-model">
+          <b>Đang mặc</b>
+          <canvas width="1" height="1" tabindex="0" aria-label="Kéo hoặc dùng phím trái, phải để xoay hiệp sĩ"></canvas>
+            <span>↔　Kéo để xoay</span>
+            <button data-zoom title="Đổi góc xem" aria-pressed="false">Cận cảnh</button>
+          </div>
+          <div class="wf-switch" role="group" aria-label="Mẫu nhân vật">
+            <button data-character="male">Nam</button>
+            <button data-character="female">Nữ</button>
+            <button data-apply disabled>Lưu</button>
+          </div>
+        </div>
+        <div class="wf-list">
+          <div class="wf-equipped"></div>
+          <div class="wf-items"></div>
+        </div>
+        <div class="wf-collection" hidden>
+          ${WARDEN_SETS.map(({weapon,armor},tier)=>`
+            <button data-set="${tier}" style="--c:${itemColor(tier)}">
+              ${icon('armor')}
+              <span><small>${RARITIES[tier].name}</small><b>${armor}</b>${weapon}</span>
+            </button>`).join('')}
+        </div>
+      </div>
+      <footer role="status"></footer>
     </section>
   </div>`;
 }
@@ -67,21 +101,25 @@ function describe(g: Gear, current?: Gear | null) {
     return key.toUpperCase() + ' ' + g[key] + unit + change;
   }).join('　');
   const block = document.createElement('div');
-  block.style.setProperty('--c',rarity.color);
-  block.innerHTML = icon(g.type === 'weapon' ? 'slash':'armor') +
+  block.style.setProperty('--c',itemColor(g.rarity));
+  block.innerHTML = icon(g.type === 'armor' ? 'armor' : g.name.startsWith('Rìu') ? 'axe' : 'slash') +
     '<div><b></b><small>'+rarity.name+'</small><p>'+values+'</p></div>';
   block.querySelector('b')!.textContent = g.name;
   return block;
 }
 
-export function inventory(root: HTMLElement, p: FieldProgress) {
+export function inventory(root: HTMLElement, p: FieldProgress, trials: Gear[]) {
+  const caption = root.querySelector<HTMLElement>('.wf-model b')!;
+  const single = trials.length===1 ? trials[0] : undefined;
+  caption.textContent = single ? 'Thử · '+single.name : trials.length ? 'Thử · Vũ khí và giáp' : 'Đang mặc';
+  caption.style.color = single ? itemColor(single.rarity) : '';
   root.querySelector('header small')!.textContent = p.bag.length + ' / 40';
   const equipped = root.querySelector('.wf-equipped')!;
   equipped.replaceChildren();
   for (const slot of ['weapon','armor'] as const) {
     const item = p[slot];
     const el = item ? describe(item) : document.createElement('div');
-    if (!item) el.innerHTML = icon(slot==='armor'?'armor':'slash')+(slot==='armor'?'Giáp':'Vũ khí')+' · Trống';
+    if (!item) el.innerHTML = icon(slot==='armor'?'armor':'slash')+(slot==='armor'?'Giáp cơ bản':'Kiếm cơ bản');
     equipped.append(el);
   }
   const items = root.querySelector('.wf-items')!;
@@ -90,11 +128,14 @@ export function inventory(root: HTMLElement, p: FieldProgress) {
   if (!p.bag.length) items.textContent = 'Túi còn trống. Hạ quái rồi nhấn E hoặc chạm vào tên vật phẩm.';
   for (const item of p.bag) {
     const el = describe(item,p[item.type]);
-    for (const action of ['equip','sell']) {
+    const selected = trials.includes(item);
+    if (selected) el.classList.add('trying');
+    for (const action of ['try','equip','sell']) {
       const btn = document.createElement('button');
       btn.dataset.action = action;
       btn.dataset.id = item.id;
-      btn.textContent = action === 'equip' ? 'Mặc' : 'Bán · '+item.price+' vàng';
+      btn.textContent = action === 'try' ? (selected?'Bỏ thử':'Thử') : action === 'equip' ? 'Mặc' : 'Bán · '+item.price+' vàng';
+      if (action === 'try') btn.setAttribute('aria-pressed',String(selected));
       el.append(btn);
     }
     items.append(el);

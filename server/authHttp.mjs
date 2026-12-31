@@ -15,7 +15,8 @@ const CSP_HEADER_VALUE = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob:",
-  "connect-src 'self' ws: wss:",
+  // Three.js reads images embedded in local GLB files through fetch(blobURL).
+  "connect-src 'self' ws: wss: blob:",
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'self'"

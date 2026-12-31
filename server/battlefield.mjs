@@ -1,4 +1,4 @@
-import { FIELD, SKILLS, MONSTERS, RARITIES, stats, requiredXp, rollRarity } from '../shared/fieldRules.mjs';
+import { FIELD, WARDEN_SETS, SKILLS, MONSTERS, RARITIES, stats, requiredXp, rollRarity } from '../shared/fieldRules.mjs';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
@@ -6,7 +6,7 @@ const point = (x, y) => ({ x: clamp(x, 140, FIELD.width - 140), y: clamp(y, 140,
 const position = p => ({ x: Math.round(p.x), y: Math.round(p.y), yaw: p.yaw });
 const bearing = (a, b) => Math.atan2(b.x - a.x, b.y - a.y);
 const ahead = (p, angle, length) => point(p.x + Math.sin(angle) * length, p.y + Math.cos(angle) * length);
-const initial = () => ({ level: 1, xp: 0, kills: 0, hunt: 0, bosses: 0, armor: null, weapon: null, potions: 3, bag: [] });
+const initial = () => ({ character: 'male', level: 1, xp: 0, kills: 0, hunt: 0, bosses: 0, armor: null, weapon: null, potions: 3, bag: [] });
 
 function move(p, target, length, turn = true) {
   const gap = distance(p, target);
@@ -35,12 +35,13 @@ function populate() {
   return mobs;
 }
 
-function gear(type, rarity, level, id) {
+function gear(type, rarity, level, id, style) {
   const rank = (rarity + 1) * 2 + Math.ceil(level / 3);
   const sword = type === 'weapon';
-  const names = sword ? ['Kiếm lữ hành', 'Kiếm thủy triều', 'Kiếm trăng tím', 'Kiếm thái dương']
+  const names = sword ? ['Kiếm lữ hành', 'Kiếm thủy triều', 'Kiếm nguyệt bạc', 'Kiếm thái dương']
     : ['Giáp tân binh', 'Giáp sương lam', 'Giáp tinh vân', 'Giáp long hỏa'];
-  return { type, name: names[rarity], rarity, id, price: 15 * rank,
+  const name = style === 'warden' ? WARDEN_SETS[rarity][type] : names[rarity];
+  return { type, name, style, rarity, id, price: 15 * rank,
     atk: sword ? rank * 2 : 0, crit: sword ? 2 + rank : 0, hp: sword ? 0 : rank * 8, def: sword ? 0 : rank };
 }
 
@@ -110,7 +111,9 @@ export class Battlefield {
 
   handle(id, msg) {
     const p = this.players.get(id);
-    if (!p || !p.hp) return;
+    if (!p) return;
+    // Keep the bag usable during the respawn countdown, but block combat.
+    if (!p.hp && msg.type !== 'field_item' && msg.type !== 'field_character') return;
     const valid = Number.isFinite(msg.x) && Number.isFinite(msg.y);
     switch (msg.type) {
       case 'field_move':
@@ -121,6 +124,9 @@ export class Battlefield {
         return;
       case 'field_stop':
         p.target = p.pick = undefined;
+        return;
+      case 'field_character':
+        this.dress(p, msg.character, msg.weaponId, msg.armorId);
         return;
       case 'field_item':
         this.inventory(p, msg);
@@ -142,18 +148,34 @@ export class Battlefield {
   inventory(p, msg) {
     const bag = [...p.progress.bag];
     const index = bag.findIndex(g => g.id === msg.id);
-    if (index < 0) return;
+    if (index < 0) return this.sendProgress(p, 'Món đồ này không còn trong túi.');
     const [item] = bag.splice(index, 1);
-    const next = { ...p.progress, bag };
     if (msg.action === 'sell') {
-      this.save(p, next, item.price, 'Đã bán • +' + item.price + ' vàng');
+      this.save(p, { ...p.progress, bag }, item.price, 'Đã bán • +' + item.price + ' vàng');
     } else if (msg.action === 'equip') {
-      const prev = next[item.type];
-      if (prev) bag.push(prev);
-      next[item.type] = item;
-      const delta = stats(next).hp - stats(p.progress).hp;
-      if (this.save(p, next, 0, 'Đã mặc ' + item.name)) p.hp = Math.max(1, p.hp + delta);
+      this.dress(p, p.progress.character ?? 'male',
+        item.type === 'weapon' ? item.id : undefined,
+        item.type === 'armor' ? item.id : undefined, 'Đã mặc ' + item.name);
     }
+  }
+
+  dress(p, character, weaponId, armorId, message = 'Đã lưu thay đổi') {
+    if (character !== 'male' && character !== 'female') return;
+    if (weaponId === undefined && armorId === undefined && (p.progress.character ?? 'male') === character) {
+      return this.sendProgress(p, 'Nhân vật đã được lưu.');
+    }
+    // Validate both slots against the owner's bag before a single wallet commit.
+    const next = { ...p.progress, character, bag: [...p.progress.bag] };
+    for (const [slot, id] of [['weapon', weaponId], ['armor', armorId]]) {
+      if (id === undefined) continue;
+      const index = next.bag.findIndex(item => item.type === slot && item.id === id);
+      if (index < 0) return this.sendProgress(p, 'Trang bị không còn trong túi. Hãy chọn lại.');
+      const [item] = next.bag.splice(index, 1);
+      if (next[slot]) next.bag.push(next[slot]);
+      next[slot] = item;
+    }
+    const delta = stats(next).hp - stats(p.progress).hp;
+    if (this.save(p, next, 0, message) && p.hp > 0) p.hp = Math.max(1, p.hp + delta);
   }
 
   cast(p, skill, aim) {
@@ -239,7 +261,8 @@ export class Battlefield {
     const rarity = type === 'gold' ? 0 : rollRarity(this.random());
     const end = ahead(mob, id * 2.4, 48 + this.random() * 45);
     const item = type === 'weapon' || type === 'armor'
-      ? gear(type, rarity, p.progress.level, p.progress.kills + '-' + id) : undefined;
+      ? gear(type, rarity, p.progress.level, p.progress.kills + '-' + id, this.random() < 0.5 ? 'warden' : undefined)
+      : undefined;
     p.drops.push({ id, ...end, type, gold, item, rarity, fromX: mob.x, fromY: mob.y,
       name: item?.name ?? (gold ? gold + ' vàng' : 'Bình máu'), born: this.time });
   }
@@ -366,14 +389,17 @@ export class Battlefield {
     if (this.frame % 2) return;
     const players = Array.from(this.players.values(), p => ({
       id: p.id, ...position(p), hp: p.hp, maxHp: stats(p.progress).hp, dashing: !!p.dash,
+      weaponTier: p.progress.weapon?.rarity ?? -1, armorTier: p.progress.armor?.rarity ?? -1,
+      weaponStyle: p.progress.weapon?.style, armorStyle: p.progress.armor?.style,
+      character: p.progress.character ?? 'male',
       level: p.progress.level, revive: Math.ceil(p.revive)
     }));
     const mobs = this.mobs.filter(m => m.hp > 0).map(m => ({
       id: m.id, kind: m.kind, ...position(m), hp: m.hp, frozen: m.frozen > 0, strike: m.strike ? { ...m.strike } : null
     }));
     for (const p of this.players.values()) {
-      const drops = p.drops.map(({ id, x, y, name, type, rarity, born, fromX, fromY }) =>
-        ({ id, x, y, name, type, rarity, age: this.time - born, fromX, fromY }));
+      const drops = p.drops.map(({ id, x, y, name, type, rarity, item, born, fromX, fromY }) =>
+        ({ id, x, y, name, type, rarity, style: item?.style, age: this.time - born, fromX, fromY }));
       this.manager.sendTo(p.id, { type: 'field_state', state: {
         players, mobs: mobs.filter(m => m.kind === 2 || distance(p, m) < 1280),
         drops, cd: { ...p.cd }, hunt: this.hunt

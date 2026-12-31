@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { Pennants } from './Pennants';
 import { Kit, tau, unit } from './Kit';
 import { FIELD } from '../../../shared/fieldRules.mjs';
 
@@ -15,7 +16,7 @@ function ground(kit: Kit) {
   c.height = relief.height = 1792;
   const g = c.getContext('2d')!, h = relief.getContext('2d')!;
   const w = c.width, d = c.height;
-  g.fillStyle = '#79934b'; g.fillRect(0, 0, w, d);
+  g.fillStyle = '#668745'; g.fillRect(0, 0, w, d);
   h.fillStyle = '#b3b3b3'; h.fillRect(0, 0, w, d);
   for (let i = 0; i < 6200; i++) {
     const x = random() * w, y = random() * d;
@@ -89,10 +90,14 @@ function ground(kit: Kit) {
 }
 
 export class Valley {
+  readonly chart=document.createElement('canvas');
   readonly sun = new T.DirectionalLight(0xffe0a1, 2.5);
   private readonly dust: T.Points;
   private readonly lamps: T.PointLight[] = [];
   private readonly posts: T.Vector3[] = [];
+  private readonly flags: Pennants;
+  private readonly leaves: T.InstancedMesh;
+  private readonly leaf = new T.Object3D();
 
   constructor(scene: T.Scene, kit: Kit) {
     const random = rng(2026);
@@ -104,8 +109,17 @@ export class Valley {
       fragmentShader: 'varying float v; void main(){gl_FragColor=vec4(mix(vec3(.94,.78,.54),vec3(.20,.51,.85),smoothstep(0.,.68,v)),1.);}'
     })));
     sky.position.set(width / 2, 0, depth / 2);
-    scene.add(sky, ground(kit));
-    scene.add(new T.HemisphereLight(0xbde2ff, 0xffbf85, 1.34));
+    const floor=ground(kit);
+    scene.add(sky,floor);
+    this.chart.width=720;
+    this.chart.height=420;
+    this.chart.getContext('2d')!.drawImage(floor.material.map!.image as HTMLCanvasElement,0,0,720,420);
+    this.flags = new Pennants(scene,kit);
+    this.leaves = kit.keep(new T.InstancedMesh(kit.shape('gem'),kit.paint('#ffb139'),34));
+    this.leaves.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    this.leaves.frustumCulled=false;
+    scene.add(this.leaves);
+    scene.add(new T.HemisphereLight(0xbde2ff, 0xffbf85, 1.47));
     const sun = this.sun;
     sun.castShadow = true;
     sun.shadow.mapSize.set(1536, 1536);
@@ -174,6 +188,22 @@ export class Valley {
       tree(x,z,1); tree(x - 1.4,z - 1.2,0.72);
       rock(x + 1,z + 0.3,1.33);
     }
+    // Flowering ground cover around lanterns and at the outer edges of the paths.
+    for (const [x,z] of [[28,16],[43,15],[27,26],[45,26],[32,13],[24,20],[46,21],[30,28],
+      [42,28],[10,12],[14,32],[53,8],[59,31],[23,14],[47,12],[22,31],[50,30],[37,31],[56,19],[18,23]]) {
+      for (let i=0;i<8;i++) {
+        const px=x+(random()-0.5)*2.9,pz=z+0.65+random()*0.83;
+        const scale=0.42+random()*0.52;
+        m('rock',i%2?'#477b42':'#689339',px,0.22*scale,pz,scale,scale*0.65,scale*0.83);
+        for (let j=0;j<4;j++) {
+          const ax=px+(random()-0.5)*scale*0.68,az=pz+(random()-0.5)*scale*0.51;
+          const h=scale*(0.45+random()*0.23);
+          m('gem','#8ab341',ax,h*0.67,az,0.13,h*0.79,0.094).rotation.z=random()-0.5;
+          m('rock',x<36?'#ff9072':'#aa9fff',ax,h,az,0.165,0.139,0.165);
+          m('gem','#fff196',ax,h+0.052,az+0.019,0.077,0.079,0.068);
+        }
+      }
+    }
     for (let j = 0; j < 3; j++) {
       const light = new T.PointLight(0xffa031, 6, 5);
       this.lamps.push(light); scene.add(light);
@@ -204,6 +234,19 @@ export class Valley {
   }
 
   update(center: T.Vector3, time: number) {
+    this.flags.update(time);
+    for (let i=0;i<this.leaves.count;i++) {
+      const phase=i*2.63+time;
+      const t=(i*0.718+time*0.15)%1;
+      this.leaf.position.set(36+((i*8.43+time*1.2)%25)-12.5,4.2*(1-t)+0.16*Math.sin(phase*2),
+        21+Math.cos(i*2.8)*9+Math.sin(phase)*0.47);
+      this.leaf.rotation.set(phase,phase*0.83,phase*2.14);
+      const scale=Math.sin(t*Math.PI);
+      this.leaf.scale.set(0.12*scale,0.024*scale,0.26*scale);
+      this.leaf.updateMatrix();
+      this.leaves.setMatrixAt(i,this.leaf.matrix);
+    }
+    this.leaves.instanceMatrix.needsUpdate=true;
     this.sun.target.position.copy(center);
     this.sun.position.set(center.x - 9, 16, center.z + 7);
     this.posts.sort((a,b) => a.distanceToSquared(center) - b.distanceToSquared(center));

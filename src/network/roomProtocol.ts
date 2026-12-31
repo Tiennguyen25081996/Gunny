@@ -4,7 +4,11 @@ import type { FieldProgress, Skill } from '../../shared/fieldRules.mjs';
 
 export type SocialZone = TownZone | 'field';
 export interface FieldPoint { x: number; y: number }
-export interface Fighter extends FieldPoint {
+export interface Outfit {
+  character: 'male' | 'female'; weaponTier: number; armorTier: number;
+  weaponStyle?: 'warden'; armorStyle?: 'warden';
+}
+export interface Fighter extends FieldPoint, Outfit {
   id: string; hp: number; maxHp: number; yaw: number; dashing: boolean; level: number; revive: number;
 }
 export interface Monster extends FieldPoint {
@@ -13,7 +17,7 @@ export interface Monster extends FieldPoint {
 }
 export interface Loot extends FieldPoint {
   id: number; type: 'armor' | 'weapon' | 'potion' | 'gold'; name: string;
-  fromX: number; fromY: number; rarity: number; age: number;
+  fromX: number; fromY: number; rarity: number; age: number; style?: 'warden';
 }
 export interface FieldState {
   hunt: number;
@@ -204,6 +208,7 @@ export type ClientToServerMessage =
   | { type: 'field_stop' }
   | { type: 'field_skill'; skill: Skill; x: number; y: number }
   | { type: 'field_item'; action: 'equip' | 'sell'; id: string }
+  | { type: 'field_character'; character: 'male' | 'female'; weaponId?: string; armorId?: string }
   | { type: 'field_pick'; id?: number }
   | { type: 'town_join'; zone: SocialZone }
   | { type: 'town_leave' }

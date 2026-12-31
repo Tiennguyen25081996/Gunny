@@ -4,6 +4,11 @@ import type { FieldEffect, FieldPoint, FieldState, Loot } from '../../network/ro
 import { Kit, group, unit } from './Kit';
 import { Valley } from './Valley';
 import { Actor } from './Actor';
+import type { Outfit } from '../../network/roomProtocol';
+import { sameOutfit, STARTER, swordModel, swordColor, armorStyle } from './Armory';
+import { loadEquipment } from './CharacterLoader';
+import { FieldMap } from './FieldMap';
+import { DressingRoom } from './DressingRoom';
 
 type V = T.Vector3;
 type Popup = { el: HTMLElement; origin: V; born: number };
@@ -13,9 +18,19 @@ const loc = (p: FieldPoint, h = 0) => new T.Vector3(p.x / unit, h, p.y / unit);
 
 export class World {
   private readonly kit = new Kit();
+  private dressing?: DressingRoom;
+  private trial?: Outfit;
+
+  zoomPortrait() { return this.dressing?.zoom() ?? false; }
+
+  preview(canvas: HTMLCanvasElement, outfit?: Outfit) {
+    this.trial=outfit;
+    if (outfit) this.dressing ??= new DressingRoom(canvas,this.kit);
+  }
   private readonly scene = new T.Scene();
   private readonly camera = new T.PerspectiveCamera(42, 12 / 7, 0.1, 165);
   private readonly renderer: T.WebGLRenderer;
+  readonly map:FieldMap;
   private readonly valley: Valley;
   private readonly actors = new Map<string | number, Actor>();
   private readonly labels = new Map<string | number, HTMLDivElement>();
@@ -47,6 +62,9 @@ export class World {
     renderer.outputColorSpace = T.SRGBColorSpace;
     host.prepend(renderer.domElement);
     this.valley = new Valley(this.scene,this.kit);
+    this.scene.environment=this.kit.environment(renderer);
+    this.scene.environmentIntensity=0.33;
+    this.map=new FieldMap(host.querySelector<HTMLButtonElement>('[data-radar]')!,this.valley.chart);
     this.cursor = this.kit.mesh(this.scene,'ring',this.kit.light('#fff4cd'),0,0.03,0,0.64,1,0.64);
     this.cursor.visible = false;
     const fit = () => {
@@ -103,14 +121,16 @@ export class World {
       k.mesh(item,'ball','#e92340',0,0,0,0.45,0.5,0.45,'jelly');
       k.mesh(item,'post','#ffc866',0,0.26,0,0.22,0.19,0.2,'metal');
     } else if (d.type === 'weapon') {
-      k.mesh(item,'gem','#c3e8ff',0,0.1,0,0.31,1.01,0.19,'metal');
-      k.mesh(item,'box','#fbb559',0,-0.3,0,0.59,0.12,0.15,'metal');
-      k.mesh(item,'post','#713429',0,-0.46,0,0.095,0.31,0.09);
+      const model = group(item,0,-0.38,0);
+      model.scale.setScalar(0.58);
+      swordModel(model,k,d.rarity);
+      loadEquipment(model,'weapon',d.rarity,d.style);
       item.rotation.z = -0.7;
     } else {
-      k.mesh(item,'taper','#598297',0,0,0,0.7,0.72,0.56,'metal').rotation.z=Math.PI;
-      for (const s of [-1,1]) k.mesh(item,'rock','#e9aa54',s*0.36,0.26,0,0.44,0.34,0.45,'metal');
-      k.mesh(item,'gem',color,0,0,0.27,0.19,0.31,0.08,'glow');
+      const {steel,edge,jewel} = armorStyle(d.rarity,d.style);
+      k.mesh(item,'taper',steel,0,0,0,0.7,0.72,0.56,'metal').rotation.z=Math.PI;
+      for (const s of [-1,1]) k.mesh(item,'rock',edge,s*0.36,0.26,0,0.44,0.34,0.45,'metal');
+      k.mesh(item,'gem',jewel,0,0,0.27,0.19,0.31,0.08,'glow');
     }
     k.mesh(root,'ring',k.light(color),0,0.056,0,1.13,1,1.13);
     const beam = d.rarity===3 ? 4.7 : 2 + d.rarity*0.58;
@@ -160,44 +180,93 @@ export class World {
       this.popups.push({ el, origin: at, born: this.time });
     }
     if (kind === 'damage' || kind === 'hit') {
-      if (victim) victim.hurtUntil = this.time + 0.125;
+      if (victim) {
+        victim.hurtUntil = this.time + 0.125;
+        if (kind==='hit') victim.perform(kind,this.time);
+      }
       if (!this.reduced && kind === 'damage') this.freeze = 0.044;
       if (!this.reduced && (fx.crit || (kind === 'hit' && fx.boss))) this.shake = 0.18;
     }
     if (kind === 'death' || kind === 'damage' || kind === 'level') {
       for (let i=0; i<(kind==='death'?25:7); i++) this.particle(at, kind==='damage' ? '#ffdb69' : fx.boss?'#ff6826':'#abffba');
     }
-    if (caster && ['impact','slash','fire','frost'].includes(kind)) caster.attackTime = this.time;
+    if (caster && ['impact','slash','fire','frost','heal'].includes(kind)) caster.perform(kind,this.time);
     if (this.reduced) return;
     const add = (mesh: T.Mesh,duration: number,animate: (t:number)=>void) =>
       this.trails.push({ mesh, duration, animate, born:this.time });
     if (kind === 'slash') {
-      const arc = this.kit.mesh(this.scene,'arc',this.kit.light('#ffe89d',0.87),start.x,1,start.z,1,1,1);
-      add(arc,0.24,t=>{
-        arc.rotation.y = angle - Math.PI / 2 - 1.24 + (0.5-t)*1.55;
-        arc.position.y = 1.48-t;
-        arc.scale.setScalar(1.2+Math.sin(Math.PI*t)*1.48);
-      });
+      const tint = swordColor(caster?.outfit.weaponTier ?? -1);
+      const sweep = caster?.swingDirection ?? 1;
+      for (let i=0;i<3;i++) {
+        const arc = this.kit.mesh(this.scene,'arc',this.kit.light(i===0?'#fffadb':tint,0.73-i*0.22),start.x,1,start.z,1,1,1);
+        add(arc,0.25+i*0.035,t=>{
+          arc.rotation.y = angle-Math.PI/2-1.24+sweep*(0.48-t)*1.62;
+          arc.rotation.x = Math.sin(angle)*sweep*0.14;
+          arc.rotation.z = Math.cos(angle)*sweep*0.14;
+          arc.position.y = 1.47-0.86*t-0.16*i;
+          arc.scale.setScalar((1.42+Math.sin(Math.PI*t)*1.42)*(1-0.075*i));
+        });
+      }
+      for (let i=0;i<7;i++) {
+        const a = angle+(i-3)*0.28;
+        this.particle(new T.Vector3(start.x+Math.sin(a)*2,0.69,start.z+Math.cos(a)*2),tint);
+      }
     } else if (kind === 'fire') {
       const ball = this.kit.mesh(this.scene,'ball','#ff681a',0,0,0,0.56,0.56,0.56,'glow');
       add(ball,0.235,t=>{
         ball.position.lerpVectors(start,at,t);
         ball.position.y += Math.sin(t*Math.PI);
-        this.particle(ball.position,'#ffb945');
+        if (Math.random()<0.65) this.particle(ball.position,'#ffb945');
+      });
+      const burst = this.kit.mesh(this.scene,'ball',this.kit.light('#ff6b26',0.48),at.x,0.85,at.z,0,0,0);
+      add(burst,0.45,t=>{
+        const impact = Math.max(0,(t-0.5)*2);
+        burst.scale.setScalar(Math.sin(impact*Math.PI)*2.65);
       });
     } else if (kind === 'dash') {
       for (let i=0;i<14;i++) this.particle(start.clone().lerp(at,i/14),'#77eaff');
+      for (const s of [-1,1]) {
+        const streak = this.kit.mesh(this.scene,'gem',this.kit.light('#90edff',0.78),0,0,0,0.13,0.13,1);
+        streak.rotation.y=angle;
+        add(streak,0.27,t=>{
+          streak.position.lerpVectors(start,at,t);
+          streak.position.x+=s*0.45*Math.cos(angle);
+          streak.position.z-=s*0.45*Math.sin(angle);
+          streak.position.y=0.36+t*0.53;
+          streak.scale.z=Math.sin(Math.PI*t)*3.62;
+        });
+      }
     } else if (kind === 'impact' || kind === 'frost' || kind === 'heal') {
       const center = kind === 'frost' ? start : at;
       const color = kind === 'impact' ? '#ff5026' : kind==='heal' ? '#57ffa8':'#54dcff';
       const ring = this.kit.mesh(this.scene,'ring',this.kit.light(color),center.x,0.08,center.z,1,1,1);
       add(ring,0.39,t=>ring.scale.setScalar(0.4+Math.sqrt(t)*(kind==='frost'?10:fx.boss?7:2.5)));
+      if (kind==='frost' || (kind==='impact' && fx.boss)) {
+        const ice=kind==='frost';
+        for(let i=0;i<16;i++) {
+          const a=i*Math.PI/8;
+          const spike=this.kit.mesh(this.scene,'gem',ice?'#70dbff':'#ff5927',center.x,0,center.z,0,0,0,'glow');
+          spike.rotation.set(Math.cos(a)*0.48,0,-Math.sin(a)*0.48);
+          add(spike,0.69,t=>{
+            const power = Math.sin(Math.PI*t);
+            const radius = (ice?4.9:3.4)*(1-(1-t)**4);
+            spike.position.set(center.x+Math.sin(a)*radius,power*0.34,center.z+Math.cos(a)*radius);
+            spike.scale.set(0.29*power,(i%2?1.08:1.65)*power,0.38*power);
+          });
+        }
+      }
+      if (kind==='heal') for (let i=0;i<12;i++) {
+        const a = i*Math.PI/6;
+        const mote = this.kit.mesh(this.scene,'gem',this.kit.light(color),0,0,0,0.092,0.21,0.092);
+        add(mote,0.82,t=>mote.position.set(at.x+Math.sin(a+t*4),t*2.31,at.z+Math.cos(a+t*4)));
+      }
     }
   }
 
   render(dt: number, state: FieldState, id: string, names: Map<string,{name:string}>, speech: Map<string,{text:string;until:number}>, effects: FieldEffect[]) {
     const player = state.players.find(p => p.id === id);
     if (!player) return;
+    if (!this.trial) this.map.draw(state,player);
     this.freeze = Math.max(0,this.freeze - dt);
     this.shake = Math.max(0,this.shake - dt);
     if (this.freeze) dt=0;
@@ -206,9 +275,17 @@ export class World {
     const visible = [...state.players, ...state.mobs].filter(p => Math.hypot(p.x-player.x,p.y-player.y)<1130);
     for (const p of visible) {
       seen.add(p.id);
-      if (!this.actors.has(p.id)) {
-        const actor = new Actor(this.scene,this.kit,'kind' in p?p.kind:-1,p.id===id);
+      const previous = this.actors.get(p.id);
+      const outfit = 'kind' in p ? STARTER : p;
+      if (!previous || !sameOutfit(previous.outfit,outfit)) {
+        previous?.remove();
+        const actor = new Actor(this.scene,this.kit,'kind' in p?p.kind:-1,p.id===id,
+          {character:outfit.character,weaponTier:outfit.weaponTier,armorTier:outfit.armorTier,
+            weaponStyle:outfit.weaponStyle,armorStyle:outfit.armorStyle});
         this.actors.set(p.id,actor);
+        if (previous) for (let i=0;i<12;i++) this.particle(loc(p,1.1),'#ffcf66',true);
+      }
+      if (!previous) {
         const tag = document.createElement('div');
         tag.className = 'wf-tag' + ('kind' in p ? ' foe' : '');
         tag.innerHTML = '<span></span><b></b><i></i>';
@@ -274,11 +351,13 @@ export class World {
       trail.animate(t);
       return true;
     });
+    if (this.trial) this.dressing?.render(this.renderer,this.trial,this.time,this.reduced);
     this.renderer.render(this.scene,this.camera);
   }
 
   dispose() {
     this.observer.disconnect();
+    this.dressing?.dispose();
     this.kit.dispose();
     this.scene.clear();
     this.renderer.dispose();

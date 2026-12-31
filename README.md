@@ -48,9 +48,27 @@ Chọn **Map → Chiến trường**. Cả nhóm cùng hạ 12 quái để gọi
 | Kỹ năng | Q phóng hỏa cầu, R tạo băng trận, Shift lướt, H dùng bình máu |
 | Nhặt đồ | E nhặt món gần nhất hoặc bấm tên vật phẩm. Vàng tự hút khi đến gần |
 | Trang bị | I hoặc Tab mở túi. Chọn Mặc hoặc Bán. Chỉ số xanh và đỏ cho biết mức tăng, giảm |
+| Bản đồ nhỏ | Nhấn M hoặc chạm vào bản đồ để phóng to và thu nhỏ. Bản đồ hiển thị đồng đội, quái trong tầm, Boss và đồ rơi của bạn |
 | Chat và thoát | Enter mở chat, Esc đóng túi hoặc trở lại Map, T về Map |
 
 Trên màn hình cảm ứng, dùng các nút ở góc phải. Khi không có hướng ngắm, nhân vật tự nhắm quái gần nhất. Mở túi vẫn có thể bị quái tấn công. Cấp tối đa là 50. Chỉ số, bình máu, vũ khí và giáp tách riêng với các chế độ khác. Vàng nhặt được và vàng bán đồ vào ví chung của tài khoản. Tỉ lệ rơi theo độ hiếm là 60% thường, 25% hiếm, 12% sử thi và 3% huyền thoại. Cấu hình nằm ở [shared/fieldRules.mjs](shared/fieldRules.mjs).
+
+### Túi đồ và ngoại hình
+
+Nhấn **I** hoặc **Tab**. Chọn **Nam** hoặc **Nữ**, kéo để xoay rồi dùng **Cận cảnh** hoặc **Toàn thân**. Mẫu đang thử chỉ hiện trong túi. Đổi riêng mẫu nhân vật giữ nguyên chỉ số, trang bị và số vàng.
+
+- **Thử** cho phép xem cùng lúc một vũ khí và một giáp. **Bỏ thử** hủy từng món. **Lưu** áp dụng mẫu nhân vật và các món đang thử trong một lần lưu. Nếu một món đã biến mất, máy chủ từ chối cả lần đổi.
+- **Mặc** dùng ngay một món. **Bán** đổi món trong túi lấy vàng. Đóng túi bằng **Esc**, **I**, **Tab**, nút **×** hoặc chạm nền tối để bỏ lựa chọn chưa lưu. Đồ đã mặc hay bán vẫn có hiệu lực.
+- **Thử bộ mới** cho xem cả bốn bộ ngay khi túi trống. Bấm **Về túi** để tiếp tục thử đồ đang có. Kiếm, rìu và giáp rơi riêng khi hạ quái. Khiên đi cùng giáp. Hai bộ sưu tập có cùng xác suất xuất hiện, cùng công thức chỉ số và giá bán. Màu ngọc bích trong túi đánh dấu đồ Sử thi, cột sáng của đồ Sử thi trên mặt đất vẫn tím.
+
+### Đổi tệp GLB và kiểm tra xương
+
+Hai nhân vật nằm ở [public/models](public/models). Giữ tên `hero_male.glb`, `hero_female.glb` hoặc sửa `MODELS` trong [CharacterLoader.ts](src/ui/field/CharacterLoader.ts). Vũ khí và khiên nằm ở `public/models/gear/`. Xem [tác giả và giấy phép](public/models/CREDITS.md) khi thay tệp hay đóng gói lại.
+
+1. Mở `/battlefield.html?debugModel=1` hoặc `/?debugModel=1` và vào Chiến trường. Nhấn F12 → Console, lọc `[GLTF]`, mở túi và chọn cả hai mẫu để xem `bones`, `meshes` và `clips`. Bỏ tham số để tắt log hoặc đặt `DEBUG_MODEL = true` trong mã để luôn bật.
+2. Cập nhật `ANIM_MAP` và `HAND_BONE_MAP` theo tên chính xác trong log. `EXTRA_ANIMATIONS` nhận đường dẫn tệp chuyển động có cùng bộ xương. Kiểm tra kiếm ở tay phải và khiên ở tay trái khi đứng, chạy và chém. Điều chỉnh `offset`, `rotation` tính bằng radian và `scale` nếu tay cầm ngược. `EQUIPMENT_MODELS` và `WARDEN_MODELS` chọn mẫu theo bậc. `ARMOR_MESHES` chọn phần đổi màu.
+3. Nếu nhân vật quay lưng, thử `MODEL_YAW = Math.PI`. Kiểm tra `MODEL_HEIGHT` mặc định 1,8 và chân tại y = 0 trước khi phóng theo tỉ lệ chiến trường. Cấu hình hai lớp trang phục dựa trên tên Ranger, Traveller và Warden của hai tệp đi kèm.
+4. Dùng địa chỉ HTTP theo hướng dẫn bên dưới. Với tệp glTF rời, giữ đường dẫn tương đối đến ảnh và `.bin`. Kiểm tra lỗi 404 hoặc CORS trong Network. Vite phục vụ `public/models` tại `/models`. Sau khi thay tệp, tải lại trang để xóa bộ nhớ đệm của trình tải. Nếu GLB lỗi, game hiện nhân vật hoặc vũ khí dự phòng.
 
 ### Chạy trên máy
 

@@ -1,7 +1,10 @@
 import { MONSTERS } from '../../../shared/fieldRules.mjs';
 import * as T from 'three';
 import { Kit, group, unit } from './Kit';
-import type { Fighter, Monster } from '../../network/roomProtocol';
+import type { Fighter, Monster, Outfit, FieldEffect } from '../../network/roomProtocol';
+import { STARTER } from './Armory';
+import { CharacterModel, cachedCharacter, loadCharacter } from './CharacterLoader';
+import { Warrior } from './Warrior';
 
 const gold = '#edaf45', silver = '#d6e5f5', ink = '#192236', leather = '#663626';
 const fire = '#ff6a16';
@@ -22,20 +25,42 @@ export class Actor {
   private phase = 0;
   private init = false;
   public hurtUntil = 0;
-  public attackTime = -10;
+  private attackTime = -10;
+  private motion: FieldEffect['kind'] = 'slash';
+  private direction = 1;
+  private warrior?: Warrior;
+  private leaning = 0;
+  private down = 0;
+
+  get swingDirection() { return this.direction; }
+
+  private imported?: CharacterModel;
+  private removed=false;
+  private loading?: number;
+  private runningUntil=0;
+  // Previous world units are larger than metres. Keep the normalized hero at
+  // 1.8 m below this wrapper and preserve the existing camera and attack reach.
+  readonly displayBounds = new T.Box3(new T.Vector3(-0.63,0,-0.42),new T.Vector3(0.63,2.8,0.42));
+
+  perform(motion: FieldEffect['kind'], time:number) {
+    this.imported?.perform(motion);
+    if (motion === 'slash') this.direction = time-this.attackTime < 1.1 ? -this.direction : 1;
+    this.motion = motion;
+    this.attackTime = time;
+  }
   public readonly labelHeight: number;
 
-  constructor(scene: T.Scene, kit: Kit, readonly kind: number, local: boolean) {
+  constructor(scene: T.Scene, kit: Kit, readonly kind: number, local: boolean, readonly outfit: Outfit = STARTER, preview=false) {
     this.root = group(scene);
     this.body = group(this.root);
     this.head = group(this.body, 0, 1.58, 0);
     this.cape = group(this.body, 0, 1.29, -0.25);
     this.blade = group(this.body);
-    this.labelHeight = kind === 2 ? 4.8 : kind === 0 ? 1.27 : kind === 1 ? 2.02 : 2.36;
+    this.labelHeight = kind === 2 ? 4.8 : kind === 0 ? 1.27 : kind === 1 ? 2.02 : 3.07;
     this.white = kit.paint('#ffe0ca', 'glow');
     const part = kit.mesh.bind(kit);
     this.halo = part(this.root,'ring',kit.light(local ? '#ffcf52' : '#76f4ff',0.82),0,0.033,0,1.59,1,1.59);
-    this.halo.visible = kind === -1;
+    this.halo.visible = kind === -1 && !preview;
     this.warning = group(scene);
     this.warning.visible = false;
     if (kind >= 0) {
@@ -44,7 +69,43 @@ export class Actor {
       part(this.warning,'ring',kit.light('#ff2b16'),0,0.012,0,1,1,1);
       part(this.warning,'ring',kit.light('#ff996a'),0,0.015,0,1,1,1);
     }
-    if (kind === 0) {
+    if (kind<0) {
+      const fallback=()=>{
+        if(this.removed || this.warrior || this.imported) return;
+        this.warrior=new Warrior(this.body,kit,outfit);
+        this.body.traverse(obj=>{
+          if (obj instanceof T.Mesh) this.flashParts.push([obj,obj.material]);
+        });
+      };
+      const mount=(data:Awaited<ReturnType<typeof loadCharacter>>)=>{
+        if (this.removed) return;
+        this.imported=new CharacterModel(data,outfit,kit);
+        window.clearTimeout(this.loading);
+        const scale=1.55;
+        this.imported.root.scale.setScalar(scale);
+        this.displayBounds.copy(this.imported.bounds);
+        this.displayBounds.min.multiplyScalar(scale);
+        this.displayBounds.max.multiplyScalar(scale);
+        this.root.add(this.imported.root);
+        this.body.clear();
+        this.body.visible=false;
+        this.warrior=undefined;
+        this.flashParts.length=0;
+      };
+      const failed=(error:unknown)=>{
+        if (this.removed) return;
+        window.clearTimeout(this.loading);
+        console.warn('Dùng nhân vật dự phòng',outfit.character,error);
+        fallback();
+      };
+      const cached=cachedCharacter(outfit.character);
+      if (cached) {
+        try { mount(cached); } catch (error) { failed(error); }
+      } else {
+        this.loading=window.setTimeout(fallback,140);
+        void loadCharacter(outfit.character).then(mount).catch(failed);
+      }
+    } else if (kind===0) {
       this.head.position.y = 0;
       part(this.body,'ball','#30d691',0,0.48,0,1.34,1.04,1.16,'jelly');
       part(this.body,'ball','#98f5ac',0,0.37,0.34,1.06,0.62,0.52,'jelly');
@@ -57,10 +118,10 @@ export class Actor {
       part(this.body,'ball','#e4ffcb',-0.27,0.81,0.349,0.18,0.085,0.06,'glow');
     } else {
       const goblin = kind === 1, boss = kind === 2;
-      const steel = boss ? '#482b54' : goblin ? '#75432e' : local ? '#33627c' : '#51488b';
-      const trim = boss ? '#c78037' : goblin ? '#c69b61' : gold;
+      const steel = boss ? '#482b54' : '#75432e';
+      const trim = boss ? '#c78037' : '#c69b61';
       const skin = goblin ? '#77ae48' : steel;
-      const mantle = boss ? '#622047' : local ? '#c23532' : '#393ba4';
+      const mantle = boss ? '#622047' : '#923826';
       if (boss) this.body.scale.setScalar(1.95);
       if (goblin) this.body.scale.setScalar(0.87);
 
@@ -69,7 +130,7 @@ export class Actor {
       part(this.body,'post',leather,0,0.76,0,0.92,0.16,0.7);
       part(this.body,'box',trim,0,0.76,0.364,0.22,0.14,0.04,'metal');
       part(this.body,'gem',trim,0,1.12,0.37,0.31,0.44,0.10,'metal');
-      part(this.body,'gem',boss ? fire : '#56e6ed',0,1.12,0.411,0.14,0.23,0.07,'glow');
+      part(this.body,'gem',boss ? fire : '#7cdf68',0,1.12,0.411,0.14,0.23,0.07,'glow');
       part(this.body,'post',mantle,0,1.36,0,0.86,0.17,0.74);
       if (!goblin) {
         part(this.cape,'cloak',mantle,0,-0.56,-0.15,1.05,1.23,1,'cloth');
@@ -116,13 +177,9 @@ export class Actor {
           }
         }
         if (boss) part(head,'gem','#ff4822',0,0.63,0.31,0.25,0.68,0.23,'glow');
-        else {
-          part(head,'rock',mantle,0,0.59,-0.046,0.27,0.52,0.74).rotation.x=-0.45;
-          part(head,'gem',mantle,0,0.54,-0.53,0.28,0.43,0.84).rotation.x=0.7;
-        }
       }
       for (const s of [-1,1]) {
-        const eye = part(head,'box',boss || goblin ? '#ff8520' : '#72ebff',
+        const eye = part(head,'box','#ff8520',
           s*0.18,0.023,goblin?0.429:0.58,0.21,0.088,0.05,'glow');
         eye.rotation.z=s*0.2;
       }
@@ -165,28 +222,47 @@ export class Actor {
     const breath = reduced ? 0 : Math.sin(t * 3.5 + this.root.id);
     if (running) this.phase += gap * blend * 3.67;
     const stride = running ? Math.sin(this.phase) : 0;
-    const a = Math.min(1, Math.max(0, (t - this.attackTime) / 0.36));
-    const slash = reduced || a >= 1 ? 0 : Math.sin(a * Math.PI);
+    const skill = this.motion;
+    const spell = skill==='fire' || skill==='frost' || skill==='heal';
+    const a = T.MathUtils.clamp((t-this.attackTime)/(spell?0.55:0.36),0,1);
+    const lift = reduced || a>=1 ? 0 : Math.sin(a*Math.PI);
+    const slash = spell ? 0 : lift;
+    const cast = spell ? lift : 0;
     const dash = 'dashing' in state && state.dashing;
-    this.body.rotation.y = slash * (1.2 - a * 2.8);
-    this.body.rotation.x = (dash ? 0.62 : running ? 0.14 : 0) + slash * 0.25;
-    this.body.position.y = Math.abs(stride) * 0.09 + breath * 0.024;
-    this.body.rotation.z = state.hp ? stride * 0.038 : 1.53;
-    this.head.rotation.y = 0.07 * breath;
-    this.cape.rotation.x = 0.16 + 0.06 * breath + (running ? 0.55 + stride * 0.16 : 0);
-    if (this.kind === 0) {
-      const b = reduced ? 0 : Math.sin(t * (running ? 11 : 5) + this.root.id);
-      this.body.position.y = (running ? 0.31 : 0.09) * Math.max(0,b);
-      this.body.scale.set(1-b*0.09,1+b*0.15,1-b*0.09);
+    const recoil = reduced ? 0 : T.MathUtils.clamp((this.hurtUntil-t)*8,0,1);
+    this.leaning = T.MathUtils.damp(this.leaning,dash?1:running?0.24:0,16,dt);
+    this.down = reduced ? (state.hp?0:1) : T.MathUtils.damp(this.down,state.hp?0:1,9,dt);
+    const turn = this.direction;
+    if (this.kind<0 && !this.warrior) {
+      if (running) this.runningUntil=t+0.105;
+      this.imported?.update(dt,t<this.runningUntil,!!state.hp,!reduced && t<this.hurtUntil,reduced);
+      return;
+    }
+    if (this.warrior) {
+      this.warrior.pose(dt,t,this.phase,running,breath,this.leaning,slash,cast,turn,a,recoil,this.down,reduced);
     } else {
-      this.legs[0].rotation.x = stride * 0.83;
-      this.legs[1].rotation.x = -stride * 0.83;
-      this.arms[0].rotation.x = -0.55 - stride * 0.45;
-      this.arms[1].rotation.x = -0.43 + stride * 0.49 - slash * 1.16;
-      this.arms[1].rotation.z = 0.15 + slash * 0.36;
-      this.blade.rotation.x = 1.24 + slash * 1.65;
-      this.blade.rotation.z = -0.4 + slash * (1.6 - 2.7 * a);
-      this.blade.rotation.y = -slash;
+      this.body.rotation.y = slash*turn*(1.35-a*3.1) - cast*0.48;
+      this.body.rotation.x = this.leaning*0.59 + slash*0.23 - recoil*0.26 - cast*0.15;
+      this.body.position.y = Math.abs(stride)*0.09 + breath*0.024 + this.down*0.37 + cast*0.08;
+      this.body.rotation.z = stride*0.038 + this.down*1.53 + slash*turn*0.17;
+      this.head.rotation.y = 0.085*breath - this.body.rotation.y*0.48;
+      this.head.rotation.x = -this.body.rotation.x*0.45 + breath*0.034;
+      this.cape.rotation.x = 0.16+0.085*breath + this.leaning*1.3 + stride*0.15 + lift*0.38;
+      this.cape.rotation.z = stride*0.12 - this.body.rotation.y*0.4;
+      if (this.kind === 0) {
+        const b = reduced ? 0 : Math.sin(t * (running ? 11 : 5) + this.root.id);
+        this.body.position.y = (running ? 0.31 : 0.09) * Math.max(0,b);
+        this.body.scale.set(1-b*0.09,1+b*0.15,1-b*0.09);
+      } else {
+        this.legs[0].rotation.x = stride * 0.83;
+        this.legs[1].rotation.x = -stride * 0.83;
+        this.arms[0].rotation.x = -0.55 - stride*0.45 - cast*0.81 - recoil*0.62;
+        this.arms[1].rotation.x = -0.43 + stride*0.49 - slash*1.16 - cast*1.42;
+        this.arms[1].rotation.z = 0.19 + slash*0.36 + cast*0.25;
+        this.blade.rotation.x = 1.24 + slash*1.65;
+        this.blade.rotation.z = -0.42 + turn*slash*(1.65 - 3.4*a);
+        this.blade.rotation.y = -slash*turn;
+      }
     }
     const flash = !reduced && t < this.hurtUntil;
     if (flash !== this.flashed) {
@@ -205,6 +281,9 @@ export class Actor {
   }
 
   remove() {
+    this.removed=true;
+    window.clearTimeout(this.loading);
+    this.imported?.dispose();
     this.root.removeFromParent();
     this.warning.removeFromParent();
   }
